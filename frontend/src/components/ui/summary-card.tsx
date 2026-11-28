@@ -43,7 +43,7 @@ export function SummaryCard({
       )}
     >
       <div className="flex items-start justify-between gap-3">
-        <h2 className="text-[17px] font-semibold text-ink">{title}</h2>
+        <h2 className="text-title font-semibold text-ink">{title}</h2>
         {badge}
       </div>
 
@@ -51,10 +51,10 @@ export function SummaryCard({
         <dl className="mt-5 space-y-3">
           {rows.map((row) => (
             <div key={row.label} className="flex items-baseline justify-between gap-3">
-              <dt className="text-[13px] text-muted">{row.label}</dt>
+              <dt className="text-body text-muted">{row.label}</dt>
               <dd
                 className={cn(
-                  "text-[13px] tabular-nums",
+                  "text-body tabular-nums",
                   row.emphasis ? "font-semibold text-ink" : "text-ink",
                 )}
               >
@@ -67,8 +67,8 @@ export function SummaryCard({
 
       {totalLabel && (
         <div className="mt-4 flex items-baseline justify-between gap-3 border-t border-line pt-4">
-          <span className="text-[15px] font-semibold text-ink">{totalLabel}</span>
-          <span className="text-[20px] font-semibold tabular-nums text-ink">
+          <span className="text-title font-semibold text-ink">{totalLabel}</span>
+          <span className="text-heading font-semibold tabular-nums text-ink">
             {totalValue}
           </span>
         </div>
@@ -78,8 +78,8 @@ export function SummaryCard({
 
       {note && (
         <div className="mt-4 rounded-control bg-subtle p-3">
-          <p className="text-[11px] font-semibold text-ink">{note.title}</p>
-          <p className="mt-1 text-[11px] leading-relaxed text-muted">
+          <p className="text-tiny font-semibold text-ink">{note.title}</p>
+          <p className="mt-1 text-tiny leading-relaxed text-muted">
             {note.description}
           </p>
         </div>
@@ -109,9 +109,9 @@ export function AccentCard({
     >
       <div className="flex items-center gap-2">
         {Icon && <Icon className="h-4 w-4 text-primary" />}
-        <h3 className="text-[15px] font-semibold text-primary">{title}</h3>
+        <h3 className="text-title font-semibold text-primary">{title}</h3>
       </div>
-      <div className="mt-3 space-y-2 text-[13px] text-ink">{children}</div>
+      <div className="mt-3 space-y-2 text-body text-ink">{children}</div>
     </div>
   );
 }

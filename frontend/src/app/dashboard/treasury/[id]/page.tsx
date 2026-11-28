@@ -23,6 +23,7 @@ import { Card, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { confirmCloseOptions, useConfirm } from "@/components/ui/confirm";
+import { TreasuryAccountDialog } from "@/components/treasury/treasury-account-dialog";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import {
   useAddStatementLine,
@@ -107,6 +108,8 @@ export default function TreasuryAccountPage() {
   );
   const [openNewStatement, setOpenNewStatement] = useState(false);
   const [openAddLine, setOpenAddLine] = useState(false);
+  // Fenêtre « Modifier le compte » (intitulé, banque, devise, statut).
+  const [openEditAccount, setOpenEditAccount] = useState(false);
   const [stForm, setStForm] = useState(newStatementForm());
   const [lnForm, setLnForm] = useState(newLineForm());
   // Ligne de relevé → écriture choisie dans la liste déroulante.
@@ -247,29 +250,36 @@ export default function TreasuryAccountPage() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <Link
-          href="/dashboard/treasury"
-          className="text-sm text-muted hover:text-ink"
-        >
-          ← Trésorerie
-        </Link>
-        <h1 className="mt-2 text-[28px] font-semibold leading-tight text-ink">
-          {account ? account.name : `Compte #${accountId ?? "?"}`}
-        </h1>
-        <p className="text-sm text-muted">
-          {account
-            ? `Compte comptable ${account.account_code} · ${account.code}${
-                account.bank_name ? ` · ${account.bank_name}` : ""
-              } · ${account.currency}`
-            : "Chargement du compte…"}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <Link
+            href="/dashboard/treasury"
+            className="text-body text-muted hover:text-ink"
+          >
+            ← Trésorerie
+          </Link>
+          <h1 className="mt-2 text-page font-semibold leading-tight text-ink">
+            {account ? account.name : `Compte #${accountId ?? "?"}`}
+          </h1>
+          <p className="text-body text-muted">
+            {account
+              ? `Compte comptable ${account.account_code} · ${account.code}${
+                  account.bank_name ? ` · ${account.bank_name}` : ""
+                } · ${account.currency}`
+              : "Chargement du compte…"}
+          </p>
+        </div>
+        {account && (
+          <Button variant="outline" onClick={() => setOpenEditAccount(true)}>
+            Modifier le compte
+          </Button>
+        )}
       </div>
 
       {error && (
         <div
           role="alert"
-          className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          className="rounded-control border border-danger/35 bg-danger-soft px-4 py-3 text-body text-danger"
         >
           {error}
         </div>
@@ -277,7 +287,7 @@ export default function TreasuryAccountPage() {
       {notice && (
         <div
           role="status"
-          className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800"
+          className="rounded-control border border-success/35 bg-success-soft px-4 py-3 text-body text-success"
         >
           {notice}
         </div>
@@ -286,43 +296,43 @@ export default function TreasuryAccountPage() {
       <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardDescription>Solde comptable</CardDescription>
-          <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-ink">
+          <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-ink">
             {report
               ? formatCurrency(report.accounting_balance)
               : "—"}
           </p>
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 text-small text-muted">
             Écritures publiées sur le compte {report?.account_code ?? "—"}
           </p>
         </Card>
         <Card>
           <CardDescription>Solde du dernier relevé</CardDescription>
-          <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-ink">
+          <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-ink">
             {report ? formatCurrency(report.statement_balance) : "—"}
           </p>
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 text-small text-muted">
             Solde de clôture du relevé le plus récent
           </p>
         </Card>
         <Card>
           <CardDescription>Déjà rapproché</CardDescription>
-          <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-ink">
+          <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-ink">
             {report ? formatCurrency(report.reconciled_amount) : "—"}
           </p>
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 text-small text-muted">
             Cumul des lignes de relevé appariées
           </p>
         </Card>
         <Card>
           <CardDescription>Écart comptable / relevé</CardDescription>
           <p
-            className={`mt-1 text-[28px] font-semibold leading-tight tabular-nums ${
-              Math.abs(variance) < 0.01 ? "text-green-600" : "text-amber-600"
+            className={`mt-1 text-page font-semibold leading-tight tabular-nums ${
+              Math.abs(variance) < 0.01 ? "text-success" : "text-warning"
             }`}
           >
             {report ? formatCurrency(variance) : "—"}
           </p>
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 text-small text-muted">
             {report && Math.abs(variance) < 0.01
               ? "Soldes concordants"
               : `${report?.unreconciled_lines.length ?? 0} ligne(s) de relevé et ${
@@ -336,7 +346,7 @@ export default function TreasuryAccountPage() {
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
           <div>
             <h2 className="font-semibold text-ink">Relevés bancaires</h2>
-            <p className="text-xs text-muted">
+            <p className="text-small text-muted">
               Saisissez les lignes du relevé, puis rapprochez-les des écritures
               du compte {account?.account_code ?? ""}.
             </p>
@@ -358,7 +368,7 @@ export default function TreasuryAccountPage() {
             className="grid grid-cols-1 gap-4 border-b border-line bg-subtle px-4 py-4 md:grid-cols-4"
           >
             <div className="md:col-span-2">
-              <label className="mb-1 block text-xs text-muted">
+              <label className="mb-1 block text-small text-muted">
                 Libellé *
               </label>
               <Input
@@ -371,7 +381,7 @@ export default function TreasuryAccountPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-muted">
+              <label className="mb-1 block text-small text-muted">
                 Date du relevé *
               </label>
               <Input
@@ -384,7 +394,7 @@ export default function TreasuryAccountPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-muted">
+              <label className="mb-1 block text-small text-muted">
                 Solde d&apos;ouverture
               </label>
               <NumberInput
@@ -396,7 +406,7 @@ export default function TreasuryAccountPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-muted">
+              <label className="mb-1 block text-small text-muted">
                 Solde de clôture
               </label>
               <NumberInput
@@ -425,9 +435,9 @@ export default function TreasuryAccountPage() {
           </form>
         )}
 
-        <table className="w-full text-sm">
+        <table className="w-full text-body">
           <thead>
-            <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
+            <tr className="border-b border-line text-left text-micro font-semibold uppercase tracking-[0.06em] text-muted [&_th]:font-semibold">
               <th className="px-4 py-2">Date</th>
               <th className="px-3 py-2">Libellé</th>
               <th className="px-3 py-2 text-right">Ouverture</th>
@@ -438,7 +448,7 @@ export default function TreasuryAccountPage() {
               <th className="px-4 py-2 text-right">Action</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-50">
+          <tbody className="divide-y divide-line">
             {loadingStatements && (
               <tr>
                 <td colSpan={8} className="px-4 py-10 text-center text-faint">
@@ -483,7 +493,7 @@ export default function TreasuryAccountPage() {
                     <span
                       className={
                         s.lines.length > 0 && done === s.lines.length
-                          ? "font-semibold text-green-700"
+                          ? "font-semibold text-success"
                           : "text-muted"
                       }
                     >
@@ -492,10 +502,10 @@ export default function TreasuryAccountPage() {
                   </td>
                   <td className="px-3 py-2">
                     <span
-                      className={`rounded px-2 py-0.5 text-xs font-medium ${
+                      className={`rounded px-2 py-0.5 text-small font-medium ${
                         s.status === "closed"
-                          ? "bg-gray-200 text-muted"
-                          : "bg-blue-100 text-blue-800"
+                          ? "bg-subtle text-muted"
+                          : "bg-info-soft text-info"
                       }`}
                     >
                       {s.status === "closed" ? "clôturé" : "ouvert"}
@@ -505,7 +515,7 @@ export default function TreasuryAccountPage() {
                     <button
                       type="button"
                       onClick={() => setSelectedStatementId(s.id)}
-                      className="text-sm font-medium text-primary hover:underline"
+                      className="text-body font-medium text-primary hover:underline"
                     >
                       {isSelected ? "Sélectionné" : "Rapprocher"}
                     </button>
@@ -523,7 +533,7 @@ export default function TreasuryAccountPage() {
             <h2 className="font-semibold text-ink">
               Rapprochement{statement ? ` — ${statement.label}` : ""}
             </h2>
-            <p className="text-xs text-muted">
+            <p className="text-small text-muted">
               {statement
                 ? `${reconciledCount}/${statement.lines.length} ligne(s) rapprochée(s). L'appariement automatique exige un montant identique à ±5 jours.`
                 : "Sélectionnez un relevé ci-dessus pour rapprocher ses lignes."}
@@ -571,7 +581,7 @@ export default function TreasuryAccountPage() {
             className="grid grid-cols-1 gap-4 border-b border-line bg-subtle px-4 py-4 md:grid-cols-4"
           >
             <div>
-              <label className="mb-1 block text-xs text-muted">
+              <label className="mb-1 block text-small text-muted">
                 Date de l&apos;opération *
               </label>
               <Input
@@ -584,7 +594,7 @@ export default function TreasuryAccountPage() {
               />
             </div>
             <div className="md:col-span-2">
-              <label className="mb-1 block text-xs text-muted">
+              <label className="mb-1 block text-small text-muted">
                 Libellé *
               </label>
               <Input
@@ -597,7 +607,7 @@ export default function TreasuryAccountPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-muted">
+              <label className="mb-1 block text-small text-muted">
                 Montant signé *
               </label>
               <NumberInput
@@ -622,7 +632,7 @@ export default function TreasuryAccountPage() {
               >
                 Annuler
               </Button>
-              <span className="text-xs text-muted">
+              <span className="text-small text-muted">
                 Positif = encaissement, négatif = décaissement (même convention
                 que le relevé bancaire).
               </span>
@@ -631,9 +641,9 @@ export default function TreasuryAccountPage() {
         )}
 
         {statement && (
-          <table className="w-full text-sm">
+          <table className="w-full text-body">
             <thead>
-              <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
+              <tr className="border-b border-line text-left text-micro font-semibold uppercase tracking-[0.06em] text-muted [&_th]:font-semibold">
                 <th className="px-4 py-2">Date</th>
                 <th className="px-3 py-2">Libellé du relevé</th>
                 <th className="px-3 py-2 text-right">Montant</th>
@@ -642,7 +652,7 @@ export default function TreasuryAccountPage() {
                 <th className="px-4 py-2 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-50">
+            <tbody className="divide-y divide-line">
               {statement.lines.length === 0 && (
                 <tr>
                   <td
@@ -665,21 +675,21 @@ export default function TreasuryAccountPage() {
                     <td className="px-3 py-2 text-ink">{l.label}</td>
                     <td
                       className={`px-3 py-2 text-right font-semibold tabular-nums ${
-                        l.amount < 0 ? "text-red-600" : "text-green-700"
+                        l.amount < 0 ? "text-danger" : "text-success"
                       }`}
                     >
                       {formatCurrency(l.amount)}
                     </td>
                     <td className="px-3 py-2 text-muted">
                       {reconciled ? (
-                        <span className="font-mono text-xs">
+                        <span className="font-mono text-small">
                           écriture #{l.entry_line_id}
                           {l.reconciled_at
                             ? ` · ${formatDate(l.reconciled_at)}`
                             : ""}
                         </span>
                       ) : options.length === 0 ? (
-                        <span className="text-xs text-faint">
+                        <span className="text-small text-faint">
                           Aucune écriture en attente sur ce compte
                         </span>
                       ) : (
@@ -692,7 +702,7 @@ export default function TreasuryAccountPage() {
                             }))
                           }
                           disabled={isClosed}
-                          className="h-9 w-full rounded-md border border-line bg-surface px-2 text-sm disabled:opacity-50"
+                          className="h-9 w-full rounded-control border border-line bg-surface px-2 text-body disabled:opacity-50"
                         >
                           <option value="">— choisir une écriture —</option>
                           {options.map((c) => (
@@ -707,10 +717,10 @@ export default function TreasuryAccountPage() {
                     </td>
                     <td className="px-3 py-2">
                       <span
-                        className={`rounded px-2 py-0.5 text-xs font-medium ${
+                        className={`rounded px-2 py-0.5 text-small font-medium ${
                           reconciled
-                            ? "bg-green-100 text-green-700"
-                            : "bg-amber-100 text-amber-800"
+                            ? "bg-success-soft text-success"
+                            : "bg-warning-soft text-warning"
                         }`}
                       >
                         {reconciled ? "rapprochée" : "en attente"}
@@ -723,7 +733,7 @@ export default function TreasuryAccountPage() {
                             type="button"
                             onClick={() => handleUnreconcile(l.id)}
                             disabled={isClosed || unreconcileLine.isPending}
-                            className="text-sm text-muted hover:underline disabled:opacity-50"
+                            className="text-body text-muted hover:underline disabled:opacity-50"
                           >
                             Retirer
                           </button>
@@ -733,7 +743,7 @@ export default function TreasuryAccountPage() {
                               type="button"
                               onClick={() => handleReconcile(l.id)}
                               disabled={isClosed || reconcileLine.isPending}
-                              className="text-sm font-medium text-primary hover:underline disabled:opacity-50"
+                              className="text-body font-medium text-primary hover:underline disabled:opacity-50"
                             >
                               Rapprocher
                             </button>
@@ -741,7 +751,7 @@ export default function TreasuryAccountPage() {
                               type="button"
                               onClick={() => handleDeleteLine(l.id)}
                               disabled={isClosed || removeLine.isPending}
-                              className="text-sm text-red-600 hover:underline disabled:opacity-50"
+                              className="text-body text-danger hover:underline disabled:opacity-50"
                             >
                               Supprimer
                             </button>
@@ -757,7 +767,7 @@ export default function TreasuryAccountPage() {
         )}
 
         {!statement && (
-          <p className="px-4 py-10 text-center text-sm text-faint">
+          <p className="px-4 py-10 text-center text-body text-faint">
             Aucun relevé sélectionné.
           </p>
         )}
@@ -768,21 +778,21 @@ export default function TreasuryAccountPage() {
           <h2 className="font-semibold text-ink">
             Écritures de trésorerie non rapprochées
           </h2>
-          <p className="text-xs text-muted">
+          <p className="text-small text-muted">
             Lignes publiées sur le compte {report?.account_code ?? "—"} qui
             n&apos;ont encore été appariées à aucune ligne de relevé.
           </p>
         </div>
-        <table className="w-full text-sm">
+        <table className="w-full text-body">
           <thead>
-            <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
+            <tr className="border-b border-line text-left text-micro font-semibold uppercase tracking-[0.06em] text-muted [&_th]:font-semibold">
               <th className="px-4 py-2">Référence</th>
               <th className="px-3 py-2">Date</th>
               <th className="px-3 py-2">Libellé</th>
               <th className="px-4 py-2 text-right">Montant</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-50">
+          <tbody className="divide-y divide-line">
             {reportQuery.isLoading && (
               <tr>
                 <td colSpan={4} className="px-4 py-10 text-center text-faint">
@@ -799,7 +809,7 @@ export default function TreasuryAccountPage() {
             )}
             {candidates.map((c) => (
               <tr key={c.entry_line_id} className="hover:bg-subtle">
-                <td className="px-4 py-2 font-mono text-xs font-semibold text-muted">
+                <td className="px-4 py-2 font-mono text-small font-semibold text-muted">
                   {c.reference}
                 </td>
                 <td className="px-3 py-2 tabular-nums text-muted">
@@ -808,7 +818,7 @@ export default function TreasuryAccountPage() {
                 <td className="px-3 py-2 text-muted">{c.label ?? "—"}</td>
                 <td
                   className={`px-4 py-2 text-right font-semibold tabular-nums ${
-                    c.amount < 0 ? "text-red-600" : "text-green-700"
+                    c.amount < 0 ? "text-danger" : "text-success"
                   }`}
                 >
                   {formatCurrency(c.amount)}
@@ -818,6 +828,14 @@ export default function TreasuryAccountPage() {
           </tbody>
         </table>
       </Card>
+
+      {/* Modification du compte — intitulé, banque, devise, statut. */}
+      <TreasuryAccountDialog
+        open={openEditAccount}
+        account={account}
+        onClose={() => setOpenEditAccount(false)}
+        onSaved={(saved) => setNotice(`Compte ${saved.code} mis à jour.`)}
+      />
     </div>
   );
 }

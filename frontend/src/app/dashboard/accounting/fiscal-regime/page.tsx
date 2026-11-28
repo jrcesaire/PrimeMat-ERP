@@ -89,8 +89,8 @@ export default function FiscalRegimePage() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-[28px] font-semibold leading-tight text-ink">Configuration fiscale</h1>
-          <p className="text-sm text-muted">
+          <h1 className="text-page font-semibold leading-tight text-ink">Configuration fiscale</h1>
+          <p className="text-body text-muted">
             Régime d'imposition SYSCOHADA — Côte d'Ivoire (TEE / RME / RSI / RNI)
           </p>
         </div>
@@ -116,45 +116,45 @@ export default function FiscalRegimePage() {
         <CardContent className="space-y-4">
           {regime && (
             <div className="grid gap-6 md:grid-cols-2">
-              <div className="rounded-lg border p-4">
-                <p className="text-xs font-medium text-muted uppercase tracking-wider">
+              <div className="rounded-card border p-4">
+                <p className="text-micro font-medium text-muted uppercase tracking-wider">
                   Régime actuel
                 </p>
                 <div className="mt-1 flex items-baseline gap-2">
-                  <span className="text-[28px] font-semibold leading-tight">{regime.tax_regime ?? "Non défini"}</span>
+                  <span className="text-page font-semibold leading-tight">{regime.tax_regime ?? "Non défini"}</span>
                   <Badge variant={regime.tva_blocked ? "destructive" : "default"} className="ml-auto">
                     {regime.tva_blocked ? "TVA bloquée" : "TVA autorisée"}
                   </Badge>
                 </div>
                 {currentRegimeInfo && (
-                  <p className="mt-2 text-sm text-muted">{currentRegimeInfo.description}</p>
+                  <p className="mt-2 text-body text-muted">{currentRegimeInfo.description}</p>
                 )}
               </div>
-              <div className="rounded-lg border p-4">
-                <p className="text-xs font-medium text-muted uppercase tracking-wider">
+              <div className="rounded-card border p-4">
+                <p className="text-micro font-medium text-muted uppercase tracking-wider">
                   Seuil de CA annuel
                 </p>
-                <div className="mt-1 text-[28px] font-semibold leading-tight">{formatFCFA(currentRegimeInfo?.ca_threshold ?? null)}</div>
+                <div className="mt-1 text-page font-semibold leading-tight">{formatFCFA(currentRegimeInfo?.ca_threshold ?? null)}</div>
               </div>
             </div>
           )}
 
           <div className="pt-4 border-t space-y-4">
-            <p className="text-sm font-medium text-muted">Changer le régime fiscal</p>
+            <p className="text-body font-medium text-muted">Changer le régime fiscal</p>
             <div className="space-y-2">
               {REGIMES.map((r) => (
                 <button
                   key={r.code}
                   onClick={() => handleSave(r.code)}
                   disabled={busy || regime?.tax_regime === r.code}
-                  className={`w-full flex justify-between items-center px-4 py-3 rounded-lg border transition-colors ${
+                  className={`w-full flex justify-between items-center px-4 py-3 rounded-card border transition-colors ${
                     regime?.tax_regime === r.code
-                      ? "bg-blue-50 border-blue-200 text-blue-700"
+                      ? "bg-info-soft border-info/35 text-info"
                       : "bg-surface border-line text-muted hover:bg-subtle"
                   }`}
                 >
                   <span>{r.label}</span>
-                  {regime?.tax_regime === r.code && <span className="text-xs">Actuel</span>}
+                  {regime?.tax_regime === r.code && <span className="text-small">Actuel</span>}
                 </button>
               ))}
             </div>
@@ -184,9 +184,9 @@ export default function FiscalRegimePage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               {regime.tva_blocked ? (
-                <TriangleAlert className="h-5 w-5 text-orange-500" />
+                <TriangleAlert className="h-5 w-5 text-warning" />
               ) : (
-                <CheckCircle2 className="h-5 w-5 text-green-500" />
+                <CheckCircle2 className="h-5 w-5 text-success" />
               )}
               Statut TVA
             </CardTitle>
@@ -199,15 +199,15 @@ export default function FiscalRegimePage() {
             <div className="flex items-center gap-3">
               {regime.tva_blocked ? (
                 <>
-                  <p className="text-sm text-orange-600 font-medium">TVA non collectable</p>
-                  <p className="text-xs text-muted">
+                  <p className="text-body text-warning font-medium">TVA non collectable</p>
+                  <p className="text-small text-muted">
                     Les factures émises ne comportent pas de TVA.
                   </p>
                 </>
               ) : (
                 <>
-                  <p className="text-sm text-green-600 font-medium">TVA collectable et déductible</p>
-                  <p className="text-xs text-muted">
+                  <p className="text-body text-success font-medium">TVA collectable et déductible</p>
+                  <p className="text-small text-muted">
                     Les factures comportent la TVA applicable selon le taux configuré.
                   </p>
                 </>
@@ -238,7 +238,7 @@ export default function FiscalRegimePage() {
               <TrendingUp className="mr-2 h-4 w-4" />
               Tester le dépassement
             </Button>
-            <p className="text-sm text-muted">
+            <p className="text-body text-muted">
               Seuil actuel : {formatFCFA(currentRegimeInfo.ca_threshold)}
             </p>
           </CardContent>

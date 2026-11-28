@@ -108,7 +108,7 @@ export default function AllocationsPage() {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
-        <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+        <Loader2 className="h-8 w-8 animate-spin text-info" />
       </div>
     );
   }
@@ -118,7 +118,7 @@ export default function AllocationsPage() {
       {/* En-tête */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-[28px] font-semibold leading-tight text-ink">
+          <h1 className="text-page font-semibold leading-tight text-ink">
             Lettrage tiers — Factures ↔ Paiements
           </h1>
           <p className="text-muted">
@@ -173,19 +173,19 @@ export default function AllocationsPage() {
                     }
                   >
                     <TableCell className="font-medium">{inv.invoice_reference}</TableCell>
-                    <TableCell className="text-sm text-muted">—</TableCell>
-                    <TableCell className="text-sm text-muted">—</TableCell>
-                    <TableCell className="text-right text-sm font-medium">
+                    <TableCell className="text-body text-muted">—</TableCell>
+                    <TableCell className="text-body text-muted">—</TableCell>
+                    <TableCell className="text-right text-body font-medium">
                       {formatAmount(inv.amount_total)}
                     </TableCell>
-                    <TableCell className="text-right text-sm">
+                    <TableCell className="text-right text-body">
                       {formatAmount(inv.allocated_amount)}
                     </TableCell>
                     <TableCell
-                      className={`text-right text-sm font-medium ${
+                      className={`text-right text-body font-medium ${
                         inv.remaining_amount > 0
-                          ? "text-amber-700"
-                          : "text-green-700"
+                          ? "text-warning"
+                          : "text-success"
                       }`}
                     >
                       {formatAmount(inv.remaining_amount)}
@@ -220,13 +220,13 @@ export default function AllocationsPage() {
 
       {/* Section 2 : Formulaire de lettrage (si une facture est sélectionnée) */}
       {selectedInvoiceId && (
-        <Card className="border-blue-200">
+        <Card className="border-info/35">
           <CardHeader className="flex flex-row items-center justify-between pb-3">
             <CardTitle className="flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-blue-600" />
+              <CheckCircle2 className="h-4 w-4 text-info" />
               Créer un lettrage
             </CardTitle>
-            <CardDescription className="text-sm text-muted">
+            <CardDescription className="text-body text-muted">
               Facture sélectionnée : #{selectedInvoiceId}
             </CardDescription>
           </CardHeader>
@@ -313,16 +313,16 @@ export default function AllocationsPage() {
                       <TableCell>
                         <div className="flex items-center gap-2">
                           <Wallet className="h-3 w-3 text-faint" />
-                          <span className="text-sm font-medium">#{alloc.payment_id}</span>
+                          <span className="text-body font-medium">#{alloc.payment_id}</span>
                         </div>
                       </TableCell>
-                      <TableCell className="text-right text-sm font-medium">
+                      <TableCell className="text-right text-body font-medium">
                         {formatAmount(alloc.allocated_amount)}
                       </TableCell>
-                      <TableCell className="text-sm text-muted">
+                      <TableCell className="text-body text-muted">
                         {alloc.allocation_date}
                       </TableCell>
-                      <TableCell className="text-sm text-muted">
+                      <TableCell className="text-body text-muted">
                         {alloc.notes ?? "—"}
                       </TableCell>
                     </TableRow>

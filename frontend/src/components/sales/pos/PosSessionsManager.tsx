@@ -152,8 +152,8 @@ export function PosSessionsManager({ onBack }: Props) {
           </Button>
         ) : null}
         <div>
-          <h1 className="text-[28px] font-semibold leading-tight text-ink">Sessions de caisse</h1>
-          <p className="text-sm text-muted">
+          <h1 className="text-page font-semibold leading-tight text-ink">Sessions de caisse</h1>
+          <p className="text-body text-muted">
             Gestion des sessions journalières du Point de Vente
           </p>
         </div>
@@ -173,9 +173,9 @@ export function PosSessionsManager({ onBack }: Props) {
         </CardHeader>
         <CardContent>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-body">
               <thead>
-                <tr className="bg-subtle text-left text-xs uppercase tracking-wide text-muted">
+                <tr className="bg-subtle text-left text-micro uppercase tracking-wide text-muted">
                   <th className="px-4 py-3">Référence</th>
                   <th className="px-4 py-3 text-center">Statut</th>
                   <th className="px-4 py-3 text-right">Solde initial</th>
@@ -355,8 +355,8 @@ export function PosSessionsManager({ onBack }: Props) {
               </div>
               {activeSession && (
                 <div className="space-y-1 p-3 rounded bg-subtle border border-line">
-                  <div className="text-xs text-muted uppercase">Solde initial</div>
-                  <div className="text-sm font-medium">{formatCurrency(activeSession.initial_balance)}</div>
+                  <div className="text-micro text-muted uppercase">Solde initial</div>
+                  <div className="text-body font-medium">{formatCurrency(activeSession.initial_balance)}</div>
                 </div>
               )}
             </div>

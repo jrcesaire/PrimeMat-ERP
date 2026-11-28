@@ -91,7 +91,7 @@ export default function DeliveryDetailPage({
     return <RowsSkeleton />;
   if (!d)
     return (
-      <p className="p-6 text-sm text-muted">
+      <p className="p-6 text-body text-muted">
         Bon de livraison introuvable (ou accès refusé).
       </p>
     );
@@ -103,11 +103,11 @@ export default function DeliveryDetailPage({
     <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <Link href="/dashboard/delivery" className="text-sm text-muted hover:text-primary">
+          <Link href="/dashboard/delivery" className="text-body text-muted hover:text-primary">
             <ArrowLeft className="mr-1 inline h-4 w-4" /> Retour aux livraisons
           </Link>
-          <h1 className="mt-1 text-[28px] font-semibold leading-tight text-ink">{d.reference}</h1>
-          <p className="text-sm text-muted">
+          <h1 className="mt-1 text-page font-semibold leading-tight text-ink">{d.reference}</h1>
+          <p className="text-body text-muted">
             {client?.name ?? `Client #${d.partner_id}`}
             {d.order_id ? ` · Commande #${d.order_id}` : ""}
           </p>
@@ -135,7 +135,7 @@ export default function DeliveryDetailPage({
           {d.status !== "draft" && canEditDelivery && (
             <Button
               variant="outline"
-              className="text-amber-700 hover:bg-amber-50"
+              className="text-warning hover:bg-warning-soft"
               disabled={backToDraft.isPending}
               onClick={() => handleBackToDraft(d.reference)}
             >
@@ -145,7 +145,7 @@ export default function DeliveryDetailPage({
           {d.status === "draft" && canDeleteDelivery && (
             <Button
               variant="outline"
-              className="text-red-600 hover:bg-red-50"
+              className="text-danger hover:bg-danger-soft"
               disabled={deleteDelivery.isPending}
               onClick={() => handleDelete(d.reference)}
             >
@@ -157,27 +157,27 @@ export default function DeliveryDetailPage({
 
       <Card className="grid grid-cols-2 gap-6 p-4 sm:grid-cols-3">
         <div>
-          <p className="text-xs text-muted">Statut</p>
+          <p className="text-small text-muted">Statut</p>
           <StatusBadge status={d.status} />
         </div>
         <div>
-          <p className="text-xs text-muted">Date prévue</p>
-          <p className="text-sm font-medium text-ink">
+          <p className="text-small text-muted">Date prévue</p>
+          <p className="text-body font-medium text-ink">
             {d.expected_date ? formatDate(d.expected_date) : "—"}
           </p>
         </div>
         <div>
-          <p className="text-xs text-muted">Expédié</p>
-          <p className="text-sm font-medium text-ink">
+          <p className="text-small text-muted">Expédié</p>
+          <p className="text-body font-medium text-ink">
             {d.shipped_date ? formatDate(d.shipped_date) : "—"}
           </p>
         </div>
       </Card>
 
       <Card className="overflow-hidden p-0">
-        <table className="w-full text-sm">
+        <table className="w-full text-body">
           <thead>
-            <tr className="border-b border-line text-left text-xs uppercase text-muted">
+            <tr className="border-b border-line text-left text-micro uppercase tracking-[0.06em] text-muted">
               <th className="px-4 py-3">Produit</th>
               <th className="px-4 py-3 text-right">Commandé</th>
               <th className="px-4 py-3 text-right">Livré</th>
@@ -190,7 +190,7 @@ export default function DeliveryDetailPage({
                 <td className="px-4 py-3 font-medium text-ink">
                   {l.description ?? `Produit #${l.product_id}`}
                   {l.variant_name && (
-                    <span className="ml-2 inline-block rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 align-middle text-[11px] font-semibold text-blue-700">
+                    <span className="ml-2 inline-block rounded border border-info/35 bg-info-soft px-1.5 py-0.5 align-middle text-tiny font-semibold text-info">
                       {l.variant_name}
                     </span>
                   )}
@@ -204,7 +204,7 @@ export default function DeliveryDetailPage({
             ))}
             {(!d.lines || d.lines.length === 0) && (
               <tr>
-                <td colSpan={4} className="px-4 py-6 text-center text-sm text-muted">
+                <td colSpan={4} className="px-4 py-6 text-center text-body text-muted">
                   Aucune ligne.
                 </td>
               </tr>

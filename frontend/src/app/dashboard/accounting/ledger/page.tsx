@@ -27,14 +27,14 @@ export default function AccountLedgerPage() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-[28px] font-semibold leading-tight text-ink">Grand livre</h1>
-          <p className="text-sm text-muted">
+          <h1 className="text-page font-semibold leading-tight text-ink">Grand livre</h1>
+          <p className="text-body text-muted">
             Mouvements d&apos;un compte du plan comptable, avec solde progressif
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <div>
-            <label className="mb-1 block text-xs text-muted">
+            <label className="mb-1 block text-small text-muted">
               Compte
             </label>
             <Input
@@ -45,7 +45,7 @@ export default function AccountLedgerPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-muted">Du</label>
+            <label className="mb-1 block text-small text-muted">Du</label>
             <Input
               type="date"
               value={dateFrom}
@@ -54,7 +54,7 @@ export default function AccountLedgerPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-muted">Au</label>
+            <label className="mb-1 block text-small text-muted">Au</label>
             <Input
               type="date"
               value={dateTo}
@@ -68,41 +68,41 @@ export default function AccountLedgerPage() {
       <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardDescription>Solde d&apos;ouverture</CardDescription>
-          <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-ink">
+          <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-ink">
             {data ? formatCurrency(data.opening_balance) : "—"}
           </p>
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 text-small text-muted">
             {data ? `${data.account_code} — ${data.account_name}` : "Saisissez un compte"}
           </p>
         </Card>
         <Card>
           <CardDescription>Débit de la période</CardDescription>
-          <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-ink">
+          <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-ink">
             {data ? formatCurrency(data.total_debit) : "—"}
           </p>
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 text-small text-muted">
             {data ? `${data.movements.length} mouvement(s)` : "—"}
           </p>
         </Card>
         <Card>
           <CardDescription>Crédit de la période</CardDescription>
-          <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-ink">
+          <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-ink">
             {data ? formatCurrency(data.total_credit) : "—"}
           </p>
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 text-small text-muted">
             Écritures publiées uniquement
           </p>
         </Card>
         <Card>
           <CardDescription>Solde de clôture</CardDescription>
           <p
-            className={`mt-1 text-[28px] font-semibold leading-tight tabular-nums ${
-              data && data.closing_balance < 0 ? "text-blue-600" : "text-ink"
+            className={`mt-1 text-page font-semibold leading-tight tabular-nums ${
+              data && data.closing_balance < 0 ? "text-info" : "text-ink"
             }`}
           >
             {data ? formatCurrency(data.closing_balance) : "—"}
           </p>
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 text-small text-muted">
             {data && data.closing_balance < 0
               ? "Solde créditeur"
               : "Solde débiteur"}
@@ -113,13 +113,13 @@ export default function AccountLedgerPage() {
       <Card className="overflow-x-auto p-0">
         <div className="border-b border-line px-4 py-3">
           <h2 className="font-semibold text-ink">Mouvements</h2>
-          <p className="text-xs text-muted">
+          <p className="text-small text-muted">
             Écritures publiées, du plus ancien au plus récent.
           </p>
         </div>
-        <table className="w-full text-sm">
+        <table className="w-full text-body">
           <thead>
-            <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
+            <tr className="border-b border-line text-left text-micro font-semibold uppercase tracking-[0.06em] text-muted [&_th]:font-semibold">
               <th className="px-4 py-2">Date</th>
               <th className="px-3 py-2">Référence</th>
               <th className="px-3 py-2">Journal</th>
@@ -129,7 +129,7 @@ export default function AccountLedgerPage() {
               <th className="px-4 py-2 text-right">Solde</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-50">
+          <tbody className="divide-y divide-line">
             {!accountCode.trim() && (
               <tr>
                 <td colSpan={7} className="px-4 py-10 text-center text-faint">
@@ -159,11 +159,11 @@ export default function AccountLedgerPage() {
                 <td className="px-4 py-2 tabular-nums text-muted">
                   {formatDate(m.entry_date)}
                 </td>
-                <td className="px-3 py-2 font-mono text-xs text-muted">
+                <td className="px-3 py-2 font-mono text-small text-muted">
                   {m.reference}
                 </td>
                 <td className="px-3 py-2">
-                  <span className="rounded bg-subtle px-2 py-0.5 text-xs font-medium text-muted">
+                  <span className="rounded bg-subtle px-2 py-0.5 text-small font-medium text-muted">
                     {m.journal_code}
                   </span>
                 </td>

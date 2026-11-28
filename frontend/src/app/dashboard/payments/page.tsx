@@ -5,13 +5,16 @@
 import { NumberInput } from "@/components/ui/number-input";
 import { RowsSkeleton } from "@/components/ui/skeleton";
 
-import { useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
-import { Printer } from "lucide-react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { CheckCircle2, Printer, Receipt, RotateCcw, Trash2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { EntityTable, type EntityColumn } from "@/components/ui/entity-table";
+import { RowActions } from "@/components/shared/row-actions";
+import { buildPaymentDefaults } from "@/lib/payment-prefill";
 import {
-  usePayments,
+  usePaymentsPage,
   useCreatePayment,
   useBackToDraftPayment,
   useConfirmPayment,
@@ -28,6 +31,7 @@ import {
 } from "@/components/ui/confirm";
 import { printReceipt } from "@/lib/api/pdf";
 import { ViewSwitcher } from "@/components/shared/view-switcher";
+import { pageCountOf, NO_SORT, type SortState } from "@/lib/table";
 import { cn, formatCurrency, formatDate, lastRouteSegment, StatusBadge } from "@/lib/utils";
 
 function apiDetail(err: unknown, fallback: string): string {
@@ -52,9 +56,44 @@ function viewFromPath(pathname: string | null): PaymentsView {
 }
 
 export default function PaymentsPage() {
+  return (
+    <Suspense fallback={null}>
+      <PaymentsPageInner />
+    </Suspense>
+  );
+}
+
+function PaymentsPageInner() {
   const router = useRouter();
   const pathname = usePathname();
-  const { data: payments = [], isLoading } = usePayments();
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [sort, setSort] = useState<SortState>(NO_SORT);
+
+  // Recherche différée (300 ms) + retour page 1 (lot L7)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [sort.key, sort.direction]);
+
+  const { data: paymentsPage, isLoading: isLoadingPage } = usePaymentsPage({
+    page,
+    pageSize,
+    q: debouncedSearch,
+    sort: sort.key,
+    order: sort.direction,
+  });
+  const payments = paymentsPage?.items ?? [];
+  const total = paymentsPage?.total ?? 0;
   const { data: invoices = [] } = useInvoices();
   const { data: clients = [] } = useClients();
   const createPayment = useCreatePayment();
@@ -71,6 +110,29 @@ export default function PaymentsPage() {
   const [amount, setAmount] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<PaymentsView>(viewFromPath(pathname));
+
+  const searchParams = useSearchParams();
+  const invoiceParam = searchParams.get("invoice");
+  const appliedInvoiceRef = useRef<string | null>(null);
+
+  /**
+   * Ouverture directe depuis une facture : `/dashboard/payments/new?invoice=42`.
+   *
+   * On attend que les factures soient chargées pour résoudre le reste dû.
+   * Le paramètre n'est appliqué qu'une fois : un encaissement réussi nettoie
+   * l'URL pour que le préremplissage ne se rejoue pas.
+   */
+  useEffect(() => {
+    if (!invoiceParam || invoices.length === 0) return;
+    if (appliedInvoiceRef.current === invoiceParam) return;
+    appliedInvoiceRef.current = invoiceParam;
+    const defaults = buildPaymentDefaults(invoices, invoiceParam);
+    setView("new");
+    setInvoiceId(defaults.invoiceId);
+    setAmount(defaults.amount);
+    setMethod(defaults.method);
+    setError(defaults.error);
+  }, [invoiceParam, invoices]);
 
   // Cascade de suppression : remise au brouillon → suppression
   const handleBackToDraft = async (p: Payment) => {
@@ -128,6 +190,11 @@ export default function PaymentsPage() {
       });
       setInvoiceId(null);
       setAmount(0);
+      if (invoiceParam) {
+        // Le préremplissage ne doit pas se rejouer après un encaissement.
+        appliedInvoiceRef.current = null;
+        router.replace("/dashboard/payments");
+      }
     } catch (err: unknown) {
       const detail =
         (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
@@ -138,11 +205,39 @@ export default function PaymentsPage() {
   const partnerName = (p: Payment) =>
     clients.find((c) => c.id === p.partner_id)?.name ?? `#${p.partner_id ?? "?"}`;
 
+  /** Colonnes de la liste (lot L1). */
+  const paymentColumns: EntityColumn<Payment>[] = [
+    {
+      key: "reference",
+      header: "Référence",
+      sortable: true,
+      render: (p) => <span className="font-medium text-ink">{p.reference}</span>,
+    },
+    {
+      key: "payment_date",
+      header: "Date",
+      sortable: true,
+      render: (p) => <span className="text-muted">{formatDate(p.payment_date)}</span>,
+    },
+    { key: "partner", header: "Client", render: (p) => partnerName(p) },
+    { key: "status", header: "Statut", sortable: true, render: (p) => <StatusBadge status={p.status} /> },
+    { key: "method", header: "Mode", render: (p) => METHOD_LABELS[p.method] ?? p.method },
+    {
+      key: "amount",
+      header: "Montant",
+      sortable: true,
+      align: "right",
+      render: (p) => (
+        <span className="font-semibold text-success">{formatCurrency(p.amount)}</span>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-[28px] font-semibold leading-tight text-ink">Paiements</h1>
-        <p className="text-sm text-muted">Encaissements clients</p>
+        <h1 className="text-page font-semibold leading-tight text-ink">Paiements</h1>
+        <p className="text-body text-muted">Encaissements clients</p>
       </div>
 
       <ViewSwitcher
@@ -157,10 +252,10 @@ export default function PaymentsPage() {
       {/* Nouveau paiement */}
       <Card className={cn("space-y-3 p-4", view !== "new" && "hidden")}>
         <h2 className="font-semibold text-ink">Encaisser un paiement</h2>
-        {error && <div className="rounded-md bg-red-50 p-3 text-sm text-red-600">{error}</div>}
+        {error && <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
           <select
-            className="rounded-md border border-line px-3 py-2 text-sm"
+            className="rounded-control border border-line px-3 py-2 text-body"
             value={invoiceId ?? ""}
             onChange={(e) => {
               const id = e.target.value ? Number(e.target.value) : null;
@@ -177,7 +272,7 @@ export default function PaymentsPage() {
             ))}
           </select>
           <select
-            className="rounded-md border border-line px-3 py-2 text-sm"
+            className="rounded-control border border-line px-3 py-2 text-body"
             value={method}
             onChange={(e) => setMethod(e.target.value)}
           >
@@ -197,111 +292,82 @@ export default function PaymentsPage() {
           </Button>
         </div>
         {unpaid.length === 0 && (
-          <p className="text-xs text-faint">Aucune facture en attente de paiement.</p>
+          <p className="text-small text-faint">Aucune facture en attente de paiement.</p>
         )}
       </Card>
 
-      {/* Liste */}
+      {/* Liste — tableau unifié (lot L1) */}
       <Card className={cn("overflow-hidden p-0", view !== "list" && "hidden")}>
-        {isLoading ? (
-          <RowsSkeleton />
-        ) : payments.length === 0 ? (
-          <p className="p-10 text-center text-sm text-muted">Aucun paiement.</p>
-        ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-line text-left text-xs uppercase text-muted">
-                <th className="px-4 py-3">Référence</th>
-                <th className="px-4 py-3">Date</th>
-                <th className="px-4 py-3">Client</th>
-                <th className="px-4 py-3">Statut</th>
-                <th className="px-4 py-3">Mode</th>
-                <th className="px-4 py-3 text-right">Montant</th>
-                <th className="px-4 py-3"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {payments.map((p) => (
-                <tr
-                  key={p.id}
-                  onClick={() => router.push(`/dashboard/payments/${p.id}`)}
-                  className="cursor-pointer border-b border-line hover:bg-subtle"
-                >
-                  <td className="px-4 py-3 font-medium text-ink hover:text-primary hover:underline">
-                    {p.reference}
-                  </td>
-                  <td className="px-4 py-3 text-muted">{formatDate(p.payment_date)}</td>
-                  <td className="px-4 py-3">{partnerName(p)}</td>
-                  <td className="px-4 py-3">
-                    <StatusBadge status={p.status} />
-                  </td>
-                  <td className="px-4 py-3">{METHOD_LABELS[p.method] ?? p.method}</td>
-                  <td className="px-4 py-3 text-right font-semibold text-green-700">
-                    {formatCurrency(p.amount)}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <div className="flex items-center justify-end gap-1">
-                      {p.status !== "draft" && canEditPayment && (
-                        <button
-                          title={`Remettre ${p.reference} au brouillon`}
-                          aria-label={`Remettre ${p.reference} au brouillon`}
-                          disabled={backToDraft.isPending}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleBackToDraft(p);
-                          }}
-                          className="inline-flex h-8 items-center rounded-md px-2 text-xs text-amber-700 hover:bg-amber-50 disabled:opacity-50"
-                        >
-                          Brouillon
-                        </button>
-                      )}
-                      {p.status === "draft" && canEditPayment && (
-                        <button
-                          title={`Confirmer ${p.reference}`}
-                          aria-label={`Confirmer ${p.reference}`}
-                          disabled={confirmPayment.isPending}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleConfirmPayment(p);
-                          }}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-green-600 hover:bg-green-50 disabled:opacity-50"
-                        >
-                          ✓
-                        </button>
-                      )}
-                      {p.status === "draft" && canDeletePayment && (
-                        <button
-                          title={`Supprimer ${p.reference}`}
-                          aria-label={`Supprimer ${p.reference}`}
-                          disabled={deletePayment.isPending}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDeletePayment(p);
-                          }}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-red-600 hover:bg-red-50 disabled:opacity-50"
-                        >
-                          🗑
-                        </button>
-                      )}
-                      <button
-                        title={`Imprimer le reçu ${p.reference}`}
-                        aria-label={`Imprimer le reçu ${p.reference}`}
-                        disabled={p.status === "draft"}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          printReceipt(p.id).catch(() => alert("Impossible de générer le reçu."));
-                        }}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted hover:bg-subtle disabled:opacity-40"
-                      >
-                        🖨
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+        <div className="p-4">
+          <EntityTable<Payment>
+            columns={paymentColumns}
+            rows={payments}
+            rowKey={(p) => p.id}
+            loading={isLoadingPage}
+            emptyLabel="Aucun paiement."
+            onRowClick={(p) => router.push(`/dashboard/payments/${p.id}`)}
+            search={search}
+            onSearchChange={setSearch}
+            searchPlaceholder="Rechercher une référence…"
+            sort={sort}
+            onSortChange={setSort}
+            page={page}
+            pageCount={pageCountOf(total, pageSize)}
+            total={total}
+            onPageChange={setPage}
+            toolbar={
+              <span className="text-small text-faint">
+                {total} paiement{total > 1 ? "s" : ""}
+              </span>
+            }
+            rowActions={(p) => (
+              <RowActions
+                label={`Actions pour le paiement ${p.reference}`}
+                actions={[
+                  {
+                    key: "open",
+                    label: "Voir le paiement",
+                    icon: <Receipt className="h-4 w-4" />,
+                    onSelect: () => router.push(`/dashboard/payments/${p.id}`),
+                  },
+                  {
+                    key: "receipt",
+                    label: "Imprimer le reçu",
+                    icon: <Printer className="h-4 w-4" />,
+                    onSelect: () =>
+                      printReceipt(p.id).catch(() =>
+                        alert("Impossible de générer le reçu."),
+                      ),
+                  },
+                  {
+                    key: "draft",
+                    label: "Remettre au brouillon",
+                    icon: <RotateCcw className="h-4 w-4" />,
+                    separatorBefore: true,
+                    hidden: p.status === "draft" || !canEditPayment,
+                    onSelect: () => handleBackToDraft(p),
+                  },
+                  {
+                    key: "confirm",
+                    label: "Confirmer",
+                    icon: <CheckCircle2 className="h-4 w-4" />,
+                    hidden: !(p.status === "draft" && canEditPayment),
+                    onSelect: () => handleConfirmPayment(p),
+                  },
+                  {
+                    key: "delete",
+                    label: "Supprimer",
+                    icon: <Trash2 className="h-4 w-4" />,
+                    danger: true,
+                    separatorBefore: true,
+                    hidden: !(p.status === "draft" && canDeletePayment),
+                    onSelect: () => handleDeletePayment(p),
+                  },
+                ]}
+              />
+            )}
+          />
+        </div>
       </Card>
     </div>
   );

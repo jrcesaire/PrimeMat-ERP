@@ -129,8 +129,8 @@ export default function DeliveryPage() {
     <div className="space-y-8">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-[28px] font-semibold leading-tight text-ink">Livraison</h1>
-          <p className="text-sm text-muted">Bons de livraison</p>
+          <h1 className="text-page font-semibold leading-tight text-ink">Livraison</h1>
+          <p className="text-body text-muted">Bons de livraison</p>
         </div>
         <ExportButton
           endpoint="/delivery/notes/export"
@@ -150,10 +150,10 @@ export default function DeliveryPage() {
       {/* Créer depuis commande */}
       <Card className={cn("space-y-3 p-4", view !== "new" && "hidden")}>
         <h2 className="font-semibold text-ink">Préparer une livraison</h2>
-        {error && <div className="rounded-md bg-red-50 p-3 text-sm text-red-600">{error}</div>}
+        {error && <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>}
         <div className="flex flex-wrap items-center gap-2">
           <select
-            className="min-w-64 rounded-md border border-line px-3 py-2 text-sm"
+            className="min-w-64 rounded-control border border-line px-3 py-2 text-body"
             value={orderId ?? ""}
             onChange={(e) => setOrderId(e.target.value ? Number(e.target.value) : null)}
           >
@@ -168,7 +168,7 @@ export default function DeliveryPage() {
             {createDelivery.isPending ? "Création…" : "Créer le bon de livraison"}
           </Button>
           {deliverable.length === 0 && (
-            <p className="text-xs text-faint">Aucune commande en attente de livraison.</p>
+            <p className="text-small text-faint">Aucune commande en attente de livraison.</p>
           )}
         </div>
       </Card>
@@ -178,13 +178,13 @@ export default function DeliveryPage() {
         {isLoading ? (
           <RowsSkeleton />
         ) : deliveries.length === 0 ? (
-          <p className="p-10 text-center text-sm text-muted">
+          <p className="p-10 text-center text-body text-muted">
             Aucun bon de livraison.
           </p>
         ) : (
-          <table className="w-full text-sm">
+          <table className="w-full text-body">
             <thead>
-              <tr className="border-b border-line text-left text-xs uppercase text-muted">
+              <tr className="border-b border-line text-left text-micro uppercase tracking-[0.06em] text-muted">
                 <th className="px-4 py-3">Référence</th>
                 <th className="px-4 py-3">Client</th>
                 <th className="px-4 py-3">Statut</th>
@@ -230,7 +230,7 @@ export default function DeliveryPage() {
                           <Button
                             size="sm"
                             variant="outline"
-                            className="text-amber-700 hover:bg-amber-50"
+                            className="text-warning hover:bg-warning-soft"
                             disabled={backToDraft.isPending}
                             onClick={(e) => {
                               e.stopPropagation();
@@ -249,7 +249,7 @@ export default function DeliveryPage() {
                               e.stopPropagation();
                               handleDeleteDelivery(d.reference, d.id);
                             }}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-red-600 hover:bg-red-50 disabled:opacity-50"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-control text-danger hover:bg-danger-soft disabled:opacity-50"
                           >
                             🗑
                           </button>
@@ -263,7 +263,7 @@ export default function DeliveryPage() {
                               alert("Impossible de générer le PDF.")
                             );
                           }}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted hover:bg-subtle"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-control text-muted hover:bg-subtle"
                         >
                           🖨
                         </button>

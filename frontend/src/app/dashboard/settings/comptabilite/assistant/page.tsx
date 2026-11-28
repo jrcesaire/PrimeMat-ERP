@@ -78,10 +78,10 @@ const LEGAL_FORMS = [
 ];
 
 const inputClass =
-  "w-full rounded-md border border-line px-3 py-2.5 text-sm outline-none transition-colors placeholder:text-faint focus:border-blue-600";
+  "w-full rounded-control border border-line px-3 py-2.5 text-body outline-none transition-colors placeholder:text-faint focus:border-primary";
 
 const labelClass =
-  "mb-1 block text-sm font-medium text-muted";
+  "mb-1 block text-body font-medium text-muted";
 
 interface CompanyInfo {
   id: number;
@@ -383,10 +383,10 @@ export default function AccountingSetupPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <div>
-        <h1 className="text-[28px] font-semibold leading-tight text-ink">
+        <h1 className="text-page font-semibold leading-tight text-ink">
           Configuration de la comptabilité
         </h1>
-        <p className="text-sm text-muted">
+        <p className="text-body text-muted">
           Assistant OHADA — paramétrage conforme SYSCOHADA Révisé
         </p>
       </div>
@@ -403,7 +403,7 @@ export default function AccountingSetupPage() {
                 type="button"
                 onClick={() => done && setStep(i)}
                 disabled={!done}
-                className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-medium transition-colors ${
+                className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-body font-medium transition-colors ${
                   active
                     ? "bg-[#0a2a6b] text-white"
                     : done
@@ -412,7 +412,7 @@ export default function AccountingSetupPage() {
                 }`}
               >
                 <span
-                  className={`flex h-6 w-6 items-center justify-center rounded-full text-xs ${
+                  className={`flex h-6 w-6 items-center justify-center rounded-full text-small ${
                     active
                       ? "bg-accent text-white"
                       : done
@@ -426,7 +426,7 @@ export default function AccountingSetupPage() {
                 <Icon className="hidden h-4 w-4 opacity-60 md:inline" />
               </button>
               {i < STEPS.length - 1 && (
-                <span className="mx-1 h-px w-6 bg-gray-300" />
+                <span className="mx-1 h-px w-6 bg-line" />
               )}
             </li>
           );
@@ -435,10 +435,10 @@ export default function AccountingSetupPage() {
 
       {notice && (
         <div
-          className={`rounded-md border px-4 py-3 text-sm ${
+          className={`rounded-control border px-4 py-3 text-body ${
             notice.kind === "ok"
-              ? "border-green-200 bg-green-50 text-green-800"
-              : "border-amber-200 bg-amber-50 text-amber-800"
+              ? "border-success/35 bg-success-soft text-success"
+              : "border-warning/35 bg-warning-soft text-warning"
           }`}
         >
           {notice.kind === "warn" ? (
@@ -455,10 +455,10 @@ export default function AccountingSetupPage() {
         {step === 0 && (
           <div className="space-y-4">
             <div>
-              <h2 className="text-lg font-semibold text-ink">
+              <h2 className="text-title font-semibold text-ink">
                 Identification de la société
               </h2>
-              <p className="mt-1 text-sm text-muted">
+              <p className="mt-1 text-body text-muted">
                 Reprise automatique des informations générales de
                 l&apos;entreprise — modifiables ici et dans les Paramètres.
               </p>
@@ -503,7 +503,7 @@ export default function AccountingSetupPage() {
                 </select>
               </div>
             </div>
-            <p className="rounded-md bg-subtle px-3 py-2 text-xs text-muted">
+            <p className="rounded-control bg-subtle px-3 py-2 text-small text-muted">
               Code entreprise : <strong>{company?.code ?? "—"}</strong> — devise
               de tenue de compte : <strong>{company?.currency_code ?? "—"}</strong>
             </p>
@@ -514,10 +514,10 @@ export default function AccountingSetupPage() {
         {step === 1 && (
           <div className="space-y-4">
             <div>
-              <h2 className="text-lg font-semibold text-ink">
+              <h2 className="text-title font-semibold text-ink">
                 Monnaie de tenue de compte
               </h2>
-              <p className="mt-1 text-sm text-muted">
+              <p className="mt-1 text-body text-muted">
                 Comptabilité tenue en <strong>{selectedCountry.currency}</strong> ({selectedCountry.name}). Renseignez les taux de change utilisés pour les états financiers.
               </p>
             </div>
@@ -554,7 +554,7 @@ export default function AccountingSetupPage() {
                 />
               </div>
             </div>
-            <p className="rounded-md bg-subtle px-3 py-2 text-xs text-muted">
+            <p className="rounded-control bg-subtle px-3 py-2 text-small text-muted">
               Le paramètre OHADA du pays "{selectedCountry.name}" sera créé ou mis à jour avec ces valeurs (devise {selectedCountry.currency}).
             </p>
           </div>
@@ -564,10 +564,10 @@ export default function AccountingSetupPage() {
         {step === 2 && (
           <div className="space-y-4">
             <div>
-              <h2 className="text-lg font-semibold text-ink">
+              <h2 className="text-title font-semibold text-ink">
                 Coordonnées de l&apos;entreprise
               </h2>
-              <p className="mt-1 text-sm text-muted">
+              <p className="mt-1 text-body text-muted">
                 Ces informations alimentent le module Société et les documents
                 comptables (annexes, états financiers).
               </p>
@@ -655,10 +655,10 @@ export default function AccountingSetupPage() {
 
             {/* Renseignements d'entité — recommandés, repris sur les documents. */}
             <div className="border-t border-line pt-4">
-              <p className="mb-1 text-sm font-semibold text-ink">
+              <p className="mb-1 text-body font-semibold text-ink">
                 Renseignements d&apos;entité
               </p>
-              <p className="mb-3 text-xs text-muted">
+              <p className="mb-3 text-small text-muted">
                 Facultatifs, mais exigés par l&apos;administration : ils
                 apparaissent sur les documents officiels.
               </p>
@@ -723,17 +723,17 @@ export default function AccountingSetupPage() {
         {step === 3 && (
           <div className="space-y-4">
             <div>
-              <h2 className="text-lg font-semibold text-ink">
+              <h2 className="text-title font-semibold text-ink">
                 Exercice comptable
               </h2>
-              <p className="mt-1 text-sm text-muted">
+              <p className="mt-1 text-body text-muted">
                 L&apos;exercice délimite les écritures comptables — aucune
                 modification des dates après création.
               </p>
             </div>
 
             {currentFiscalYear.data ? (
-              <div className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+              <div className="rounded-control border border-success/35 bg-success-soft px-4 py-3 text-body text-success">
                 <BadgeCheck className="mr-1 inline h-4 w-4" />
                 Exercice « {currentFiscalYear.data.name} » ouvert du{" "}
                 {currentFiscalYear.data.start_date} au{" "}
@@ -788,10 +788,10 @@ export default function AccountingSetupPage() {
         {step === 4 && (
           <div className="space-y-4">
             <div>
-              <h2 className="text-lg font-semibold text-ink">
+              <h2 className="text-title font-semibold text-ink">
                 Reprise des éléments comptables
               </h2>
-              <p className="mt-1 text-sm text-muted">
+              <p className="mt-1 text-body text-muted">
                 Choisissez le référentiel : le plan comptable complet (9 classes)
                 et les journaux par défaut sont initialisés en une seule
                 opération.
@@ -812,7 +812,7 @@ export default function AccountingSetupPage() {
                       // l'initialisation pour le nouveau référentiel.
                       setSeedResult(null);
                     }}
-                    className={`rounded-lg border p-4 text-left transition-colors ${
+                    className={`rounded-card border p-4 text-left transition-colors ${
                       active
                         ? "border-primary bg-info-soft"
                         : "border-line hover:border-primary/40"
@@ -827,12 +827,12 @@ export default function AccountingSetupPage() {
                         readOnly
                         className="pointer-events-none"
                       />
-                      <strong className="text-sm text-ink">{option.label}</strong>
+                      <strong className="text-body text-ink">{option.label}</strong>
                     </span>
-                    <span className="mt-2 block text-sm text-muted">
+                    <span className="mt-2 block text-body text-muted">
                       {option.summary}
                     </span>
-                    <span className="mt-2 block space-y-0.5 text-xs text-faint">
+                    <span className="mt-2 block space-y-0.5 text-small text-faint">
                       {option.highlights.map((item) => (
                         <span key={item} className="block">
                           {item}
@@ -858,7 +858,7 @@ export default function AccountingSetupPage() {
             )}
 
             {seedResult && (
-              <div className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+              <div className="rounded-control border border-success/35 bg-success-soft px-4 py-3 text-body text-success">
                 <BadgeCheck className="mr-1 inline h-4 w-4" />
                 {seedResult.created > 0
                   ? `${seedResult.created} comptes créés`
@@ -870,10 +870,10 @@ export default function AccountingSetupPage() {
 
             {constraints.data && (
               <div
-                className={`rounded-md border px-4 py-3 text-sm ${
+                className={`rounded-control border px-4 py-3 text-body ${
                   constraints.data.can_open
-                    ? "border-green-200 bg-green-50 text-green-800"
-                    : "border-amber-200 bg-amber-50 text-amber-800"
+                    ? "border-success/35 bg-success-soft text-success"
+                    : "border-warning/35 bg-warning-soft text-warning"
                 }`}
               >
                 {constraints.data.can_open

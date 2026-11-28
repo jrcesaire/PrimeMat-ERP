@@ -52,7 +52,7 @@ export function PosCartTable({
 }: Props) {
   if (lines.length === 0) {
     return (
-      <div className="rounded-control border border-dashed border-line p-6 text-center text-[12px] text-muted">
+      <div className="rounded-control border border-dashed border-line p-6 text-center text-small text-muted">
         Panier vide — touchez un produit du catalogue pour l&apos;ajouter au
         ticket.
       </div>
@@ -85,15 +85,15 @@ export function PosCartTable({
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-2">
-                  <p className="line-clamp-2 text-[12px] font-medium leading-snug text-ink">
+                  <p className="line-clamp-2 text-small font-medium leading-snug text-ink">
                     {line.name}
                   </p>
-                  <span className="shrink-0 text-[12px] font-semibold tabular-nums text-ink">
+                  <span className="shrink-0 text-small font-semibold tabular-nums text-ink">
                     {formatCurrency(posLineTotal(line))}
                   </span>
                 </div>
                 {(detail || line.sell_by_length) && (
-                  <p className="mt-0.5 truncate text-[10px] text-faint">
+                  <p className="mt-0.5 truncate text-micro text-faint">
                     {detail}
                     {line.sell_by_length ? `${detail ? " · " : ""}au mètre` : ""}
                   </p>
@@ -115,7 +115,7 @@ export function PosCartTable({
                   title={
                     line.sell_by_length ? "Prix au mètre linéaire" : "Prix unitaire"
                   }
-                  className="h-7 w-[62px] rounded-chip border border-line bg-surface px-1.5 text-right text-[11px] tabular-nums text-ink"
+                  className="h-7 w-[62px] rounded-chip border border-line bg-surface px-1.5 text-right text-tiny tabular-nums text-ink"
                 />
                 <NumberInput
                   min={0}
@@ -124,9 +124,9 @@ export function PosCartTable({
                   onChange={(v) => onDiscount(line.key, v)}
                   aria-label={`Remise en pourcentage — ${line.name}`}
                   title="Remise sur la ligne (%)"
-                  className="h-7 w-[36px] rounded-chip border border-line bg-surface px-1 text-center text-[11px] tabular-nums text-ink"
+                  className="h-7 w-[36px] rounded-chip border border-line bg-surface px-1 text-center text-tiny tabular-nums text-ink"
                 />
-                <span className="text-[10px] text-faint">%</span>
+                <span className="text-micro text-faint">%</span>
               </div>
 
               <div className="flex items-center gap-0.5">
@@ -149,7 +149,7 @@ export function PosCartTable({
                   value={line.quantity}
                   onChange={(v) => onQuantity(line.key, v)}
                   aria-label={`Quantité — ${line.name}`}
-                  className="h-7 w-[46px] rounded-chip border border-line bg-surface px-1 text-center text-[11px] font-semibold tabular-nums text-ink"
+                  className="h-7 w-[46px] rounded-chip border border-line bg-surface px-1 text-center text-tiny font-semibold tabular-nums text-ink"
                 />
                 <button
                   type="button"
@@ -173,7 +173,7 @@ export function PosCartTable({
             </div>
 
             {line.sell_by_length && (
-              <p className="mt-1 pl-[42px] text-[10px] text-faint">
+              <p className="mt-1 pl-[42px] text-micro text-faint">
                 {formatNumber(line.quantity, 2)} m facturé
                 {line.quantity > 1 ? "s" : ""}
               </p>

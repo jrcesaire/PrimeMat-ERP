@@ -157,8 +157,8 @@ export default function FixedAssetsPage() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-[28px] font-semibold leading-tight text-ink">Immobilisations</h1>
-          <p className="text-sm text-muted">
+          <h1 className="text-page font-semibold leading-tight text-ink">Immobilisations</h1>
+          <p className="text-body text-muted">
             Registre des immobilisations amortissables — plans linéaires et
             dégressifs (SYSCOHADA)
           </p>
@@ -176,7 +176,7 @@ export default function FixedAssetsPage() {
       {error && (
         <div
           role="alert"
-          className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          className="rounded-control border border-danger/35 bg-danger-soft px-4 py-3 text-body text-danger"
         >
           {error}
         </div>
@@ -185,28 +185,28 @@ export default function FixedAssetsPage() {
       <div className="grid gap-6 sm:grid-cols-3">
         <Card>
           <CardDescription>Valeur d&apos;acquisition</CardDescription>
-          <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-ink">
+          <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-ink">
             {formatCurrency(totalCost)}
           </p>
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 text-small text-muted">
             {assets.length} immobilisation(s)
           </p>
         </Card>
         <Card>
           <CardDescription>Amortissements comptabilisés</CardDescription>
-          <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-ink">
+          <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-ink">
             {formatCurrency(totalAccumulated)}
           </p>
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 text-small text-muted">
             Cumul des dotations déjà passées en comptabilité
           </p>
         </Card>
         <Card>
           <CardDescription>Valeur nette comptable</CardDescription>
-          <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-ink">
+          <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-ink">
             {formatCurrency(totalCost - totalAccumulated)}
           </p>
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 text-small text-muted">
             Valeur d&apos;acquisition − amortissements cumulés
           </p>
         </Card>
@@ -218,7 +218,7 @@ export default function FixedAssetsPage() {
             <h2 className="font-semibold text-ink">
               Nouvelle immobilisation
             </h2>
-            <p className="text-xs text-muted">
+            <p className="text-small text-muted">
               Le plan d&apos;amortissement est généré automatiquement à la
               création.
             </p>
@@ -228,7 +228,7 @@ export default function FixedAssetsPage() {
             className="grid grid-cols-1 gap-4 md:grid-cols-4"
           >
             <div>
-              <label className="mb-1 block text-xs text-muted">Code *</label>
+              <label className="mb-1 block text-small text-muted">Code *</label>
               <Input
                 value={form.code}
                 onChange={(e) => setField("code", e.target.value)}
@@ -237,7 +237,7 @@ export default function FixedAssetsPage() {
               />
             </div>
             <div className="md:col-span-2">
-              <label className="mb-1 block text-xs text-muted">
+              <label className="mb-1 block text-small text-muted">
                 Libellé *
               </label>
               <Input
@@ -248,13 +248,13 @@ export default function FixedAssetsPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-muted">
+              <label className="mb-1 block text-small text-muted">
                 Catégorie
               </label>
               <select
                 value={form.category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="h-10 w-full rounded-md border border-line bg-surface px-2 text-sm"
+                className="h-10 w-full rounded-control border border-line bg-surface px-2 text-body"
               >
                 {CATEGORIES.map((c) => (
                   <option key={c.value} value={c.value}>
@@ -265,7 +265,7 @@ export default function FixedAssetsPage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-muted">
+              <label className="mb-1 block text-small text-muted">
                 Compte d&apos;immobilisation *
               </label>
               <Input
@@ -276,7 +276,7 @@ export default function FixedAssetsPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-muted">
+              <label className="mb-1 block text-small text-muted">
                 Compte d&apos;amortissement
               </label>
               <Input
@@ -288,7 +288,7 @@ export default function FixedAssetsPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-muted">
+              <label className="mb-1 block text-small text-muted">
                 Compte de dotation
               </label>
               <Input
@@ -298,7 +298,7 @@ export default function FixedAssetsPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-muted">Journal</label>
+              <label className="mb-1 block text-small text-muted">Journal</label>
               <Input
                 value={form.journal_code}
                 onChange={(e) => setField("journal_code", e.target.value)}
@@ -307,7 +307,7 @@ export default function FixedAssetsPage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-muted">
+              <label className="mb-1 block text-small text-muted">
                 Date d&apos;acquisition *
               </label>
               <Input
@@ -318,7 +318,7 @@ export default function FixedAssetsPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-muted">
+              <label className="mb-1 block text-small text-muted">
                 Mise en service
               </label>
               <Input
@@ -328,7 +328,7 @@ export default function FixedAssetsPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-muted">
+              <label className="mb-1 block text-small text-muted">
                 Valeur d&apos;acquisition *
               </label>
               <NumberInput
@@ -341,7 +341,7 @@ export default function FixedAssetsPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-muted">
+              <label className="mb-1 block text-small text-muted">
                 Valeur résiduelle
               </label>
               <NumberInput
@@ -354,7 +354,7 @@ export default function FixedAssetsPage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-muted">
+              <label className="mb-1 block text-small text-muted">
                 Durée (années) *
               </label>
               <NumberInput
@@ -366,7 +366,7 @@ export default function FixedAssetsPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-muted">Méthode</label>
+              <label className="mb-1 block text-small text-muted">Méthode</label>
               <select
                 value={form.method}
                 onChange={(e) => {
@@ -379,28 +379,28 @@ export default function FixedAssetsPage() {
                       value === "declining" ? "annual" : prev.periodicity,
                   }));
                 }}
-                className="h-10 w-full rounded-md border border-line bg-surface px-2 text-sm"
+                className="h-10 w-full rounded-control border border-line bg-surface px-2 text-body"
               >
                 <option value="linear">Linéaire</option>
                 <option value="declining">Dégressif</option>
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs text-muted">
+              <label className="mb-1 block text-small text-muted">
                 Périodicité
               </label>
               <select
                 value={form.periodicity}
                 onChange={(e) => setField("periodicity", e.target.value)}
                 disabled={form.method === "declining"}
-                className="h-10 w-full rounded-md border border-line bg-surface px-2 text-sm disabled:bg-subtle disabled:opacity-60"
+                className="h-10 w-full rounded-control border border-line bg-surface px-2 text-body disabled:bg-subtle disabled:opacity-60"
               >
                 <option value="annual">Annuelle</option>
                 <option value="monthly">Mensuelle</option>
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs text-muted">Notes</label>
+              <label className="mb-1 block text-small text-muted">Notes</label>
               <Input
                 value={form.notes}
                 onChange={(e) => setField("notes", e.target.value)}
@@ -424,7 +424,7 @@ export default function FixedAssetsPage() {
               >
                 Annuler
               </Button>
-              <span className="text-xs text-muted">
+              <span className="text-small text-muted">
                 Les comptes doivent exister dans le plan OHADA (245, 284, 681…).
                 Le dégressif applique le coefficient SYSCOHADA puis bascule en
                 linéaire sur la durée restante.
@@ -437,14 +437,14 @@ export default function FixedAssetsPage() {
       <Card className="overflow-x-auto p-0">
         <div className="border-b border-line px-4 py-3">
           <h2 className="font-semibold text-ink">Registre</h2>
-          <p className="text-xs text-muted">
+          <p className="text-small text-muted">
             Ouvrez une immobilisation pour consulter son plan d&apos;amortissement
             et comptabiliser les dotations échues.
           </p>
         </div>
-        <table className="w-full text-sm">
+        <table className="w-full text-body">
           <thead>
-            <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
+            <tr className="border-b border-line text-left text-micro font-semibold uppercase tracking-[0.06em] text-muted [&_th]:font-semibold">
               <th className="px-4 py-2">Code</th>
               <th className="px-3 py-2">Libellé</th>
               <th className="px-3 py-2">Comptes</th>
@@ -455,7 +455,7 @@ export default function FixedAssetsPage() {
               <th className="px-4 py-2 text-right">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-50">
+          <tbody className="divide-y divide-line">
             {isLoading && (
               <tr>
                 <td colSpan={8} className="px-4 py-10 text-center text-faint">
@@ -481,12 +481,12 @@ export default function FixedAssetsPage() {
                 posted === a.depreciations.length;
               return (
                 <tr key={a.id} className="hover:bg-subtle">
-                  <td className="px-4 py-2 font-mono text-xs font-semibold text-muted">
+                  <td className="px-4 py-2 font-mono text-small font-semibold text-muted">
                     {a.code}
                   </td>
                   <td className="px-3 py-2">
                     <div className="font-medium text-ink">{a.name}</div>
-                    <div className="text-xs text-muted">
+                    <div className="text-small text-muted">
                       {CATEGORY_LABELS[a.category] ?? a.category} ·{" "}
                       {a.useful_life_years} an(s) ·{" "}
                       {METHOD_LABELS[a.method] ?? a.method}
@@ -495,7 +495,7 @@ export default function FixedAssetsPage() {
                         : ""}
                     </div>
                   </td>
-                  <td className="px-3 py-2 font-mono text-xs text-muted">
+                  <td className="px-3 py-2 font-mono text-small text-muted">
                     {a.asset_account} / {a.depreciation_account}
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums text-muted">
@@ -511,7 +511,7 @@ export default function FixedAssetsPage() {
                     <span
                       className={
                         fullyDepreciated
-                          ? "font-semibold text-green-700"
+                          ? "font-semibold text-success"
                           : "text-muted"
                       }
                     >
@@ -522,7 +522,7 @@ export default function FixedAssetsPage() {
                     <div className="flex items-center justify-end gap-3">
                       <Link
                         href={`/dashboard/accounting/fixed-assets/${a.id}`}
-                        className="text-sm font-medium text-primary hover:underline"
+                        className="text-body font-medium text-primary hover:underline"
                       >
                         Ouvrir
                       </Link>
@@ -530,7 +530,7 @@ export default function FixedAssetsPage() {
                         type="button"
                         onClick={() => handleDelete(a.id, a.name)}
                         disabled={deleteAsset.isPending}
-                        className="text-sm text-red-600 hover:underline disabled:opacity-50"
+                        className="text-body text-danger hover:underline disabled:opacity-50"
                       >
                         Supprimer
                       </button>

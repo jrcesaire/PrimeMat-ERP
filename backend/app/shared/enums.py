@@ -145,10 +145,12 @@ class PaymentStatus(str, enum.Enum):
 
 class PaymentMethod(str, enum.Enum):
     CASH = "cash"
+    BANK = "bank"
     BANK_TRANSFER = "bank_transfer"
     CHECK = "check"
     CARD = "card"
     MOBILE_MONEY = "mobile_money"
+    FINTECH = "fintech"
     OTHER = "other"
 
 

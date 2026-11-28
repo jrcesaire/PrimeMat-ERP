@@ -78,3 +78,9 @@ backend/logs/
 
 # État local de la CLI Supabase (référence projet, versions)
 supabase/.temp/
+
+# Fichiers téléversés par les utilisateurs (images produits, pièces jointes)
+backend/resources/uploads/
+
+# Diagnostics temporaires (scripts jetables)
+backend/scripts/_tmp_diag/

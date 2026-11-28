@@ -8,11 +8,12 @@
  */
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { EntityTable, type EntityColumn } from "@/components/ui/entity-table";
 import {
   Dialog,
   DialogClose,
@@ -26,10 +27,14 @@ import { PageHeader } from "@/components/ui/page-header";
 import {
   useApplyPayrollSettings,
   useCreateEmployee,
-  useEmployees,
+  useEmployeesPage,
   usePayrollStructures,
 } from "@/hooks/usePayroll";
-import type { PayrollEmployeeCreate } from "@/lib/types";
+import { NO_SORT, type SortState } from "@/lib/table";
+import type { PayrollEmployee, PayrollEmployeeCreate } from "@/lib/types";
+
+/** Taille de page de la liste (alignée sur les autres listes). */
+const EMPLOYEE_PAGE_SIZE = 20;
 
 function apiDetail(err: unknown, fallback: string): string {
   const detail = (err as { response?: { data?: { detail?: string } } })
@@ -45,8 +50,8 @@ const MARITAL = [
 ];
 
 const inputCls =
-  "w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none";
-const labelCls = "mb-1 block text-xs font-medium text-slate-600";
+  "w-full rounded-control border border-line px-3 py-2 text-body focus:border-line focus:outline-none";
+const labelCls = "mb-1 block text-small font-medium text-muted";
 
 const EMPTY_FORM = {
   reference: "",
@@ -70,10 +75,87 @@ function estimateParts(marital: string, dependents: string): number {
 }
 
 export default function EmployeesPage() {
-  const { data: employees = [], isLoading } = useEmployees();
   const { data: structures = [] } = usePayrollStructures();
   const createEmployee = useCreateEmployee();
   const applySettings = useApplyPayrollSettings();
+
+  // Liste paginée avec recherche et tri serveur (lot L1)
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [sort, setSort] = useState<SortState>(NO_SORT);
+  const [page, setPage] = useState(1);
+
+  const { data: employeePage, isLoading: isLoadingEmployees } = useEmployeesPage({
+    page,
+    pageSize: EMPLOYEE_PAGE_SIZE,
+    search: debouncedSearch,
+    sort: sort.key,
+    order: sort.direction,
+  });
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [sort.key, sort.direction]);
+
+  const employeeRows = employeePage?.items ?? [];
+  const total = employeePage?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / EMPLOYEE_PAGE_SIZE));
+
+  const employeeColumns: EntityColumn<PayrollEmployee>[] = [
+    {
+      key: "reference",
+      header: "Matricule",
+      sortable: true,
+      render: (employee) => (
+        <span className="font-mono text-small text-muted">{employee.reference}</span>
+      ),
+    },
+    {
+      key: "last_name",
+      header: "Nom",
+      sortable: true,
+      render: (employee) => (
+        <span className="text-body font-medium text-ink">
+          {employee.full_name || `${employee.first_name} ${employee.last_name}`}
+        </span>
+      ),
+    },
+    {
+      key: "job_title",
+      header: "Emploi",
+      sortable: true,
+      render: (employee) => employee.job_title || "—",
+    },
+    {
+      key: "cnps",
+      header: "N° CNPS",
+      render: (employee) => (
+        <span className="font-mono text-small text-muted">{employee.cnps_number || "—"}</span>
+      ),
+    },
+    {
+      key: "tax_parts",
+      header: "Parts fiscales",
+      align: "right",
+      render: (employee) => (
+        <span className="tabular-nums text-ink">{employee.tax_parts ?? "—"}</span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Statut",
+      sortable: true,
+      render: (employee) => employee.status,
+    },
+  ];
 
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ ...EMPTY_FORM });
@@ -146,20 +228,20 @@ export default function EmployeesPage() {
       />
 
       {notice && (
-        <div className="rounded-md bg-emerald-50 px-4 py-2 text-sm text-emerald-700">
+        <div className="rounded-control bg-success-soft px-4 py-2 text-body text-success">
           {notice}
         </div>
       )}
       {error && !open && (
-        <div className="rounded-md bg-red-50 px-4 py-2 text-sm text-red-700">{error}</div>
+        <div className="rounded-control bg-danger-soft px-4 py-2 text-body text-danger">{error}</div>
       )}
 
       {structures.length === 0 && (
-        <Card className="border-amber-300 bg-amber-50 p-5">
-          <h3 className="text-sm font-semibold text-amber-900">
+        <Card className="border-warning/35 bg-warning-soft p-5">
+          <h3 className="text-body font-semibold text-warning">
             Aucune structure de paie
           </h3>
-          <p className="mt-1 text-sm text-amber-800">
+          <p className="mt-1 text-body text-warning">
             Créez la structure par défaut (« Paie Côte d&apos;Ivoire » : barème ITS
             2026, CNPS plafonnée) pour pouvoir enregistrer des salariés.
           </p>
@@ -173,42 +255,22 @@ export default function EmployeesPage() {
         </Card>
       )}
 
-      <Card className="p-0">
-        {isLoading ? (
-          <div className="p-6 text-sm text-slate-500">Chargement…</div>
-        ) : employees.length === 0 ? (
-          <div className="p-6 text-sm text-slate-500">
-            Aucun salarié enregistré. Cliquez sur « Nouveau salarié ».
-          </div>
-        ) : (
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
-              <tr>
-                <th className="px-4 py-2">Matricule</th>
-                <th className="px-4 py-2">Nom</th>
-                <th className="px-4 py-2">Emploi</th>
-                <th className="px-4 py-2">N° CNPS</th>
-                <th className="px-4 py-2 text-right">Parts fiscales</th>
-                <th className="px-4 py-2">Statut</th>
-              </tr>
-            </thead>
-            <tbody>
-              {employees.map((emp) => (
-                <tr key={emp.id} className="border-t border-slate-100">
-                  <td className="px-4 py-2 font-mono text-xs">{emp.reference}</td>
-                  <td className="px-4 py-2">
-                    {emp.full_name || `${emp.first_name} ${emp.last_name}`}
-                  </td>
-                  <td className="px-4 py-2">{emp.job_title || "—"}</td>
-                  <td className="px-4 py-2">{emp.cnps_number || "—"}</td>
-                  <td className="px-4 py-2 text-right">{emp.tax_parts ?? "—"}</td>
-                  <td className="px-4 py-2">{emp.status}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Card>
+      <EntityTable
+        columns={employeeColumns}
+        rows={employeeRows}
+        rowKey={(employee) => employee.id}
+        loading={isLoadingEmployees}
+        emptyLabel="Aucun salarié enregistré. Cliquez sur « Nouveau salarié »."
+        sort={sort}
+        onSortChange={setSort}
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Rechercher un nom ou un matricule…"
+        page={page}
+        pageCount={pageCount}
+        total={total}
+        onPageChange={setPage}
+      />
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-2xl">
@@ -226,7 +288,7 @@ export default function EmployeesPage() {
               <input className={inputCls} placeholder="généré automatiquement"
                 value={form.reference}
                 onChange={(e) => set("reference", e.target.value)} />
-              <p className="mt-1 text-[11px] text-slate-400">
+              <p className="mt-1 text-tiny text-faint">
                 Laisser vide pour une numérotation automatique (MAT-0001,
                 MAT-0002…) — réglable dans Paramètres → Séquences.
               </p>
@@ -265,7 +327,7 @@ export default function EmployeesPage() {
               <input className={inputCls} type="number" min={0} placeholder="ex. 2"
                 value={form.dependents}
                 onChange={(e) => set("dependents", e.target.value)} />
-              <p className="mt-1 text-[11px] text-slate-400">
+              <p className="mt-1 text-tiny text-faint">
                 +0,5 part fiscale par personne à charge (réduit l&apos;ITS).
               </p>
             </div>
@@ -285,7 +347,7 @@ export default function EmployeesPage() {
                   <option key={s.id} value={s.id}>{s.name}</option>
                 ))}
               </select>
-              <p className="mt-1 text-[11px] text-slate-400">
+              <p className="mt-1 text-tiny text-faint">
                 Jeu de règles de calcul (barème ITS, CNPS) appliqué au salarié.
               </p>
             </div>
@@ -296,17 +358,17 @@ export default function EmployeesPage() {
               <input className={inputCls} type="number" min={0} placeholder="ex. 150000"
                 value={form.wage}
                 onChange={(e) => set("wage", e.target.value)} />
-              <p className="mt-1 text-[11px] text-slate-400">
+              <p className="mt-1 text-tiny text-faint">
                 Montant de base imposable, avant primes et retenues.
               </p>
             </div>
-            <div className="rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600 sm:col-span-2">
+            <div className="rounded-control bg-subtle px-3 py-2 text-small text-muted sm:col-span-2">
               Parts fiscales estimées : <b>{parts}</b> — RICF correspondante&nbsp;:{" "}
               <b>{((parts - 1) * 11000).toLocaleString("fr-FR")} FCFA</b>
             </div>
           </div>
 
-          {error && <p className="text-sm text-red-600">{error}</p>}
+          {error && <p className="text-body text-danger">{error}</p>}
 
           <DialogFooter>
             <DialogClose asChild>

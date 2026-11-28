@@ -27,21 +27,21 @@ export default function AgedBalancePage() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-[28px] font-semibold leading-tight text-ink">Balance âgée</h1>
-          <p className="text-sm text-muted">
+          <h1 className="text-page font-semibold leading-tight text-ink">Balance âgée</h1>
+          <p className="text-body text-muted">
             Encours par partenaire et tranche d&apos;échéance —{" "}
             {partnerType === "customer" ? "créances clients" : "dettes fournisseurs"}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-md border border-line">
+          <div className="flex rounded-control border border-line">
             {(["customer", "supplier"] as const).map((t) => (
               <button
                 key={t}
                 onClick={() => setPartnerType(t)}
-                className={`px-3 py-1.5 text-sm font-medium ${
+                className={`px-3 py-1.5 text-body font-medium ${
                   partnerType === t
-                    ? "rounded bg-gray-900 text-white"
+                    ? "rounded bg-[var(--btn-primary-bg)] text-white"
                     : "text-muted hover:text-ink"
                 }`}
               >
@@ -53,7 +53,7 @@ export default function AgedBalancePage() {
             type="date"
             value={asOf}
             onChange={(e) => setAsOf(e.target.value)}
-            className="h-9 rounded-md border border-line px-2 text-sm"
+            className="h-9 rounded-control border border-line px-2 text-body"
           />
         </div>
       </div>
@@ -61,19 +61,19 @@ export default function AgedBalancePage() {
       <div className="grid gap-6 sm:grid-cols-3">
         <Card>
           <CardDescription>Encours total</CardDescription>
-          <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-ink">
+          <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-ink">
             {formatCurrency(Number(data?.total_due ?? 0))}
           </p>
         </Card>
         <Card>
           <CardDescription>Partenaires</CardDescription>
-          <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-ink">
+          <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-ink">
             {data?.lines.length ?? "—"}
           </p>
         </Card>
         <Card>
           <CardDescription>Retard &gt; 90 jours</CardDescription>
-          <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-red-600">
+          <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-danger">
             {formatCurrency(Number(data?.totals.d90_plus ?? 0))}
           </p>
         </Card>
@@ -86,9 +86,9 @@ export default function AgedBalancePage() {
             {data ? `Situation au ${data.as_of}` : "Chargement…"}
           </CardDescription>
         </CardHeader>
-        <table className="w-full text-sm">
+        <table className="w-full text-body">
           <thead>
-            <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
+            <tr className="border-b border-line text-left text-micro font-semibold uppercase tracking-[0.06em] text-muted [&_th]:font-semibold">
               <th className="px-4 py-2">Partenaire</th>
               <th className="px-3 py-2 text-right">Factures</th>
               <th className="px-3 py-2 text-right">Total dû</th>
@@ -99,7 +99,7 @@ export default function AgedBalancePage() {
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-50">
+          <tbody className="divide-y divide-line">
             {query.isLoading && (
               <tr>
                 <td colSpan={9} className="px-4 py-10 text-center text-faint">

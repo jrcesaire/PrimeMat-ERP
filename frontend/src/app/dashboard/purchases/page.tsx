@@ -10,9 +10,11 @@
 import { NumberInput } from "@/components/ui/number-input";
 import { RowsSkeleton } from "@/components/ui/skeleton";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { EntityTable, type EntityColumn } from "@/components/ui/entity-table";
+import { RowActions } from "@/components/shared/row-actions";
 import {
   Dialog,
   DialogContent,
@@ -30,13 +32,15 @@ import { ProductPicker } from "@/components/sales/product-picker";
 import { Edit, Trash2, Printer, CheckCircle2, X, ChevronRight } from "lucide-react";
 import {
   useSuppliers,
+  useSuppliersPage,
   useCreateSupplier,
   useUpdateSupplier,
   useDeleteSupplier,
   useRateSupplier,
   useSupplierSuggestions,
   usePriceSuggestions,
-  usePurchaseRequests,
+  usePurchaseRequestsPage,
+  usePurchaseRequest,
   useCreatePurchaseRequest,
   useSubmitPurchaseRequest,
   useApprovePurchaseRequest,
@@ -44,16 +48,17 @@ import {
   useDeletePurchaseRequest,
   useConvertRequestToOrder,
   usePurchaseOrders,
+  usePurchaseOrdersPage,
   usePurchaseOrder,
   useCreatePurchaseOrder,
   useSubmitPurchaseOrder,
   useConfirmPurchaseOrder,
   useCancelPurchaseOrder,
   usePurchaseOrderLines,
-  usePurchaseReceptions,
+  usePurchaseReceptionsPage,
   useCreatePurchaseReception,
   useValidatePurchaseReception,
-  useSupplierInvoices,
+  useSupplierInvoicesPage,
   useCreateSupplierInvoice,
   useMatchSupplierInvoice,
   usePostSupplierInvoice,
@@ -63,7 +68,19 @@ import { printPurchaseOrder } from "@/lib/api/pdf";
 import { useWarehouses } from "@/hooks/useStock";
 import { formatCurrency, formatDate, lastRouteSegment, StatusBadge } from "@/lib/utils";
 import { usePathname } from "next/navigation";
-import type { MatchingResult, Product } from "@/lib/types";
+import { NO_SORT, type SortState } from "@/lib/table";
+import type {
+  MatchingResult,
+  Product,
+  PurchaseOrder,
+  PurchaseReception,
+  PurchaseRequest,
+  Supplier,
+  SupplierInvoice,
+} from "@/lib/types";
+
+/** Taille de page des listes d'achats (alignée sur les autres listes). */
+const PURCHASE_PAGE_SIZE = 20;
 
 export type Tab =
   | "demandes"
@@ -86,9 +103,9 @@ const TABS: { key: Tab; label: string }[] = [
 
 const PRIORITY_LABELS: Record<string, { label: string; className: string }> = {
   low: { label: "Basse", className: "bg-subtle text-muted" },
-  normal: { label: "Normale", className: "bg-blue-100 text-blue-700" },
-  high: { label: "Haute", className: "bg-amber-100 text-amber-700" },
-  urgent: { label: "Urgente", className: "bg-red-100 text-red-700" },
+  normal: { label: "Normale", className: "bg-info-soft text-info" },
+  high: { label: "Haute", className: "bg-warning-soft text-warning" },
+  urgent: { label: "Urgente", className: "bg-danger-soft text-danger" },
 };
 
 type LineDraft = {
@@ -157,7 +174,7 @@ function LineEditor({
             allowCreate
           />
           <NumberInput
-            className="w-20 rounded-md border border-line px-2 py-2 text-right text-sm"
+            className="w-20 rounded-control border border-line px-2 py-2 text-right text-body"
             min="0"
             step="any"
             title="Quantité"
@@ -165,14 +182,14 @@ function LineEditor({
             onChange={(v, raw) => update(i, { quantity: (raw === "" ? "" : String(v)) })}
           />
           <input
-            className="w-20 rounded-md border border-line px-2 py-2 text-sm"
+            className="w-20 rounded-control border border-line px-2 py-2 text-body"
             placeholder="Unité"
             title="Unité"
             value={l.unit}
             onChange={(e) => update(i, { unit: e.target.value })}
           />
           <NumberInput
-            className="w-32 rounded-md border border-line px-2 py-2 text-right text-sm"
+            className="w-32 rounded-control border border-line px-2 py-2 text-right text-body"
             min="0"
             step="any"
             title={priceLabel}
@@ -183,7 +200,7 @@ function LineEditor({
           <Button
             type="button"
             variant="outline"
-            className="px-2 py-1 text-xs"
+            className="px-2 py-1 text-small"
             onClick={() => setLines(lines.filter((_, idx) => idx !== i))}
             disabled={lines.length === 1}
           >
@@ -194,7 +211,7 @@ function LineEditor({
       <Button
         type="button"
         variant="outline"
-        className="px-3 py-1 text-xs"
+        className="px-3 py-1 text-small"
         onClick={() => setLines([...lines, { ...EMPTY_LINE }])}
       >
         + Ligne
@@ -217,8 +234,8 @@ export default function PurchasesPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-[28px] font-semibold leading-tight text-ink">Achats</h1>
-        <p className="text-sm text-muted">
+        <h1 className="text-page font-semibold leading-tight text-ink">Achats</h1>
+        <p className="text-body text-muted">
           Demandes d&apos;achat, bons de commande, réceptions et factures
           fournisseur
         </p>
@@ -229,9 +246,9 @@ export default function PurchasesPage() {
           <button
             key={t.key}
             onClick={() => setTab(t.key)}
-            className={`px-4 py-2 text-sm font-medium transition-colors ${
+            className={`px-4 py-2 text-body font-medium transition-colors ${
               tab === t.key
-                ? "border-b-2 border-gray-900 text-ink"
+                ? "border-b-2 border-primary text-ink"
                 : "text-muted hover:text-ink"
             }`}
           >
@@ -270,7 +287,91 @@ async function runAction(
 }
 
 function RequestsTab({ onConverted }: { onConverted: () => void }) {
-  const { data: requests = [], isLoading } = usePurchaseRequests();
+  // Liste paginée (lot L1) : tri et pagination côté serveur
+  const [sort, setSort] = useState<SortState>(NO_SORT);
+  const [page, setPage] = useState(1);
+
+  const { data: requestPage, isLoading: isLoadingRequests } = usePurchaseRequestsPage(
+    {
+      page,
+      pageSize: PURCHASE_PAGE_SIZE,
+      sort: sort.key,
+      order: sort.direction,
+    },
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [sort.key, sort.direction]);
+
+  const requestRows = requestPage?.items ?? [];
+  const total = requestPage?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / PURCHASE_PAGE_SIZE));
+
+  const requestColumns: EntityColumn<PurchaseRequest>[] = [
+    {
+      key: "number",
+      header: "N°",
+      sortable: true,
+      render: (request) => <span className="font-medium text-ink">{request.number}</span>,
+    },
+    {
+      key: "request_date",
+      header: "Date",
+      sortable: true,
+      render: (request) => (
+        <span className="whitespace-nowrap">{formatDate(request.request_date)}</span>
+      ),
+    },
+    {
+      key: "supplier",
+      header: "Fournisseur",
+      render: (request) => supplierName(request.supplier_id),
+    },
+    {
+      key: "priority",
+      header: "Priorité",
+      sortable: true,
+      render: (request) => {
+        const priority = PRIORITY_LABELS[request.priority] ?? {
+          label: request.priority,
+          className: "bg-subtle text-muted",
+        };
+        return (
+          <span
+            className={`inline-flex rounded-chip px-2 py-0.5 text-micro font-medium ${priority.className}`}
+          >
+            {priority.label}
+          </span>
+        );
+      },
+    },
+    {
+      key: "lines",
+      header: "Lignes",
+      align: "right",
+      render: (request) => (
+        <span className="tabular-nums">{request.lines?.length ?? 0}</span>
+      ),
+    },
+    {
+      key: "estimated_total",
+      header: "Estimé",
+      align: "right",
+      render: (request) => (
+        <span className="tabular-nums text-ink">
+          {formatCurrency(request.estimated_total)}
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Statut",
+      sortable: true,
+      render: (request) => <StatusBadge status={request.status} />,
+    },
+  ];
+
   const { data: suppliers = [] } = useSuppliers();
   const { data: products = [] } = useProducts();
   const create = useCreatePurchaseRequest();
@@ -359,13 +460,15 @@ function RequestsTab({ onConverted }: { onConverted: () => void }) {
     );
   };
 
-  const detail = requests.find((r) => r.id === detailId);
+  // Le détail est chargé par son identifiant : la liste étant paginée, la
+  // demande ouverte peut ne pas figurer dans la page courante.
+  const { data: detail } = usePurchaseRequest(detailId);
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <p className="text-sm text-muted">
-          {requests.length} demande(s) — workflow soumission / approbation
+        <p className="text-body text-muted">
+          {total} demande(s) — workflow soumission / approbation
         </p>
         {can("purchase_request:edit") && (
           <Button onClick={() => setFormOpen(true)} variant="outline">
@@ -375,7 +478,7 @@ function RequestsTab({ onConverted }: { onConverted: () => void }) {
       </div>
 
       {error && (
-        <div className="rounded-md bg-red-50 p-3 text-sm text-red-600">{error}</div>
+        <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>
       )}
 
       {/* Formulaire de création — popup (pas de liste en dessous) */}
@@ -391,7 +494,7 @@ function RequestsTab({ onConverted }: { onConverted: () => void }) {
           <div className="space-y-3 p-4">
             <div className="flex flex-wrap gap-2">
               <select
-                className="min-w-56 rounded-md border border-line px-3 py-2 text-sm"
+                className="min-w-56 rounded-control border border-line px-3 py-2 text-body"
                 value={supplierId}
                 onChange={(e) => setSupplierId(e.target.value)}
               >
@@ -405,7 +508,7 @@ function RequestsTab({ onConverted }: { onConverted: () => void }) {
                   ))}
               </select>
               <select
-                className="rounded-md border border-line px-3 py-2 text-sm"
+                className="rounded-control border border-line px-3 py-2 text-body"
                 value={priority}
                 onChange={(e) => setPriority(e.target.value)}
               >
@@ -416,7 +519,7 @@ function RequestsTab({ onConverted }: { onConverted: () => void }) {
               </select>
               <input
                 type="date"
-                className="rounded-md border border-line px-3 py-2 text-sm"
+                className="rounded-control border border-line px-3 py-2 text-body"
                 title="Besoin avant le"
                 value={neededBy}
                 onChange={(e) => setNeededBy(e.target.value)}
@@ -452,224 +555,119 @@ function RequestsTab({ onConverted }: { onConverted: () => void }) {
         <DialogClose />
       </Dialog>
 
-      <Card className="overflow-x-auto p-0">
-        {isLoading ? (
-          <RowsSkeleton />
-        ) : requests.length === 0 ? (
-          <p className="p-10 text-center text-sm text-muted">
-            Aucune demande d&apos;achat.
-          </p>
-        ) : (
-          <table className="w-full text-sm">
-            <thead className="border-b border-line bg-subtle">
-              <tr>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-muted">N°</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-muted">Date</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-muted">Fournisseur</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-muted">Priorité</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase text-muted">Lignes</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase text-muted">Estimé</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-muted">Statut</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase text-muted">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-50">
-              {requests.map((r) => {
-                const prio = PRIORITY_LABELS[r.priority] ?? {
-                  label: r.priority,
-                  className: "bg-subtle text-muted",
-                };
-                return (
-                  <tr
-                    key={r.id}
-                    className="align-top hover:bg-subtle cursor-pointer"
-                    onClick={() => setDetailId(r.id)}
-                  >
-                    <td className="px-4 py-2.5 font-medium text-ink">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setDetailId(r.id);
-                        }}
-                        className="font-medium text-blue-600 hover:underline hover:text-blue-800"
-                      >
-                        {r.number}
-                      </button>
-                      {r.status === "rejected" && r.rejection_reason && (
-                        <p className="text-xs font-normal text-red-500">
-                          {r.rejection_reason}
-                        </p>
-                      )}
-                    </td>
-                    <td className="px-4 py-2.5">{formatDate(r.request_date)}</td>
-                    <td className="px-4 py-2.5">{supplierName(r.supplier_id)}</td>
-                    <td className="px-4 py-2.5">
-                      <span className={`rounded-full px-2 py-0.5 text-xs ${prio.className}`}>
-                        {prio.label}
-                      </span>
-                    </td>
-                    <td className="px-4 py-2.5 text-right">{r.lines?.length ?? 0}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">
-                      {formatCurrency(r.estimated_total)}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <StatusBadge status={r.status} />
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <div className="flex flex-wrap items-center justify-end gap-1">
-                        {/* Imprimer (tous statuts) */}
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          title="Imprimer"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            window.print();
-                          }}
-                        >
-                          <Printer className="h-5 w-5" />
-                        </Button>
-                        {r.status === "draft" && can("purchase_request:edit") && (
-                          <>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              title="Éditer"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setDetailId(r.id);
-                              }}
-                            >
-                              <Edit className="h-5 w-5" />
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              title="Confirmer (soumettre)"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                runAction(
-                                  () => submit.mutateAsync(r.id),
-                                  "Soumission impossible",
-                                  setError,
-                                );
-                              }}
-                            >
-                              <CheckCircle2 className="h-5 w-5" />
-                            </Button>
-                          </>
-                        )}
-                        {r.status === "submitted" &&
-                          can("purchase_request:approve") && (
-                            <>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                title="Confirmer / Approuver"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  runAction(
-                                    () => approve.mutateAsync(r.id),
-                                    "Approbation impossible",
-                                    setError,
-                                  );
-                                }}
-                              >
-                                <CheckCircle2 className="h-5 w-5" />
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                title="Annuler / Rejeter"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setRejectId(r.id);
-                                  setRejectReason("");
-                                }}
-                              >
-                                <X className="h-5 w-5" />
-                              </Button>
-                            </>
-                          )}
-                        {r.status === "approved" && can("purchase_order:edit") && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            title="Convertir en BC"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              runAction(
-                                async () => {
-                                  await convert.mutateAsync(r.id);
-                                  onConverted();
-                                },
-                                "Conversion impossible",
-                                setError,
-                              );
-                            }}
-                          >
-                            <ChevronRight className="h-5 w-5" />
-                          </Button>
-                        )}
-                        {r.status === "rejected" &&
-                          can("purchase_request:delete") && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              title="Supprimer"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleDelete(r.number, r.id);
-                              }}
-                            >
-                              <Trash2 className="h-5 w-5" />
-                            </Button>
-                          )}
-                      </div>
-                      {rejectId === r.id && (
-                        <div className="mt-1 flex justify-end gap-1">
-                          <input
-                            className="w-44 rounded-md border border-line px-2 py-1 text-xs"
-                            placeholder="Motif du rejet"
-                            value={rejectReason}
-                            onChange={(e) => {
-                              e.stopPropagation();
-                              setRejectReason(e.target.value);
-                            }}
-                          />
-                          <Button
-                            size="sm"
-                            className="px-2 py-1 text-xs"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleReject(r.id);
-                            }}
-                            disabled={reject.isPending}
-                          >
-                            OK
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="px-2 py-1 text-xs"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setRejectId(null);
-                            }}
-                          >
-                            Annuler
-                          </Button>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+      <EntityTable
+        columns={requestColumns}
+        rows={requestRows}
+        rowKey={(request) => request.id}
+        loading={isLoadingRequests}
+        emptyLabel="Aucune demande d'achat."
+        onRowClick={(request) => setDetailId(request.id)}
+        sort={sort}
+        onSortChange={setSort}
+        page={page}
+        pageCount={pageCount}
+        total={total}
+        onPageChange={setPage}
+        rowActions={(request) => (
+          <RowActions
+            actions={[
+              {
+                key: "submit",
+                label: "Soumettre",
+                icon: <ChevronRight className="h-4 w-4" />,
+                onSelect: () =>
+                  runAction(
+                    () => submit.mutateAsync(request.id),
+                    "Soumission impossible",
+                    setError,
+                  ),
+                hidden: request.status !== "draft" || !can("purchase_request:edit"),
+              },
+              {
+                key: "approve",
+                label: "Approuver",
+                icon: <CheckCircle2 className="h-4 w-4" />,
+                onSelect: () =>
+                  runAction(
+                    () => approve.mutateAsync(request.id),
+                    "Approbation impossible",
+                    setError,
+                  ),
+                hidden:
+                  request.status !== "submitted" || !can("purchase_request:approve"),
+              },
+              {
+                key: "reject",
+                label: "Rejeter",
+                icon: <X className="h-4 w-4" />,
+                onSelect: () => {
+                  setRejectReason("");
+                  setRejectId(request.id);
+                },
+                hidden:
+                  request.status !== "submitted" || !can("purchase_request:approve"),
+                danger: true,
+              },
+              {
+                key: "convert",
+                label: "Convertir en bon de commande",
+                icon: <ChevronRight className="h-4 w-4" />,
+                onSelect: () =>
+                  runAction(
+                    async () => {
+                      await convert.mutateAsync(request.id);
+                      onConverted();
+                    },
+                    "Conversion impossible",
+                    setError,
+                  ),
+                hidden: request.status !== "approved" || !can("purchase_order:edit"),
+                separatorBefore: true,
+              },
+              {
+                key: "delete",
+                label: "Supprimer",
+                icon: <Trash2 className="h-4 w-4" />,
+                onSelect: () => handleDelete(request.number, request.id),
+                hidden:
+                  request.status !== "rejected" || !can("purchase_request:delete"),
+                danger: true,
+              },
+            ]}
+          />
         )}
-      </Card>
+      />
+
+      {/* Rejet : le motif se saisit dans une boîte de dialogue dédiée au lieu
+          d'un champ inséré dans la cellule d'actions. */}
+      <Dialog
+        open={rejectId !== null}
+        onOpenChange={(open) => !open && setRejectId(null)}
+      >
+        <DialogContent className="sm:max-w-[420px]">
+          <DialogHeader>
+            <DialogTitle>Rejeter la demande</DialogTitle>
+            <DialogDescription>
+              Le motif est conservé sur la demande et visible par le demandeur.
+            </DialogDescription>
+          </DialogHeader>
+          <input
+            className="w-full rounded-control border border-line px-3 py-2 text-body"
+            placeholder="Motif du rejet"
+            value={rejectReason}
+            onChange={(e) => setRejectReason(e.target.value)}
+          />
+          <div className="flex justify-end gap-2">
+            <Button
+              onClick={() => rejectId !== null && handleReject(rejectId)}
+              disabled={reject.isPending || !rejectReason.trim()}
+            >
+              {reject.isPending ? "Enregistrement…" : "Rejeter la demande"}
+            </Button>
+          </div>
+          <DialogClose />
+        </DialogContent>
+      </Dialog>
 
       {/* Détail d'une DA (popup) */}
       {detailId && detail && (
@@ -679,48 +677,48 @@ function RequestsTab({ onConverted }: { onConverted: () => void }) {
               <DialogTitle>Demande d&#39;achat {detail.number}</DialogTitle>
             </DialogHeader>
             <div className="p-4 space-y-4">
-              <div className="grid grid-cols-2 gap-4 text-sm">
+              <div className="grid grid-cols-2 gap-4 text-body">
                 <div className="flex flex-col gap-1">
-                  <span className="text-muted text-xs uppercase">Fournisseur</span>
+                  <span className="text-muted text-micro uppercase tracking-[0.06em]">Fournisseur</span>
                   <p>{supplierName(detail.supplier_id)}</p>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <span className="text-muted text-xs uppercase">Date</span>
+                  <span className="text-muted text-micro uppercase tracking-[0.06em]">Date</span>
                   <p>{formatDate(detail.request_date)}</p>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <span className="text-muted text-xs uppercase">Priorité</span>
+                  <span className="text-muted text-micro uppercase tracking-[0.06em]">Priorité</span>
                   <p>{PRIORITY_LABELS[detail.priority]?.label ?? detail.priority}</p>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <span className="text-muted text-xs uppercase">Statut</span>
+                  <span className="text-muted text-micro uppercase tracking-[0.06em]">Statut</span>
                   <StatusBadge status={detail.status} />
                 </div>
                 <div className="flex flex-col gap-1">
-                  <span className="text-muted text-xs uppercase">Total estimé</span>
+                  <span className="text-muted text-micro uppercase tracking-[0.06em]">Total estimé</span>
                   <p className="text-right font-medium">{formatCurrency(detail.estimated_total)}</p>
                 </div>
                 {detail.needed_by && (
                   <div className="flex flex-col gap-1">
-                    <span className="text-muted text-xs uppercase">Besoin avant le</span>
+                    <span className="text-muted text-micro uppercase tracking-[0.06em]">Besoin avant le</span>
                     <p>{formatDate(detail.needed_by)}</p>
                   </div>
                 )}
               </div>
               <div>
-                <span className="text-muted text-xs uppercase block mb-1">Lignes</span>
-                <table className="w-full text-sm border border-line">
+                <span className="text-muted text-micro uppercase tracking-[0.06em] block mb-1">Lignes</span>
+                <table className="w-full text-body border border-line">
                   <thead className="border-b border-line bg-subtle">
                     <tr>
-                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-muted">Produit</th>
-                      <th className="px-3 py-2 text-right text-xs font-semibold uppercase text-muted">Qté</th>
-                      <th className="px-3 py-2 text-right text-xs font-semibold uppercase text-muted">Prix unit.</th>
-                      <th className="px-3 py-2 text-right text-xs font-semibold uppercase text-muted">Total</th>
+                      <th className="px-3 py-2 text-left text-micro font-semibold uppercase text-muted">Produit</th>
+                      <th className="px-3 py-2 text-right text-micro font-semibold uppercase text-muted">Qté</th>
+                      <th className="px-3 py-2 text-right text-micro font-semibold uppercase text-muted">Prix unit.</th>
+                      <th className="px-3 py-2 text-right text-micro font-semibold uppercase text-muted">Total</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-50">
+                  <tbody className="divide-y divide-line">
                     {(detail.lines ?? []).map((l) => (
-                      <tr key={l.id ?? l.description} className="text-sm">
+                      <tr key={l.id ?? l.description} className="text-body">
                         <td className="px-3 py-2">{l.description}</td>
                         <td className="px-3 py-2 text-right">{l.quantity}</td>
                         <td className="px-3 py-2 text-right">{formatCurrency(l.estimated_unit_price)}</td>
@@ -731,8 +729,8 @@ function RequestsTab({ onConverted }: { onConverted: () => void }) {
                 </table>
               </div>
               {detail.status === "rejected" && detail.rejection_reason && (
-                <div className="rounded-md bg-red-50 p-3 text-sm text-red-600">
-                  <span className="font-semibold text-xs uppercase block mb-1">Motif du rejet</span>
+                <div className="rounded-control bg-danger-soft p-3 text-body text-danger">
+                  <span className="font-semibold text-micro uppercase tracking-[0.06em] block mb-1">Motif du rejet</span>
                   {detail.rejection_reason}
                 </div>
               )}
@@ -779,7 +777,86 @@ function RequestsTab({ onConverted }: { onConverted: () => void }) {
 // Onglet : Bons de commande (BC)
 // ---------------------------------------------------------------------------
 function OrdersTab() {
-  const { data: orders = [], isLoading } = usePurchaseOrders();
+  // Liste paginée (lot L1) : tri et pagination côté serveur
+  const [sort, setSort] = useState<SortState>(NO_SORT);
+  const [page, setPage] = useState(1);
+
+  const { data: orderPage, isLoading: isLoadingOrders } = usePurchaseOrdersPage({
+    page,
+    pageSize: PURCHASE_PAGE_SIZE,
+    sort: sort.key,
+    order: sort.direction,
+  });
+
+  useEffect(() => {
+    setPage(1);
+  }, [sort.key, sort.direction]);
+
+  const orderRows = orderPage?.items ?? [];
+  const total = orderPage?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / PURCHASE_PAGE_SIZE));
+
+  const orderColumns: EntityColumn<PurchaseOrder>[] = [
+    {
+      key: "number",
+      header: "N°",
+      sortable: true,
+      render: (order) => (
+        <span className="whitespace-nowrap">
+          <span className="font-medium text-ink">{order.number}</span>
+          {order.origin_request_id && (
+            <span className="ml-1 text-tiny text-faint">(DA #{order.origin_request_id})</span>
+          )}
+        </span>
+      ),
+    },
+    {
+      key: "supplier",
+      header: "Fournisseur",
+      render: (order) => supplierName(order.supplier_id),
+    },
+    {
+      key: "order_date",
+      header: "Date",
+      sortable: true,
+      render: (order) => <span className="whitespace-nowrap">{formatDate(order.order_date)}</span>,
+    },
+    {
+      key: "expected_date",
+      header: "Prévu le",
+      sortable: true,
+      render: (order) => <span className="whitespace-nowrap">{formatDate(order.expected_date)}</span>,
+    },
+    {
+      key: "lines",
+      header: "Lignes",
+      align: "right",
+      render: (order) => {
+        const received = (order.lines ?? []).some((line) => line.quantity_received > 0);
+        return (
+          <span className="tabular-nums">
+            {order.lines?.length ?? 0}
+            {received && <span className="ml-1 text-tiny text-success">reçu</span>}
+          </span>
+        );
+      },
+    },
+    {
+      key: "amount_total",
+      header: "Total TTC",
+      align: "right",
+      sortable: true,
+      render: (order) => (
+        <span className="tabular-nums text-ink">{formatCurrency(order.amount_total)}</span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Statut",
+      sortable: true,
+      render: (order) => <StatusBadge status={order.status} />,
+    },
+  ];
   const { data: suppliers = [] } = useSuppliers();
   const { data: products = [] } = useProducts();
   const create = useCreatePurchaseOrder();
@@ -796,7 +873,7 @@ function OrdersTab() {
   const [lines, setLines] = useState<LineDraft[]>([{ ...EMPTY_LINE }]);
   const [detailId, setDetailId] = useState<number | null>(null);
 
-  const { data: detail, isLoading: detailLoading } = usePurchaseOrder(detailId);
+  const { data: detail } = usePurchaseOrder(detailId);
 
   const supplierName = (id: number) =>
     suppliers.find((s) => s.id === id)?.name ?? `#${id}`;
@@ -853,8 +930,8 @@ function OrdersTab() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <p className="text-sm text-muted">
-          {orders.length} bon(aux) de commande — les DA approuvées se convertissent
+        <p className="text-body text-muted">
+          {total} bon(aux) de commande — les DA approuvées se convertissent
           depuis l&apos;onglet Demandes
         </p>
         {can("purchase_order:edit") && (
@@ -871,7 +948,7 @@ function OrdersTab() {
       </div>
 
       {error && (
-        <div className="rounded-md bg-red-50 p-3 text-sm text-red-600">{error}</div>
+        <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>
       )}
 
       {/* Formulaire de création en pop-up (Dialog) */}
@@ -883,7 +960,7 @@ function OrdersTab() {
           <div className="space-y-3 p-4">
             <div className="flex flex-wrap gap-2">
               <select
-                className="min-w-56 rounded-md border border-line px-3 py-2 text-sm"
+                className="min-w-56 rounded-control border border-line px-3 py-2 text-body"
                 value={supplierId}
                 onChange={(e) => setSupplierId(e.target.value)}
               >
@@ -898,7 +975,7 @@ function OrdersTab() {
               </select>
               <input
                 type="date"
-                className="rounded-md border border-line px-3 py-2 text-sm"
+                className="rounded-control border border-line px-3 py-2 text-body"
                 title="Date prévue"
                 value={expectedDate}
                 onChange={(e) => setExpectedDate(e.target.value)}
@@ -931,155 +1008,67 @@ function OrdersTab() {
         <DialogClose />
       </Dialog>
 
-      <Card className="overflow-x-auto p-0">
-        {isLoading ? (
-          <RowsSkeleton />
-        ) : orders.length === 0 ? (
-          <p className="p-10 text-center text-sm text-muted">
-            Aucun bon de commande.
-          </p>
-        ) : (
-          <table className="w-full text-sm">
-            <thead className="border-b border-line bg-subtle">
-              <tr>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-muted">N°</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-muted">Fournisseur</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-muted">Date</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-muted">Prévu le</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase text-muted">Lignes</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase text-muted">Total TTC</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-muted">Statut</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase text-muted">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-50">
-              {orders.map((o) => {
-                const received = (o.lines ?? []).some(
-                  (l) => l.quantity_received > 0,
-                );
-                return (
-                  <tr
-                    key={o.id}
-                    className="hover:bg-subtle cursor-pointer"
-                    onClick={() => setDetailId(o.id)}
-                  >
-                    <td className="px-4 py-2.5 font-medium text-ink">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setDetailId(o.id);
-                        }}
-                        className="font-medium text-blue-600 hover:underline hover:text-blue-800"
-                      >
-                        {o.number}
-                      </button>
-                      {o.origin_request_id && (
-                        <span className="ml-1 text-xs text-faint">
-                          (DA #{o.origin_request_id})
-                        </span>
-                      )}
-                    </td>
-                  <td className="px-4 py-2.5">{supplierName(o.supplier_id)}</td>
-                  <td className="px-4 py-2.5">{formatDate(o.order_date)}</td>
-                  <td className="px-4 py-2.5">{formatDate(o.expected_date)}</td>
-                  <td className="px-4 py-2.5 text-right">
-                    {o.lines?.length ?? 0}
-                    {(o.lines ?? []).some((l) => l.quantity_received > 0) && (
-                      <span className="ml-1 text-xs text-green-600">reçu</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-2.5 text-right tabular-nums">
-                    {formatCurrency(o.amount_total)}
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <StatusBadge status={o.status} />
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <div className="flex flex-wrap justify-end gap-1">
-                      {/* Pas d'action si le BC est reçu */}
-                      {o.status !== "received" && (
-                        <>
-                          {o.status === "draft" &&
-                            can("purchase_order:edit") && (
-                              <Button
-                                size="sm"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  runAction(
-                                    () => submit.mutateAsync(o.id),
-                                    "Soumission impossible",
-                                    setError,
-                                  );
-                                }}
-                              >
-                                Soumettre
-                              </Button>
-                            )}
-                          {o.status === "pending" &&
-                            can("purchase_order:confirm") && (
-                              <Button
-                                size="sm"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  runAction(
-                                    () => confirmOrder.mutateAsync(o.id),
-                                    "Confirmation impossible",
-                                    setError,
-                                  );
-                                }}
-                              >
-                                Confirmer
-                              </Button>
-                            )}
-                          {(o.status === "draft" ||
-                            o.status === "pending") &&
-                            can("purchase_order:cancel") && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleCancel(o.number, o.id);
-                                }}
-                              >
-                                Annuler
-                              </Button>
-                            )}
-                        </>
-                      )}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        title="Télécharger le PDF"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          printPurchaseOrder(o.id);
-                        }}
-                      >
-                        <svg
-                          className="w-3.5 h-3.5"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth={2}
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                          <polyline points="7 10 12 15 17 10" />
-                          <line x1="12" y1="15" x2="12" y2="3" />
-                        </svg>
-                        PDF
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-                );
-              })}
-            </tbody>
-          </table>
+      <EntityTable
+        columns={orderColumns}
+        rows={orderRows}
+        rowKey={(order) => order.id}
+        loading={isLoadingOrders}
+        emptyLabel="Aucun bon de commande."
+        onRowClick={(order) => setDetailId(order.id)}
+        sort={sort}
+        onSortChange={setSort}
+        page={page}
+        pageCount={pageCount}
+        total={total}
+        onPageChange={setPage}
+        rowActions={(order) => (
+          <RowActions
+            actions={[
+              {
+                key: "submit",
+                label: "Soumettre",
+                icon: <ChevronRight className="h-4 w-4" />,
+                onSelect: () =>
+                  runAction(
+                    () => submit.mutateAsync(order.id),
+                    "Soumission impossible",
+                    setError,
+                  ),
+                hidden: order.status !== "draft" || !can("purchase_order:edit"),
+              },
+              {
+                key: "confirm",
+                label: "Confirmer",
+                icon: <CheckCircle2 className="h-4 w-4" />,
+                onSelect: () =>
+                  runAction(
+                    () => confirmOrder.mutateAsync(order.id),
+                    "Confirmation impossible",
+                    setError,
+                  ),
+                hidden: order.status !== "pending" || !can("purchase_order:confirm"),
+              },
+              {
+                key: "cancel",
+                label: "Annuler",
+                icon: <X className="h-4 w-4" />,
+                onSelect: () => handleCancel(order.number, order.id),
+                hidden:
+                  !["draft", "pending"].includes(order.status) ||
+                  !can("purchase_order:cancel"),
+                danger: true,
+              },
+              {
+                key: "pdf",
+                label: "Télécharger le PDF",
+                icon: <Printer className="h-4 w-4" />,
+                onSelect: () => printPurchaseOrder(order.id),
+                separatorBefore: true,
+              },
+            ]}
+          />
         )}
+      />
       {/* Détail d'un BC (pop-up) */}
       {detailId && detail && (
         <Dialog
@@ -1091,33 +1080,33 @@ function OrdersTab() {
               <DialogTitle>Bon de commande {detail.number}</DialogTitle>
             </DialogHeader>
             <div className="p-4 space-y-4">
-              <div className="grid grid-cols-2 gap-4 text-sm">
+              <div className="grid grid-cols-2 gap-4 text-body">
                 <div className="flex flex-col gap-1">
-                  <span className="text-muted text-xs uppercase">
+                  <span className="text-muted text-micro uppercase tracking-[0.06em]">
                     Fournisseur
                   </span>
                   <p>{supplierName(detail.supplier_id)}</p>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <span className="text-muted text-xs uppercase">
+                  <span className="text-muted text-micro uppercase tracking-[0.06em]">
                     Date commande
                   </span>
                   <p>{formatDate(detail.order_date)}</p>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <span className="text-muted text-xs uppercase">
+                  <span className="text-muted text-micro uppercase tracking-[0.06em]">
                     Prévu le
                   </span>
                   <p>{formatDate(detail.expected_date)}</p>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <span className="text-muted text-xs uppercase">
+                  <span className="text-muted text-micro uppercase tracking-[0.06em]">
                     Statut
                   </span>
                   <StatusBadge status={detail.status} />
                 </div>
                 <div className="flex flex-col gap-1">
-                  <span className="text-muted text-xs uppercase">
+                  <span className="text-muted text-micro uppercase tracking-[0.06em]">
                     Total HT
                   </span>
                   <p className="text-right font-medium">
@@ -1125,7 +1114,7 @@ function OrdersTab() {
                   </p>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <span className="text-muted text-xs uppercase">
+                  <span className="text-muted text-micro uppercase tracking-[0.06em]">
                     Total TTC
                   </span>
                   <p className="text-right font-medium">
@@ -1135,37 +1124,37 @@ function OrdersTab() {
               </div>
               {detail.notes && (
                 <div className="flex flex-col gap-1">
-                  <span className="text-muted text-xs uppercase">Notes</span>
+                  <span className="text-muted text-micro uppercase tracking-[0.06em]">Notes</span>
                   <p>{detail.notes}</p>
                 </div>
               )}
               <div>
-                <span className="text-muted text-xs uppercase block mb-1">
+                <span className="text-muted text-micro uppercase tracking-[0.06em] block mb-1">
                   Lignes
                 </span>
-                <table className="w-full text-sm border border-line">
+                <table className="w-full text-body border border-line">
                   <thead className="border-b border-line bg-subtle">
                     <tr>
-                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-muted">
+                      <th className="px-3 py-2 text-left text-micro font-semibold uppercase text-muted">
                         Produit
                       </th>
-                      <th className="px-3 py-2 text-right text-xs font-semibold uppercase text-muted">
+                      <th className="px-3 py-2 text-right text-micro font-semibold uppercase text-muted">
                         Qté
                       </th>
-                      <th className="px-3 py-2 text-right text-xs font-semibold uppercase text-muted">
+                      <th className="px-3 py-2 text-right text-micro font-semibold uppercase text-muted">
                         Qté reçue
                       </th>
-                      <th className="px-3 py-2 text-right text-xs font-semibold uppercase text-muted">
+                      <th className="px-3 py-2 text-right text-micro font-semibold uppercase text-muted">
                         Prix unit.
                       </th>
-                      <th className="px-3 py-2 text-right text-xs font-semibold uppercase text-muted">
+                      <th className="px-3 py-2 text-right text-micro font-semibold uppercase text-muted">
                         Total
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-50">
+                  <tbody className="divide-y divide-line">
                     {(detail.lines ?? []).map((l) => (
-                      <tr key={l.id} className="text-sm">
+                      <tr key={l.id} className="text-body">
                         <td className="px-3 py-2">{l.description}</td>
                         <td className="px-3 py-2 text-right">{l.quantity}</td>
                         <td className="px-3 py-2 text-right">
@@ -1240,7 +1229,7 @@ function OrdersTab() {
                 </>
               )}
               {detail.status === "received" && (
-                <span className="text-xs text-muted">
+                <span className="text-small text-muted">
                   Aucune opération possible (reçu).
                 </span>
               )}
@@ -1273,14 +1262,75 @@ function OrdersTab() {
           <DialogClose />
         </Dialog>
       )}
-      </Card>
     </div>
   );
 }
 // Onglet : Réceptions (BR)
 // ---------------------------------------------------------------------------
 function ReceptionsTab() {
-  const { data: receptions = [], isLoading } = usePurchaseReceptions();
+  // Liste paginée (lot L1) : tri et pagination côté serveur
+  const [sort, setSort] = useState<SortState>(NO_SORT);
+  const [page, setPage] = useState(1);
+
+  const { data: receptionPage, isLoading: isLoadingReceptions } =
+    usePurchaseReceptionsPage({
+      page,
+      pageSize: PURCHASE_PAGE_SIZE,
+      sort: sort.key,
+      order: sort.direction,
+    });
+
+  useEffect(() => {
+    setPage(1);
+  }, [sort.key, sort.direction]);
+
+  const receptionRows = receptionPage?.items ?? [];
+  const total = receptionPage?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / PURCHASE_PAGE_SIZE));
+
+  const receptionColumns: EntityColumn<PurchaseReception>[] = [
+    {
+      key: "number",
+      header: "N°",
+      sortable: true,
+      render: (reception) => (
+        <span className="font-medium text-ink">{reception.number}</span>
+      ),
+    },
+    {
+      key: "order",
+      header: "Bon de commande",
+      render: (reception) => orderNumber(reception.order_id),
+    },
+    {
+      key: "warehouse",
+      header: "Entrepôt",
+      render: (reception) => warehouseName(reception.warehouse_id),
+    },
+    {
+      key: "reception_date",
+      header: "Date",
+      sortable: true,
+      render: (reception) => (
+        <span className="whitespace-nowrap">{formatDate(reception.reception_date)}</span>
+      ),
+    },
+    {
+      key: "lines",
+      header: "Lignes",
+      align: "right",
+      render: (reception) => (
+        <span className="tabular-nums">{reception.lines?.length ?? 0}</span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Statut",
+      sortable: true,
+      render: (reception) => <StatusBadge status={reception.status} />,
+    },
+  ];
+
   const { data: orders = [] } = usePurchaseOrders();
   const { data: warehouses = [] } = useWarehouses();
   const create = useCreatePurchaseReception();
@@ -1341,8 +1391,8 @@ function ReceptionsTab() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <p className="text-sm text-muted">
-          {receptions.length} réception(s) — validation = mouvement de stock
+        <p className="text-body text-muted">
+          {total} réception(s) — validation = mouvement de stock
           entrant
         </p>
         {can("purchase_reception:create") && (
@@ -1353,7 +1403,7 @@ function ReceptionsTab() {
       </div>
 
       {error && (
-        <div className="rounded-md bg-red-50 p-3 text-sm text-red-600">{error}</div>
+        <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>
       )}
 
       {showForm && (
@@ -1361,7 +1411,7 @@ function ReceptionsTab() {
           <h2 className="font-semibold text-ink">Nouvelle réception (BR)</h2>
           <div className="flex flex-wrap gap-2">
             <select
-              className="min-w-64 rounded-md border border-line px-3 py-2 text-sm"
+              className="min-w-64 rounded-control border border-line px-3 py-2 text-body"
               value={orderId}
               onChange={(e) => {
                 setOrderId(e.target.value);
@@ -1376,7 +1426,7 @@ function ReceptionsTab() {
               ))}
             </select>
             <select
-              className="rounded-md border border-line px-3 py-2 text-sm"
+              className="rounded-control border border-line px-3 py-2 text-body"
               value={warehouseId}
               onChange={(e) => setWarehouseId(e.target.value)}
             >
@@ -1391,22 +1441,22 @@ function ReceptionsTab() {
 
           {orderId && orderLines.length > 0 && (
             <div className="space-y-2">
-              <p className="text-xs font-semibold uppercase text-muted">
+              <p className="text-micro font-semibold uppercase text-muted">
                 Quantités reçues (restant par défaut)
               </p>
               {orderLines.map((l) => (
                 <div
                   key={l.id}
-                  className="flex flex-wrap items-center gap-2 text-sm"
+                  className="flex flex-wrap items-center gap-2 text-body"
                 >
                   <span className="min-w-52 flex-1 text-ink">
                     {l.description ?? `Ligne #${l.id}`}
                   </span>
-                  <span className="text-xs text-faint">
+                  <span className="text-small text-faint">
                     restant : {l.quantity_remaining} {l.unit ?? ""}
                   </span>
                   <NumberInput
-                    className="w-24 rounded-md border border-line px-2 py-1.5 text-right text-sm"
+                    className="w-24 rounded-control border border-line px-2 py-1.5 text-right text-body"
                     min="0"
                     step="any"
                     title="Quantité reçue"
@@ -1424,64 +1474,39 @@ function ReceptionsTab() {
         </Card>
       )}
 
-      <Card className="overflow-x-auto p-0">
-        {isLoading ? (
-          <RowsSkeleton />
-        ) : receptions.length === 0 ? (
-          <p className="p-10 text-center text-sm text-muted">
-            Aucune réception.
-          </p>
-        ) : (
-          <table className="w-full text-sm">
-            <thead className="border-b border-line bg-subtle">
-              <tr>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-muted">N°</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-muted">Bon de commande</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-muted">Entrepôt</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-muted">Date</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase text-muted">Lignes</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-muted">Statut</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase text-muted">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-50">
-              {receptions.map((r) => (
-                <tr key={r.id} className="hover:bg-subtle">
-                  <td className="px-4 py-2.5 font-medium text-ink">
-                    {r.number}
-                  </td>
-                  <td className="px-4 py-2.5">{orderNumber(r.order_id)}</td>
-                  <td className="px-4 py-2.5">{warehouseName(r.warehouse_id)}</td>
-                  <td className="px-4 py-2.5">{formatDate(r.reception_date)}</td>
-                  <td className="px-4 py-2.5 text-right">
-                    {r.lines?.length ?? 0}
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <StatusBadge status={r.status} />
-                  </td>
-                  <td className="px-4 py-2.5 text-right">
-                    {r.status === "draft" &&
-                      can("purchase_reception:validate") && (
-                        <Button
-                          size="sm"
-                          onClick={() =>
-                            runAction(
-                              () => validate.mutateAsync(r.id),
-                              "Validation impossible",
-                              setError,
-                            )
-                          }
-                        >
-                          Valider
-                        </Button>
-                      )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <EntityTable
+        columns={receptionColumns}
+        rows={receptionRows}
+        rowKey={(reception) => reception.id}
+        loading={isLoadingReceptions}
+        emptyLabel="Aucune réception."
+        sort={sort}
+        onSortChange={setSort}
+        page={page}
+        pageCount={pageCount}
+        total={total}
+        onPageChange={setPage}
+        rowActions={(reception) => (
+          <RowActions
+            actions={[
+              {
+                key: "validate",
+                label: "Valider la réception",
+                icon: <CheckCircle2 className="h-4 w-4" />,
+                onSelect: () =>
+                  runAction(
+                    () => validate.mutateAsync(reception.id),
+                    "Validation impossible",
+                    setError,
+                  ),
+                hidden:
+                  reception.status !== "draft" ||
+                  !can("purchase_reception:validate"),
+              },
+            ]}
+          />
         )}
-      </Card>
+      />
     </div>
   );
 }
@@ -1498,7 +1523,102 @@ type InvoiceLinePayload = {
 };
 
 function InvoicesTab() {
-  const { data: invoices = [], isLoading } = useSupplierInvoices();
+  // Liste paginée (lot L1) : tri et pagination côté serveur
+  const [sort, setSort] = useState<SortState>(NO_SORT);
+  const [page, setPage] = useState(1);
+
+  const { data: invoicePage, isLoading: isLoadingInvoices } = useSupplierInvoicesPage({
+    page,
+    pageSize: PURCHASE_PAGE_SIZE,
+    sort: sort.key,
+    order: sort.direction,
+  });
+
+  useEffect(() => {
+    setPage(1);
+  }, [sort.key, sort.direction]);
+
+  const invoiceRows = invoicePage?.items ?? [];
+  const total = invoicePage?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / PURCHASE_PAGE_SIZE));
+
+  const invoiceColumns: EntityColumn<SupplierInvoice>[] = [
+    {
+      key: "reference",
+      header: "Référence",
+      sortable: true,
+      render: (invoice) => (
+        <div className="min-w-0">
+          <p className="font-medium text-ink">{invoice.reference}</p>
+          {invoice.supplier_invoice_number && (
+            <p className="truncate text-tiny text-faint">
+              N° fournisseur : {invoice.supplier_invoice_number}
+            </p>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: "supplier",
+      header: "Fournisseur",
+      render: (invoice) => supplierName(invoice.supplier_id),
+    },
+    {
+      key: "invoice_date",
+      header: "Date",
+      sortable: true,
+      render: (invoice) => (
+        <div className="whitespace-nowrap">
+          <p>{formatDate(invoice.invoice_date)}</p>
+          {invoice.due_date && (
+            <p className="text-tiny text-faint">
+              échéance {formatDate(invoice.due_date)}
+            </p>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: "amount_total",
+      header: "Total TTC",
+      align: "right",
+      sortable: true,
+      render: (invoice) => (
+        <span className="tabular-nums text-ink">{formatCurrency(invoice.amount_total)}</span>
+      ),
+    },
+    {
+      key: "amount_due",
+      header: "Reste dû",
+      align: "right",
+      render: (invoice) => (
+        <span
+          className={`tabular-nums ${
+            Number(invoice.amount_due) > 0 ? "font-medium text-danger" : "text-muted"
+          }`}
+        >
+          {formatCurrency(invoice.amount_due)}
+        </span>
+      ),
+    },
+    {
+      key: "matching",
+      header: "Rapprochement",
+      render: (invoice) =>
+        invoice.matching_status ? (
+          <StatusBadge status={invoice.matching_status} />
+        ) : (
+          <span className="text-tiny text-faint">non rapprochée</span>
+        ),
+    },
+    {
+      key: "status",
+      header: "Statut",
+      sortable: true,
+      render: (invoice) => <StatusBadge status={invoice.status} />,
+    },
+  ];
+
   const { data: suppliers = [] } = useSuppliers();
   const { data: orders = [] } = usePurchaseOrders();
   const create = useCreateSupplierInvoice();
@@ -1620,8 +1740,8 @@ function InvoicesTab() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <p className="text-sm text-muted">
-          {invoices.length} facture(s) — rapprochement 3 voies, comptabilisation
+        <p className="text-body text-muted">
+          {total} facture(s) — rapprochement 3 voies, comptabilisation
           et règlements
         </p>
         {can("purchase_invoice:edit") && (
@@ -1632,7 +1752,7 @@ function InvoicesTab() {
       </div>
 
       {error && (
-        <div className="rounded-md bg-red-50 p-3 text-sm text-red-600">{error}</div>
+        <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>
       )}
 
       {showForm && (
@@ -1640,7 +1760,7 @@ function InvoicesTab() {
           <h2 className="font-semibold text-ink">Nouvelle facture fournisseur</h2>
           <div className="flex flex-wrap gap-2">
             <select
-              className="min-w-56 rounded-md border border-line px-3 py-2 text-sm"
+              className="min-w-56 rounded-control border border-line px-3 py-2 text-body"
               value={supplierId}
               onChange={(e) => {
                 setSupplierId(e.target.value);
@@ -1659,7 +1779,7 @@ function InvoicesTab() {
                 ))}
             </select>
             <select
-              className="min-w-64 rounded-md border border-line px-3 py-2 text-sm"
+              className="min-w-64 rounded-control border border-line px-3 py-2 text-body"
               value={orderId}
               onChange={(e) => {
                 setOrderId(e.target.value);
@@ -1675,21 +1795,21 @@ function InvoicesTab() {
               ))}
             </select>
             <input
-              className="w-44 rounded-md border border-line px-3 py-2 text-sm"
+              className="w-44 rounded-control border border-line px-3 py-2 text-body"
               placeholder="N° facture fournisseur"
               value={supplierRef}
               onChange={(e) => setSupplierRef(e.target.value)}
             />
             <input
               type="date"
-              className="rounded-md border border-line px-3 py-2 text-sm"
+              className="rounded-control border border-line px-3 py-2 text-body"
               title="Date de facture"
               value={invoiceDate}
               onChange={(e) => setInvoiceDate(e.target.value)}
             />
             <input
               type="date"
-              className="rounded-md border border-line px-3 py-2 text-sm"
+              className="rounded-control border border-line px-3 py-2 text-body"
               title="Échéance"
               value={dueDate}
               onChange={(e) => setDueDate(e.target.value)}
@@ -1698,19 +1818,19 @@ function InvoicesTab() {
 
           {orderId ? (
             <div className="space-y-2">
-              <p className="text-xs font-semibold uppercase text-muted">
+              <p className="text-micro font-semibold uppercase text-muted">
                 Lignes du bon de commande (quantités et prix modifiables)
               </p>
               {orderLines.map((l) => (
                 <div
                   key={l.id}
-                  className="flex flex-wrap items-center gap-2 text-sm"
+                  className="flex flex-wrap items-center gap-2 text-body"
                 >
                   <span className="min-w-52 flex-1 text-ink">
                     {l.description ?? `Ligne #${l.id}`}
                   </span>
                   <NumberInput
-                    className="w-24 rounded-md border border-line px-2 py-1.5 text-right text-sm"
+                    className="w-24 rounded-control border border-line px-2 py-1.5 text-right text-body"
                     min="0"
                     step="any"
                     title="Quantité facturée"
@@ -1718,7 +1838,7 @@ function InvoicesTab() {
                     onChange={(v, raw) => setQtys({ ...qtys, [l.id]: (raw === "" ? "" : String(v)) })}
                   />
                   <NumberInput
-                    className="w-32 rounded-md border border-line px-2 py-1.5 text-right text-sm"
+                    className="w-32 rounded-control border border-line px-2 py-1.5 text-right text-body"
                     min="0"
                     step="any"
                     title="Prix unitaire facturé"
@@ -1743,28 +1863,28 @@ function InvoicesTab() {
           <div className="flex items-center justify-between">
             <h3 className="font-semibold text-ink">
               Rapprochement —{" "}
-              {invoices.find((i) => i.id === matchView.invoiceId)?.reference ??
+              {invoiceRows.find((i) => i.id === matchView.invoiceId)?.reference ??
                 `#${matchView.invoiceId}`}
             </h3>
             <Button size="sm" variant="outline" onClick={() => setMatchView(null)}>
               Fermer
             </Button>
           </div>
-          <p className="flex items-center gap-2 text-sm text-muted">
+          <p className="flex items-center gap-2 text-body text-muted">
             Statut : <StatusBadge status={matchView.result.status} />
           </p>
-          <p className="text-sm text-muted">
+          <p className="text-body text-muted">
             Commandé : {formatCurrency(matchView.result.ordered_total ?? null)} —
             Facturé : {formatCurrency(matchView.result.invoiced_total ?? null)}
           </p>
           {(matchView.result.lines ?? []).some(
             (l) => (l.issues ?? []).length > 0,
           ) && (
-            <ul className="list-inside list-disc text-sm">
+            <ul className="list-inside list-disc text-body">
               {(matchView.result.lines ?? [])
                 .filter((l) => (l.issues ?? []).length > 0)
                 .map((l, i) => (
-                  <li key={i} className="text-amber-700">
+                  <li key={i} className="text-warning">
                     {l.description ?? `Ligne ${i + 1}`} :{" "}
                     {(l.issues ?? []).join(", ")}
                   </li>
@@ -1774,140 +1894,87 @@ function InvoicesTab() {
         </Card>
       )}
 
-      <Card className="overflow-x-auto p-0">
-        {isLoading ? (
-          <RowsSkeleton />
-        ) : invoices.length === 0 ? (
-          <p className="p-10 text-center text-sm text-muted">
-            Aucune facture fournisseur.
-          </p>
-        ) : (
-          <table className="w-full text-sm">
-            <thead className="border-b border-line bg-subtle">
-              <tr>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-muted">Référence</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-muted">Fournisseur</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-muted">Date</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase text-muted">Total TTC</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase text-muted">Reste dû</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-muted">Rapprochement</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-muted">Statut</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase text-muted">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-50">
-              {invoices.map((inv) => (
-                <tr key={inv.id} className="align-top hover:bg-subtle">
-                  <td className="px-4 py-2.5 font-medium text-ink">
-                    {inv.reference}
-                    {inv.supplier_invoice_number && (
-                      <p className="text-xs font-normal text-faint">
-                        N° fournisseur : {inv.supplier_invoice_number}
-                      </p>
-                    )}
-                  </td>
-                  <td className="px-4 py-2.5">{supplierName(inv.supplier_id)}</td>
-                  <td className="px-4 py-2.5">
-                    {formatDate(inv.invoice_date)}
-                    {inv.due_date && (
-                      <p className="text-xs text-faint">
-                        échéance {formatDate(inv.due_date)}
-                      </p>
-                    )}
-                  </td>
-                  <td className="px-4 py-2.5 text-right tabular-nums">
-                    {formatCurrency(inv.amount_total)}
-                  </td>
-                  <td className="px-4 py-2.5 text-right tabular-nums">
-                    {formatCurrency(inv.amount_due)}
-                  </td>
-                  <td className="px-4 py-2.5">
-                    {inv.matching_status ? (
-                      <StatusBadge status={inv.matching_status} />
-                    ) : (
-                      <span className="text-xs text-faint">
-                        non rapprochée
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <StatusBadge status={inv.status} />
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <div className="flex flex-wrap items-center justify-end gap-1">
-                      {inv.status === "draft" && can("purchase_invoice:edit") && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleMatch(inv.id)}
-                          disabled={matchInv.isPending}
-                        >
-                          Rapprocher
-                        </Button>
-                      )}
-                      {inv.status === "draft" && can("purchase_invoice:post") && (
-                        <Button
-                          size="sm"
-                          onClick={() =>
-                            runAction(
-                              () => postInv.mutateAsync(inv.id),
-                              "Comptabilisation impossible",
-                              setError,
-                            )
-                          }
-                        >
-                          Comptabiliser
-                        </Button>
-                      )}
-                      {(inv.status === "posted" ||
-                        inv.status === "partially_paid") &&
-                        can("purchase_invoice:pay") && (
-                          <Button
-                            size="sm"
-                            onClick={() => {
-                              setPayId(inv.id);
-                              setPayAmount(String(inv.amount_due));
-                            }}
-                          >
-                            Régler
-                          </Button>
-                        )}
-                    </div>
-                    {payId === inv.id && (
-                      <div className="mt-1 flex justify-end gap-1">
-                        <NumberInput
-                          className="w-28 rounded-md border border-line px-2 py-1 text-right text-xs"
-                          min="0"
-                          step="any"
-                          title="Montant réglé"
-                          value={payAmount}
-                          onChange={(v, raw) => setPayAmount(raw === "" ? "" : String(v))}
-                        />
-                        <Button
-                          size="sm"
-                          className="px-2 py-1 text-xs"
-                          onClick={() => handlePay(inv.id)}
-                          disabled={payInv.isPending}
-                        >
-                          OK
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="px-2 py-1 text-xs"
-                          onClick={() => setPayId(null)}
-                        >
-                          Annuler
-                        </Button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <EntityTable
+        columns={invoiceColumns}
+        rows={invoiceRows}
+        rowKey={(invoice) => invoice.id}
+        loading={isLoadingInvoices}
+        emptyLabel="Aucune facture fournisseur."
+        sort={sort}
+        onSortChange={setSort}
+        page={page}
+        pageCount={pageCount}
+        total={total}
+        onPageChange={setPage}
+        rowActions={(invoice) => (
+          <RowActions
+            actions={[
+              {
+                key: "match",
+                label: "Rapprocher (3 voies)",
+                icon: <CheckCircle2 className="h-4 w-4" />,
+                onSelect: () => handleMatch(invoice.id),
+                hidden: invoice.status !== "draft" || !can("purchase_invoice:edit"),
+              },
+              {
+                key: "post",
+                label: "Comptabiliser",
+                icon: <CheckCircle2 className="h-4 w-4" />,
+                onSelect: () =>
+                  runAction(
+                    () => postInv.mutateAsync(invoice.id),
+                    "Comptabilisation impossible",
+                    setError,
+                  ),
+                hidden: invoice.status !== "draft" || !can("purchase_invoice:post"),
+              },
+              {
+                key: "pay",
+                label: "Régler",
+                icon: <ChevronRight className="h-4 w-4" />,
+                onSelect: () => {
+                  setPayAmount(String(invoice.amount_due));
+                  setPayId(invoice.id);
+                },
+                hidden:
+                  !["posted", "partially_paid"].includes(invoice.status) ||
+                  !can("purchase_invoice:pay"),
+                separatorBefore: true,
+              },
+            ]}
+          />
         )}
-      </Card>
+      />
+
+      {/* Règlement : montant saisi dans une boîte de dialogue dédiée plutôt
+          qu'en ligne, où il écrasait la colonne d'actions. */}
+      <Dialog open={payId !== null} onOpenChange={(open) => !open && setPayId(null)}>
+        <DialogContent className="sm:max-w-[380px]">
+          <DialogHeader>
+            <DialogTitle>Régler la facture fournisseur</DialogTitle>
+            <DialogDescription>
+              Le montant est imputé au reste dû et enregistré en trésorerie.
+            </DialogDescription>
+          </DialogHeader>
+          <NumberInput
+            className="w-full rounded-control border border-line px-3 py-2 text-right text-body"
+            min="0"
+            step="any"
+            title="Montant réglé"
+            value={payAmount}
+            onChange={(v, raw) => setPayAmount(raw === "" ? "" : String(v))}
+          />
+          <div className="flex justify-end gap-2">
+            <Button
+              onClick={() => payId !== null && handlePay(payId)}
+              disabled={payInv.isPending}
+            >
+              {payInv.isPending ? "Enregistrement…" : "Enregistrer le règlement"}
+            </Button>
+          </div>
+          <DialogClose />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -1916,7 +1983,104 @@ function InvoicesTab() {
 // Onglet : Fournisseurs
 // ---------------------------------------------------------------------------
 function SuppliersTab() {
-  const { data: suppliers = [], isLoading } = useSuppliers();
+  // Liste paginée (lot L1) : recherche et tri côté serveur
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [sort, setSort] = useState<SortState>(NO_SORT);
+  const [page, setPage] = useState(1);
+
+  const { data: supplierPage, isLoading: isLoadingSuppliers } = useSuppliersPage({
+    page,
+    pageSize: PURCHASE_PAGE_SIZE,
+    search: debouncedSearch,
+    sort: sort.key,
+    order: sort.direction,
+  });
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [sort.key, sort.direction]);
+
+  const supplierRows = supplierPage?.items ?? [];
+  const total = supplierPage?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / PURCHASE_PAGE_SIZE));
+
+  const supplierColumns: EntityColumn<Supplier>[] = [
+    {
+      key: "name",
+      header: "Nom",
+      sortable: true,
+      render: (supplier) => (
+        <span className="text-body font-medium text-ink">{supplier.name}</span>
+      ),
+    },
+    {
+      key: "code",
+      header: "Code",
+      sortable: true,
+      render: (supplier) => (
+        <span className="font-mono text-small text-muted">{supplier.code ?? "—"}</span>
+      ),
+    },
+    {
+      key: "contact",
+      header: "Contact",
+      render: (supplier) => (
+        <div className="min-w-0">
+          <p className="truncate text-small text-ink">{supplier.phone ?? "—"}</p>
+          {supplier.email && (
+            <p className="truncate text-tiny text-faint">{supplier.email}</p>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: "delivery_days",
+      header: "Délai livr.",
+      align: "right",
+      render: (supplier) =>
+        supplier.delivery_days != null ? `${supplier.delivery_days} j` : "—",
+    },
+    {
+      key: "rating",
+      header: "Note",
+      render: (supplier) =>
+        supplier.rating != null ? (
+          <span className="whitespace-nowrap text-warning">
+            {"★".repeat(Math.round(supplier.rating))}
+            {"☆".repeat(5 - Math.round(supplier.rating))}
+            <span className="ml-1 text-tiny text-muted">
+              ({Number(supplier.rating).toFixed(1)})
+            </span>
+          </span>
+        ) : (
+          <span className="text-tiny text-faint">non noté</span>
+        ),
+    },
+    {
+      key: "is_active",
+      header: "Actif",
+      render: (supplier) =>
+        supplier.is_active ? (
+          <span className="inline-flex rounded-chip bg-success-soft px-2 py-0.5 text-micro font-medium text-success">
+            Oui
+          </span>
+        ) : (
+          <span className="inline-flex rounded-chip bg-subtle px-2 py-0.5 text-micro font-medium text-muted">
+            Non
+          </span>
+        ),
+    },
+  ];
+
   const create = useCreateSupplier();
   const update = useUpdateSupplier();
   const remove = useDeleteSupplier();
@@ -1946,14 +2110,16 @@ function SuppliersTab() {
     setDelay("");
   };
 
-  const openEdit = (s: (typeof suppliers)[number]) => {
-    setEditId(s.id);
-    setName(s.name);
-    setCode(s.code ?? "");
-    setPhone(s.phone ?? "");
-    setEmail(s.email ?? "");
-    setTerms(s.payment_terms_days != null ? String(s.payment_terms_days) : "");
-    setDelay(s.delivery_days != null ? String(s.delivery_days) : "");
+  const openEdit = (supplier: Supplier) => {
+    setEditId(supplier.id);
+    setName(supplier.name);
+    setCode(supplier.code ?? "");
+    setPhone(supplier.phone ?? "");
+    setEmail(supplier.email ?? "");
+    setTerms(
+      supplier.payment_terms_days != null ? String(supplier.payment_terms_days) : "",
+    );
+    setDelay(supplier.delivery_days != null ? String(supplier.delivery_days) : "");
     setShowForm(true);
   };
 
@@ -2014,7 +2180,7 @@ function SuppliersTab() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <p className="text-sm text-muted">{suppliers.length} fournisseur(s)</p>
+        <p className="text-body text-muted">{total} fournisseur(s)</p>
         {can("purchase:create") && (
           <Button
             variant="outline"
@@ -2029,7 +2195,7 @@ function SuppliersTab() {
       </div>
 
       {error && (
-        <div className="rounded-md bg-red-50 p-3 text-sm text-red-600">{error}</div>
+        <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>
       )}
 
       {showForm && (
@@ -2039,39 +2205,39 @@ function SuppliersTab() {
           </h2>
           <div className="flex flex-wrap gap-2">
             <input
-              className="min-w-56 rounded-md border border-line px-3 py-2 text-sm"
+              className="min-w-56 rounded-control border border-line px-3 py-2 text-body"
               placeholder="Nom *"
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
             <input
-              className="w-32 rounded-md border border-line px-3 py-2 text-sm"
+              className="w-32 rounded-control border border-line px-3 py-2 text-body"
               placeholder="Code"
               value={code}
               onChange={(e) => setCode(e.target.value)}
             />
             <input
-              className="w-44 rounded-md border border-line px-3 py-2 text-sm"
+              className="w-44 rounded-control border border-line px-3 py-2 text-body"
               placeholder="Téléphone"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
             />
             <input
-              className="w-56 rounded-md border border-line px-3 py-2 text-sm"
+              className="w-56 rounded-control border border-line px-3 py-2 text-body"
               placeholder="Email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
             <NumberInput
-              className="w-36 rounded-md border border-line px-3 py-2 text-sm"
+              className="w-36 rounded-control border border-line px-3 py-2 text-body"
               placeholder="Délai paiement (j)"
               min="0"
               value={terms}
               onChange={(v, raw) => setTerms(raw === "" ? "" : String(v))}
             />
             <NumberInput
-              className="w-36 rounded-md border border-line px-3 py-2 text-sm"
+              className="w-36 rounded-control border border-line px-3 py-2 text-body"
               placeholder="Délai livraison (j)"
               min="0"
               value={delay}
@@ -2084,135 +2250,87 @@ function SuppliersTab() {
         </Card>
       )}
 
-      <Card className="overflow-x-auto p-0">
-        {isLoading ? (
-          <RowsSkeleton />
-        ) : suppliers.length === 0 ? (
-          <p className="p-10 text-center text-sm text-muted">
-            Aucun fournisseur.
-          </p>
-        ) : (
-          <table className="w-full text-sm">
-            <thead className="border-b border-line bg-subtle">
-              <tr>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-muted">Nom</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-muted">Code</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-muted">Contact</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase text-muted">Délai livr.</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-muted">Note</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-muted">Actif</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase text-muted">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-50">
-              {suppliers.map((s) => (
-                <tr key={s.id} className="align-top hover:bg-subtle">
-                  <td className="px-4 py-2.5 font-medium text-ink">{s.name}</td>
-                  <td className="px-4 py-2.5">{s.code ?? "—"}</td>
-                  <td className="px-4 py-2.5">
-                    {s.phone ?? "—"}
-                    {s.email && <p className="text-xs text-faint">{s.email}</p>}
-                  </td>
-                  <td className="px-4 py-2.5 text-right">
-                    {s.delivery_days != null ? `${s.delivery_days} j` : "—"}
-                  </td>
-                  <td className="px-4 py-2.5">
-                    {s.rating != null ? (
-                      <span className="text-amber-500">
-                        {"★".repeat(Math.round(s.rating))}
-                        {"☆".repeat(5 - Math.round(s.rating))}
-                        <span className="ml-1 text-xs text-muted">
-                          ({Number(s.rating).toFixed(1)})
-                        </span>
-                      </span>
-                    ) : (
-                      <span className="text-xs text-faint">non noté</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-2.5">
-                    {s.is_active ? (
-                      <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700">
-                        Oui
-                      </span>
-                    ) : (
-                      <span className="rounded-full bg-subtle px-2 py-0.5 text-xs text-muted">
-                        Non
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <div className="flex flex-wrap items-center justify-end gap-1">
-                      {can("purchase:edit") && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => openEdit(s)}
-                        >
-                          Modifier
-                        </Button>
-                      )}
-                      {can("purchase:edit") && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setRateId(s.id);
-                            setRateValue(
-                              s.rating != null ? String(s.rating) : "3",
-                            );
-                          }}
-                        >
-                          Noter
-                        </Button>
-                      )}
-                      {can("purchase:delete") && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleDelete(s.name, s.id)}
-                        >
-                          Supprimer
-                        </Button>
-                      )}
-                    </div>
-                    {rateId === s.id && (
-                      <div className="mt-1 flex justify-end gap-1">
-                        <select
-                          className="rounded-md border border-line px-2 py-1 text-xs"
-                          value={rateValue}
-                          onChange={(e) => setRateValue(e.target.value)}
-                        >
-                          {[1, 2, 3, 4, 5].map((v) => (
-                            <option key={v} value={v}>
-                              {v} / 5
-                            </option>
-                          ))}
-                        </select>
-                        <Button
-                          size="sm"
-                          className="px-2 py-1 text-xs"
-                          onClick={() => handleRate(s.id)}
-                          disabled={rate.isPending}
-                        >
-                          OK
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="px-2 py-1 text-xs"
-                          onClick={() => setRateId(null)}
-                        >
-                          Annuler
-                        </Button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <EntityTable
+        columns={supplierColumns}
+        rows={supplierRows}
+        rowKey={(supplier) => supplier.id}
+        loading={isLoadingSuppliers}
+        emptyLabel="Aucun fournisseur."
+        sort={sort}
+        onSortChange={setSort}
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Rechercher un nom ou un code…"
+        page={page}
+        pageCount={pageCount}
+        total={total}
+        onPageChange={setPage}
+        rowActions={(supplier) => (
+          <RowActions
+            actions={[
+              {
+                key: "edit",
+                label: "Modifier",
+                icon: <Edit className="h-4 w-4" />,
+                onSelect: () => openEdit(supplier),
+                hidden: !can("purchase:edit"),
+              },
+              {
+                key: "rate",
+                label: "Noter",
+                icon: <CheckCircle2 className="h-4 w-4" />,
+                onSelect: () => {
+                  setRateValue(supplier.rating != null ? String(supplier.rating) : "3");
+                  setRateId(supplier.id);
+                },
+                hidden: !can("purchase:edit"),
+              },
+              {
+                key: "delete",
+                label: "Supprimer",
+                icon: <Trash2 className="h-4 w-4" />,
+                onSelect: () => handleDelete(supplier.name, supplier.id),
+                hidden: !can("purchase:delete"),
+                danger: true,
+                separatorBefore: true,
+              },
+            ]}
+          />
         )}
-      </Card>
+      />
+
+      {/* Notation : petite boîte de dialogue, plutôt qu'un sélecteur en ligne
+          qui écrasait la colonne d'actions. */}
+      <Dialog open={rateId !== null} onOpenChange={(open) => !open && setRateId(null)}>
+        <DialogContent className="sm:max-w-[380px]">
+          <DialogHeader>
+            <DialogTitle>Noter le fournisseur</DialogTitle>
+            <DialogDescription>
+              La note pondère le classement des suggestions d&apos;achat.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex items-center gap-2">
+            <select
+              className="rounded-control border border-line px-3 py-2 text-body"
+              value={rateValue}
+              onChange={(e) => setRateValue(e.target.value)}
+            >
+              {[1, 2, 3, 4, 5].map((value) => (
+                <option key={value} value={value}>
+                  {value} / 5
+                </option>
+              ))}
+            </select>
+            <Button
+              onClick={() => rateId !== null && handleRate(rateId)}
+              disabled={rate.isPending}
+            >
+              {rate.isPending ? "Enregistrement…" : "Enregistrer"}
+            </Button>
+          </div>
+          <DialogClose />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -2238,22 +2356,22 @@ function SuggestTable({
   }
   if (items.length === 0) {
     return (
-      <p className="p-8 text-center text-sm text-muted">
+      <p className="p-8 text-center text-body text-muted">
         Aucune suggestion — l&apos;historique se remplit avec vos achats.
       </p>
     );
   }
   return (
-    <table className="w-full text-sm">
+    <table className="w-full text-body">
       <thead className="border-b border-line bg-subtle">
         <tr>
-          <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-muted">Nom</th>
-          <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-muted">Note</th>
-          <th className="px-4 py-3 text-right text-xs font-semibold uppercase text-muted">Délai</th>
-          <th className="px-4 py-3 text-right text-xs font-semibold uppercase text-muted">Dernier prix</th>
+          <th className="px-4 py-3 text-left text-micro font-semibold uppercase text-muted">Nom</th>
+          <th className="px-4 py-3 text-left text-micro font-semibold uppercase text-muted">Note</th>
+          <th className="px-4 py-3 text-right text-micro font-semibold uppercase text-muted">Délai</th>
+          <th className="px-4 py-3 text-right text-micro font-semibold uppercase text-muted">Dernier prix</th>
         </tr>
       </thead>
-      <tbody className="divide-y divide-gray-50">
+      <tbody className="divide-y divide-line">
         {items.map((s) => (
           <tr key={s.id} className="hover:bg-subtle">
             <td className="px-4 py-2.5 font-medium text-ink">{s.name}</td>
@@ -2285,7 +2403,7 @@ function SuggestionsTab() {
         <h2 className="px-4 pt-4 font-semibold text-ink">
           Fournisseurs suggérés
         </h2>
-        <p className="px-4 pb-2 text-sm text-muted">
+        <p className="px-4 pb-2 text-body text-muted">
           Classement selon la note, le délai de livraison et le dernier prix
           constaté.
         </p>
@@ -2295,7 +2413,7 @@ function SuggestionsTab() {
         <h2 className="px-4 pt-4 font-semibold text-ink">
           Historique de prix par produit
         </h2>
-        <p className="px-4 pb-2 text-sm text-muted">
+        <p className="px-4 pb-2 text-body text-muted">
           Derniers prix d&apos;achat observés pour préparer vos négociations.
         </p>
         <SuggestTable items={prodSuggestions} loading={loadingProd} />
@@ -2344,7 +2462,7 @@ function NeedsTab() {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted">
+      <p className="text-body text-muted">
         Besoins d&apos;achat issus des commandes confirmées (à acheter auprès
         des fournisseurs).
       </p>
@@ -2352,13 +2470,13 @@ function NeedsTab() {
         {isLoading ? (
           <RowsSkeleton />
         ) : needs.length === 0 ? (
-          <p className="p-10 text-center text-sm text-muted">
+          <p className="p-10 text-center text-body text-muted">
             Aucun besoin d&apos;achat en cours.
           </p>
         ) : (
-          <table className="w-full text-sm">
+          <table className="w-full text-body">
             <thead>
-              <tr className="border-b border-line text-left text-xs uppercase text-muted">
+              <tr className="border-b border-line text-left text-micro uppercase tracking-[0.06em] text-muted">
                 <th className="px-4 py-3">Produit</th>
                 <th className="px-4 py-3 text-right">Quantité à acheter</th>
               </tr>
@@ -2372,12 +2490,12 @@ function NeedsTab() {
                   <td className="px-4 py-3 font-medium text-ink">
                     {n.name}
                     {n.sellByLength && (
-                      <span className="ml-2 rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-700">
+                      <span className="ml-2 rounded-full bg-info-soft px-2 py-0.5 text-small text-info">
                         au m
                       </span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-right font-semibold text-orange-600">
+                  <td className="px-4 py-3 text-right font-semibold text-warning">
                     {n.quantity}
                   </td>
                 </tr>

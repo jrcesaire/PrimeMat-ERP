@@ -350,8 +350,8 @@ export default function SalesPage() {
     <div className="space-y-8">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-[28px] font-semibold leading-tight text-ink">Ventes</h1>
-          <p className="text-sm text-muted">Devis et commandes clients</p>
+          <h1 className="text-page font-semibold leading-tight text-ink">Ventes</h1>
+          <p className="text-body text-muted">Devis et commandes clients</p>
         </div>
         <div className="flex items-center gap-2">
           <ExportButton
@@ -391,7 +391,7 @@ export default function SalesPage() {
       <div className="flex gap-4 border-b border-line">
         <button
           onClick={() => switchTab("quotes")}
-          className={`flex items-center gap-2 border-b-2 px-4 pb-2 text-sm font-medium ${
+          className={`flex items-center gap-2 border-b-2 px-4 pb-2 text-body font-medium ${
             tab === "quotes"
               ? "border-primary text-primary"
               : "border-transparent text-muted hover:text-muted"
@@ -402,7 +402,7 @@ export default function SalesPage() {
         </button>
         <button
           onClick={() => switchTab("orders")}
-          className={`flex items-center gap-2 border-b-2 px-4 pb-2 text-sm font-medium ${
+          className={`flex items-center gap-2 border-b-2 px-4 pb-2 text-body font-medium ${
             tab === "orders"
               ? "border-primary text-primary"
               : "border-transparent text-muted hover:text-muted"
@@ -424,7 +424,7 @@ export default function SalesPage() {
               setPage(1);
             }}
             placeholder="Rechercher : référence, client, téléphone…"
-            className="h-9 w-full rounded-md border border-line bg-surface pl-9 pr-8 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+            className="h-9 w-full rounded-control border border-line bg-surface pl-9 pr-8 text-body focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
           />
           {search && (
             <button
@@ -453,7 +453,7 @@ export default function SalesPage() {
                 setStatusFilter(value);
                 setPage(1);
               }}
-              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+              className={`rounded-full px-3 py-1 text-small font-medium transition-colors ${
                 statusFilter === value
                   ? "bg-primary text-white"
                   : "border border-line bg-surface text-muted hover:bg-subtle"
@@ -463,7 +463,7 @@ export default function SalesPage() {
             </button>
           ))}
         </div>
-        <span className="ml-auto text-xs text-muted">
+        <span className="ml-auto text-small text-muted">
           {docs.length === 0
             ? "0 résultat"
             : `${(safePage - 1) * PAGE_SIZE + 1}–${Math.min(safePage * PAGE_SIZE, docs.length)} / ${docs.length}`}
@@ -472,8 +472,8 @@ export default function SalesPage() {
 
       {/* Barre d'actions groupées */}
       {selected.size > 0 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-md border border-blue-200 bg-blue-50 px-4 py-2 text-sm">
-          <span className="font-medium text-blue-900">
+        <div className="flex flex-wrap items-center gap-3 rounded-control border border-info/35 bg-info-soft px-4 py-2 text-body">
+          <span className="font-medium text-info">
             {selected.size} sélectionné(s)
           </span>
           {tab === "quotes" ? (
@@ -489,7 +489,7 @@ export default function SalesPage() {
               <Button
                 size="sm"
                 variant="outline"
-                className="text-red-600 hover:bg-red-50"
+                className="text-danger hover:bg-danger-soft"
                 onClick={handleBulkDeleteQuotes}
                 disabled={deleteQuote.isPending}
               >
@@ -500,7 +500,7 @@ export default function SalesPage() {
             <Button
               size="sm"
               variant="outline"
-              className="text-red-600 hover:bg-red-50"
+              className="text-danger hover:bg-danger-soft"
               onClick={handleBulkDeleteOrders}
               disabled={deleteOrder.isPending}
             >
@@ -508,7 +508,7 @@ export default function SalesPage() {
             </Button>
           )}
           <button
-            className="ml-auto text-xs text-muted hover:text-muted"
+            className="ml-auto text-small text-muted hover:text-muted"
             onClick={() => setSelected(new Set())}
           >
             Annuler la sélection
@@ -524,22 +524,22 @@ export default function SalesPage() {
           ) : quotes.length === 0 ? (
             <div className="p-10 text-center">
               <FileText className="mx-auto mb-3 h-10 w-10 text-faint" />
-              <p className="text-sm text-muted">Aucun devis pour le moment.</p>
+              <p className="text-body text-muted">Aucun devis pour le moment.</p>
               <Link href="/dashboard/sales/quotes/new" className="mt-3 inline-block">
                 <Button size="sm">Créer le premier devis</Button>
               </Link>
             </div>
           ) : filteredQuotes.length === 0 ? (
             <div className="p-10 text-center">
-              <p className="text-sm text-muted">
+              <p className="text-body text-muted">
                 Aucun devis ne correspond à la recherche ou au filtre.
               </p>
             </div>
           ) : (
             <>
-            <table className="w-full text-sm">
+            <table className="w-full text-body">
               <thead>
-                <tr className="border-b border-line text-left text-xs uppercase text-muted">
+                <tr className="border-b border-line text-left text-micro uppercase tracking-[0.06em] text-muted">
                   <th className="px-4 py-3">
                     <input
                       type="checkbox"
@@ -598,7 +598,7 @@ export default function SalesPage() {
                         {partnerName(q.partner_id)}
                       </p>
                       {partnerPhone(q.partner_id) && (
-                        <p className="text-xs text-muted">
+                        <p className="text-small text-muted">
                           {partnerPhone(q.partner_id)}
                         </p>
                       )}
@@ -623,7 +623,7 @@ export default function SalesPage() {
                                 disabled={!isDraft || confirmQuote.isPending}
                                 className={
                                   isDraft
-                                    ? "text-green-600 hover:bg-green-50"
+                                    ? "text-success hover:bg-success-soft"
                                     : "text-faint"
                                 }
                                 onClick={() => handleConfirm(q.id)}
@@ -642,7 +642,7 @@ export default function SalesPage() {
                                 }
                                 className={
                                   q.status === "confirmed"
-                                    ? "text-emerald-600 hover:bg-emerald-50"
+                                    ? "text-success hover:bg-success-soft"
                                     : "text-faint"
                                 }
                                 onClick={() => handleQuoteInvoice(q.id)}
@@ -658,7 +658,7 @@ export default function SalesPage() {
                                 disabled={!isDraft}
                                 className={
                                   isDraft
-                                    ? "text-blue-600 hover:bg-blue-50"
+                                    ? "text-info hover:bg-info-soft"
                                     : "text-faint"
                                 }
                                 onClick={() =>
@@ -676,7 +676,7 @@ export default function SalesPage() {
                                 disabled={!isDraft || deleteQuote.isPending}
                                 className={
                                   isDraft
-                                    ? "text-red-600 hover:bg-red-50"
+                                    ? "text-danger hover:bg-danger-soft"
                                     : "text-faint"
                                 }
                                 onClick={() => handleDelete(q.id, q.reference)}
@@ -692,7 +692,7 @@ export default function SalesPage() {
                                 disabled={q.status !== "confirmed" || quoteBackToDraft.isPending}
                                 className={
                                   q.status === "confirmed"
-                                    ? "text-amber-600 hover:bg-amber-50"
+                                    ? "text-warning hover:bg-warning-soft"
                                     : "text-faint"
                                 }
                                 onClick={() => handleQuoteBackToDraft(q.id, q.reference)}
@@ -738,21 +738,21 @@ export default function SalesPage() {
           ) : orders.length === 0 ? (
             <div className="p-10 text-center">
               <ShoppingCart className="mx-auto mb-3 h-10 w-10 text-faint" />
-              <p className="text-sm text-muted">
+              <p className="text-body text-muted">
                 Aucune commande. Confirmez un devis pour en générer une.
               </p>
             </div>
           ) : filteredOrders.length === 0 ? (
             <div className="p-10 text-center">
-              <p className="text-sm text-muted">
+              <p className="text-body text-muted">
                 Aucune commande ne correspond à la recherche ou au filtre.
               </p>
             </div>
           ) : (
             <>
-            <table className="w-full text-sm">
+            <table className="w-full text-body">
               <thead>
-                <tr className="border-b border-line text-left text-xs uppercase text-muted">
+                <tr className="border-b border-line text-left text-micro uppercase tracking-[0.06em] text-muted">
                   <th className="px-4 py-3">
                     <input
                       type="checkbox"
@@ -813,13 +813,13 @@ export default function SalesPage() {
                         {partnerName(o.partner_id)}
                       </p>
                       {partnerPhone(o.partner_id) && (
-                        <p className="text-xs text-muted">
+                        <p className="text-small text-muted">
                           {partnerPhone(o.partner_id)}
                         </p>
                       )}
                     </td>
                     <td className="px-4 py-3 text-muted">{formatDate(o.order_date)}</td>
-                    <td className="px-4 py-3 text-xs text-muted">
+                    <td className="px-4 py-3 text-small text-muted">
                       {o.fulfillment_mode === "hybrid"
                         ? "Hybride"
                         : o.fulfillment_mode === "purchase"
@@ -859,7 +859,7 @@ export default function SalesPage() {
                                 disabled={!isDraft}
                                 className={
                                   isDraft
-                                    ? "text-green-600 hover:bg-green-50"
+                                    ? "text-success hover:bg-success-soft"
                                     : "text-faint"
                                 }
                                 onClick={() => handleConfirm(o.id)}
@@ -875,7 +875,7 @@ export default function SalesPage() {
                                 disabled={!isDraft}
                                 className={
                                   isDraft
-                                    ? "text-blue-600 hover:bg-blue-50"
+                                    ? "text-info hover:bg-info-soft"
                                     : "text-faint"
                                 }
                                 onClick={() =>
@@ -893,7 +893,7 @@ export default function SalesPage() {
                                 disabled={!isDraft || deleteOrder.isPending}
                                 className={
                                   isDraft
-                                    ? "text-red-600 hover:bg-red-50"
+                                    ? "text-danger hover:bg-danger-soft"
                                     : "text-faint"
                                 }
                                 onClick={() => handleDeleteOrder(o.id, o.reference)}
@@ -909,7 +909,7 @@ export default function SalesPage() {
                                 disabled={!isConfirmed}
                                 className={
                                   isConfirmed
-                                    ? "text-indigo-600 hover:bg-indigo-50"
+                                    ? "text-info hover:bg-info-soft"
                                     : "text-faint"
                                 }
                                 onClick={() => printOrder(o.id).catch(() =>
@@ -927,7 +927,7 @@ export default function SalesPage() {
                                 disabled={!isConfirmed || orderBackToDraft.isPending}
                                 className={
                                   isConfirmed
-                                    ? "text-amber-600 hover:bg-amber-50"
+                                    ? "text-warning hover:bg-warning-soft"
                                     : "text-faint"
                                 }
                                 onClick={() => handleBackToDraft(o.id, o.reference)}
@@ -947,7 +947,7 @@ export default function SalesPage() {
                                 }
                                 className={
                                   canInvoice && remainingFor(o.id, o.amount_total) > 0
-                                    ? "text-emerald-600 hover:bg-emerald-50"
+                                    ? "text-success hover:bg-success-soft"
                                     : "text-faint"
                                 }
                                 onClick={() => setInvoiceFor(o)}
@@ -1065,13 +1065,13 @@ function CreateInvoiceDialog({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-xl bg-surface p-6 shadow-xl"
+        className="w-full max-w-md rounded-card bg-surface p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <h3 className="text-lg font-semibold text-ink">
+        <h3 className="text-title font-semibold text-ink">
           Créer facture — {order.reference}
         </h3>
-        <p className="mt-1 text-sm text-muted">
+        <p className="mt-1 text-body text-muted">
           Total commande : {formatCurrency(order.amount_total)} · Reste à facturer :{" "}
           <span className="font-semibold text-ink">{formatCurrency(remaining)}</span>
         </p>
@@ -1086,7 +1086,7 @@ function CreateInvoiceDialog({
           ).map(([m, label, hint]) => (
             <label
               key={m}
-              className={`flex cursor-pointer items-center gap-3 rounded-md border p-3 ${
+              className={`flex cursor-pointer items-center gap-3 rounded-control border p-3 ${
                 mode === m ? "border-primary bg-primary/5" : "border-line"
               }`}
             >
@@ -1098,8 +1098,8 @@ function CreateInvoiceDialog({
                 className="h-4 w-4 accent-primary"
               />
               <span>
-                <span className="block text-sm font-medium text-ink">{label}</span>
-                <span className="block text-xs text-muted">{hint}</span>
+                <span className="block text-body font-medium text-ink">{label}</span>
+                <span className="block text-small text-muted">{hint}</span>
               </span>
             </label>
           ))}
@@ -1107,7 +1107,7 @@ function CreateInvoiceDialog({
 
         {mode !== "full" && (
           <div className="mt-3">
-            <label className="text-xs font-medium text-muted">
+            <label className="text-small font-medium text-muted">
               {mode === "down_payment_percent" ? "Pourcentage (%)" : "Montant"}
             </label>
             <NumberInput
@@ -1115,10 +1115,10 @@ function CreateInvoiceDialog({
               step="any"
               value={value}
               onChange={(v, raw) => setValue(raw === "" ? "" : String(v))}
-              className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+              className="mt-1 w-full rounded-control border border-line px-3 py-2 text-body"
             />
             {valueNum > 0 && (
-              <p className="mt-1 text-xs text-muted">
+              <p className="mt-1 text-small text-muted">
                 Montant de la facture : <strong>{formatCurrency(preview)}</strong>
               </p>
             )}
@@ -1126,19 +1126,19 @@ function CreateInvoiceDialog({
         )}
 
         <div className="mt-3">
-          <label className="text-xs font-medium text-muted">
+          <label className="text-small font-medium text-muted">
             Délai de paiement (jours)
           </label>
           <NumberInput
             min="0"
             value={dueDays}
             onChange={(v, raw) => setDueDays(raw === "" ? "" : String(v))}
-            className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+            className="mt-1 w-full rounded-control border border-line px-3 py-2 text-body"
           />
         </div>
 
         {existing.length > 0 && (
-          <div className="mt-3 rounded-md bg-subtle p-3 text-xs text-muted">
+          <div className="mt-3 rounded-control bg-subtle p-3 text-small text-muted">
             <p className="font-medium text-muted">Déjà facturé :</p>
             <ul className="mt-1 space-y-0.5">
               {existing.map((i) => (
@@ -1151,7 +1151,7 @@ function CreateInvoiceDialog({
         )}
 
         {error && (
-          <div className="mt-3 rounded-md bg-red-50 p-3 text-sm text-red-600">{error}</div>
+          <div className="mt-3 rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>
         )}
 
         <div className="mt-5 flex justify-end gap-2">
@@ -1184,7 +1184,7 @@ function ListPager({
   onPage: (p: number) => void;
 }) {
   return (
-    <div className="flex items-center justify-between border-t border-line px-4 py-2 text-xs text-muted">
+    <div className="flex items-center justify-between border-t border-line px-4 py-2 text-small text-muted">
       <span>{total === 0 ? "0 résultat" : `${from}–${to} / ${total}`}</span>
       <div className="flex items-center gap-1">
         <IconAction
@@ -1232,7 +1232,7 @@ function IconAction({
         e.stopPropagation();
         onClick();
       }}
-      className={`inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${className}`}
+      className={`inline-flex h-8 w-8 items-center justify-center rounded-control transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${className}`}
     >
       {children}
     </button>

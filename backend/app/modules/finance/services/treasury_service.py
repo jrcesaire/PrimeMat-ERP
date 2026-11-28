@@ -90,7 +90,21 @@ class TreasuryService:
         self, company_id: int, account_id: int, data: TreasuryAccountUpdate
     ) -> TreasuryAccount:
         account = await self.get_account(company_id, account_id)
-        for key, value in data.model_dump(exclude_unset=True).items():
+        updates = data.model_dump(exclude_unset=True)
+        # Le code est unique par entreprise : sans ce controle, un doublon
+        # remonterait en erreur d'integrite (500) au lieu d'un message clair.
+        new_code = updates.get("code")
+        if new_code is not None and new_code != account.code:
+            existing = await self.session.execute(
+                select(TreasuryAccount).where(
+                    TreasuryAccount.company_id == company_id,
+                    TreasuryAccount.code == new_code,
+                    TreasuryAccount.id != account_id,
+                )
+            )
+            if existing.scalar_one_or_none() is not None:
+                raise ValueError(f"Le code tresorerie {new_code} existe deja.")
+        for key, value in updates.items():
             setattr(account, key, value)
         await self.session.commit()
         await self.session.refresh(account)

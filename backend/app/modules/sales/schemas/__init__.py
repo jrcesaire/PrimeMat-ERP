@@ -28,6 +28,10 @@ class QuoteLineCreate(BaseModel):
     # réécrit côté serveur depuis la variante — ne pas s'y fier en entrée.
     variant_id: int | None = None
     variant_name: str | None = None
+    #: Cases à cocher de la ligne : une valeur par attribut (« produit
+    #: scalaire »). Le serveur résout — ou crée — la combinaison correspondante
+    #: puis applique le prix (base + écarts, sauf prix absolu sur variante).
+    variant_value_ids: list[int] = Field(default_factory=list)
     description: str | None = None
     quantity: float = 1
     unit: str | None = None
@@ -59,6 +63,9 @@ class QuoteLineRead(BaseModel):
 class QuoteCreate(BaseModel):
     partner_id: int
     site_id: int | None = None
+    # Adresse de facturation imprimée sur le devis (instantané ; à défaut,
+    # l'adresse du client est utilisée).
+    billing_address: str | None = None
     # Contact commercial (vendeur) : choisi par l'admin, sinon = créateur.
     salesperson_id: int | None = None
     quote_date: date | None = None
@@ -71,6 +78,8 @@ class QuoteCreate(BaseModel):
     tax_percent: float = 0
     # Frais d'expédition forfaitaires — s'ajoutent après la remise globale.
     shipping_amount: float = 0
+    # Expédition incluse (port offert) : le montant ci-dessus est alors forcé à 0.
+    shipping_included: bool = False
     # Infos commerciales (stockées dans metadata_json)
     payment_term: str | None = None
     customer_reference: str | None = None
@@ -82,6 +91,7 @@ class QuoteUpdate(BaseModel):
 
     partner_id: int | None = None
     site_id: int | None = None
+    billing_address: str | None = None
     salesperson_id: int | None = None
     quote_date: date | None = None
     valid_until: date | None = None
@@ -91,6 +101,7 @@ class QuoteUpdate(BaseModel):
     discount_amount: float | None = None
     tax_percent: float | None = None
     shipping_amount: float | None = None
+    shipping_included: bool | None = None
     payment_term: str | None = None
     customer_reference: str | None = None
     status: str | None = None
@@ -104,6 +115,7 @@ class QuoteRead(BaseModel):
     reference: str
     partner_id: int
     site_id: int | None = None
+    billing_address: str | None = None
     salesperson_id: int | None = None
     status: str
     quote_date: date
@@ -113,6 +125,7 @@ class QuoteRead(BaseModel):
     discount_amount: float
     tax_amount: float
     shipping_amount: float = 0
+    shipping_included: bool = False
     amount_total: float
     expected_margin: float | None = None
     notes: str | None = None
@@ -154,6 +167,9 @@ class OrderLineCreate(BaseModel):
     # Variante du produit (optionnelle) ; ``variant_name`` est résolu côté
     # serveur depuis la variante.
     variant_id: int | None = None
+    #: Cases d'attributs cochées (une valeur par axe). La combinaison est
+    #: résolue — ou créée — côté serveur, comme sur une ligne de devis.
+    variant_value_ids: list[int] = Field(default_factory=list)
     description: str | None = None
     quantity_ordered: float = 1
     unit: str | None = None
@@ -217,6 +233,7 @@ class SalesOrderRead(BaseModel):
     reference: str
     partner_id: int
     site_id: int | None = None
+    billing_address: str | None = None
     quote_id: int | None = None
     fulfillment_mode: str
     status: str

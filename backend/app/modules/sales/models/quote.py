@@ -31,6 +31,9 @@ class Quote(Base, TenantMixin):
         ForeignKey("partners.id"), nullable=False, index=True
     )
     site_id: Mapped[int | None] = MappedColumn(ForeignKey("sites.id"), nullable=True)
+    # Adresse de facturation imprimée sur le document : instantané saisi sur le
+    # devis (à défaut, l'adresse du client est utilisée par le gabarit).
+    billing_address: Mapped[str | None] = MappedColumn(String(500))
 
     status: Mapped[str] = MappedColumn(String(20), default="draft", index=True)
     quote_date: Mapped[date] = MappedColumn(Date, default=date.today)
@@ -52,6 +55,13 @@ class Quote(Base, TenantMixin):
     # (donc jamais remisés) et affichés juste avant le total — même convention
     # que ``SalesOrder.shipping_amount``.
     shipping_amount: Mapped[float] = MappedColumn(Numeric(14, 4), default=0)
+    # Expédition annoncée « incluse » (port offert) : le montant est alors
+    # forcé à 0 et le document imprime « Expédition : Incluse ». Quand le
+    # drapeau est faux, le montant ci-dessus est imprimé s'il est renseigné,
+    # sinon le document affiche « Expédition : Non incluse ».
+    shipping_included: Mapped[bool] = MappedColumn(
+        Boolean, default=False, nullable=False
+    )
     amount_total: Mapped[float] = MappedColumn(Numeric(14, 4), default=0)
 
     # Marge prévisionnelle

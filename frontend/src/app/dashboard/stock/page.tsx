@@ -3,29 +3,31 @@
  */
 "use client";
 import { NumberInput } from "@/components/ui/number-input";
-import { RowsSkeleton } from "@/components/ui/skeleton";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { EntityTable, type EntityColumn } from "@/components/ui/entity-table";
 import { Input } from "@/components/ui/input";
 import {
   useWarehouses,
-  useStockLevels,
+  useStockLevelsPage,
   useStockMovements,
   useCreateWarehouse,
   useCreateMovement,
-  STOCK_KEYS,
 } from "@/hooks/useStock";
 import { useProducts } from "@/hooks/useCatalogue";
+import { NO_SORT, type SortState } from "@/lib/table";
+import type { StockLevel } from "@/lib/types";
+import { formatNumber } from "@/lib/utils";
+
+/** Taille de page de la liste des niveaux (alignée sur les autres listes). */
+const LEVEL_PAGE_SIZE = 20;
 
 export default function StockPage() {
   const router = useRouter();
-  const queryClient = useQueryClient();
   const { data: warehouses = [] } = useWarehouses();
-  const { data: levels = [], isLoading: loadingLevels } = useStockLevels();
   const { data: movements = [] } = useStockMovements(0, 30);
   const { data: products = [] } = useProducts();
   const createWarehouse = useCreateWarehouse();
@@ -37,6 +39,97 @@ export default function StockPage() {
   const [mvQty, setMvQty] = useState(0);
   const [mvType, setMvType] = useState("in");
   const [error, setError] = useState<string | null>(null);
+
+  // Liste des niveaux : recherche, tri et pagination côté serveur (lot L1)
+  const [levelSearch, setLevelSearch] = useState("");
+  const [levelQuery, setLevelQuery] = useState("");
+  const [levelSort, setLevelSort] = useState<SortState>(NO_SORT);
+  const [levelPage, setLevelPage] = useState(1);
+
+  const { data: levelPageData, isLoading: loadingLevelPage } = useStockLevelsPage({
+    page: levelPage,
+    pageSize: LEVEL_PAGE_SIZE,
+    q: levelQuery,
+    sort: levelSort.key,
+    order: levelSort.direction,
+  });
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setLevelQuery(levelSearch.trim());
+      setLevelPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [levelSearch]);
+
+  useEffect(() => {
+    setLevelPage(1);
+  }, [levelSort.key, levelSort.direction]);
+
+  const levelRows = levelPageData?.items ?? [];
+  const levelTotal = levelPageData?.total ?? 0;
+  const levelPageCount = Math.max(1, Math.ceil(levelTotal / LEVEL_PAGE_SIZE));
+
+  const levelColumns: EntityColumn<StockLevel>[] = [
+    {
+      key: "product",
+      header: "Produit",
+      sortable: true,
+      render: (level) => (
+        <div className="min-w-0">
+          <p className="truncate text-body font-medium text-ink">
+            {level.product_name ?? `Produit #${level.product_id}`}
+          </p>
+          {level.product_reference && (
+            <p className="truncate font-mono text-tiny text-faint">
+              {level.product_reference}
+            </p>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: "warehouse",
+      header: "Entrepôt",
+      sortable: true,
+      render: (level) =>
+        level.warehouse_name ?? warehouses.find((w) => w.id === level.warehouse_id)?.name ?? "—",
+    },
+    {
+      key: "quantity_on_hand",
+      header: "Réel",
+      align: "right",
+      sortable: true,
+      render: (level) => (
+        <span className="tabular-nums text-ink">{formatNumber(level.quantity_on_hand)}</span>
+      ),
+    },
+    {
+      key: "reserved",
+      header: "Réservé",
+      align: "right",
+      render: (level) => (
+        <span className="tabular-nums text-warning">
+          {formatNumber(level.quantity_reserved)}
+        </span>
+      ),
+    },
+    {
+      key: "available",
+      header: "Disponible",
+      align: "right",
+      sortable: true,
+      render: (level) => (
+        <span
+          className={`tabular-nums font-semibold ${
+            level.available <= 0 ? "text-danger" : "text-success"
+          }`}
+        >
+          {formatNumber(level.available)}
+        </span>
+      ),
+    },
+  ];
 
   const productName = (id: number) =>
     products.find((p) => p.id === id)?.name ?? `Produit #${id}`;
@@ -73,8 +166,8 @@ export default function StockPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-[28px] font-semibold leading-tight text-ink">Stock</h1>
-        <p className="text-sm text-muted">Entrepôts, niveaux et mouvements</p>
+        <h1 className="text-page font-semibold leading-tight text-ink">Stock</h1>
+        <p className="text-body text-muted">Entrepôts, niveaux et mouvements</p>
       </div>
 
       {/* Entrepôts */}
@@ -82,7 +175,7 @@ export default function StockPage() {
         <h2 className="mb-3 font-semibold text-ink">Entrepôts</h2>
         <div className="flex flex-wrap items-center gap-2">
           {warehouses.map((w) => (
-            <span key={w.id} className="rounded-full bg-subtle px-3 py-1 text-sm text-muted">
+            <span key={w.id} className="rounded-full bg-subtle px-3 py-1 text-body text-muted">
               {w.name}
             </span>
           ))}
@@ -96,14 +189,14 @@ export default function StockPage() {
       {/* Mouvement rapide */}
       <Card className="space-y-3 p-4">
         <h2 className="font-semibold text-ink">Mouvement rapide</h2>
-        {error && <div className="rounded-md bg-red-50 p-3 text-sm text-red-600">{error}</div>}
+        {error && <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-5">
-          <select className="rounded-md border border-line px-3 py-2 text-sm" value={mvType} onChange={(e) => setMvType(e.target.value)}>
+          <select className="rounded-control border border-line px-3 py-2 text-body" value={mvType} onChange={(e) => setMvType(e.target.value)}>
             <option value="in">Entrée</option>
             <option value="out">Sortie</option>
           </select>
           <select
-            className="rounded-md border border-line px-3 py-2 text-sm sm:col-span-2"
+            className="rounded-control border border-line px-3 py-2 text-body sm:col-span-2"
             value={mvProduct ?? ""}
             onChange={(e) => setMvProduct(e.target.value ? Number(e.target.value) : null)}
           >
@@ -113,7 +206,7 @@ export default function StockPage() {
             ))}
           </select>
           <select
-            className="rounded-md border border-line px-3 py-2 text-sm"
+            className="rounded-control border border-line px-3 py-2 text-body"
             value={mvWarehouse ?? ""}
             onChange={(e) => setMvWarehouse(e.target.value ? Number(e.target.value) : null)}
           >
@@ -130,54 +223,36 @@ export default function StockPage() {
       </Card>
 
       {/* Niveaux */}
-      <Card className="overflow-hidden p-0">
-        <h2 className="px-4 pt-4 font-semibold text-ink">Niveaux de stock</h2>
-        {loadingLevels ? (
-          <RowsSkeleton />
-        ) : levels.length === 0 ? (
-          <p className="p-10 text-center text-sm text-muted">Aucun niveau de stock.</p>
-        ) : (
-          <table className="mt-3 w-full text-sm">
-            <thead>
-              <tr className="border-b border-line text-left text-xs uppercase text-muted">
-                <th className="px-4 py-3">Produit</th>
-                <th className="px-4 py-3">Entrepôt</th>
-                <th className="px-4 py-3 text-right">Réel</th>
-                <th className="px-4 py-3 text-right">Réservé</th>
-                <th className="px-4 py-3 text-right">Disponible</th>
-              </tr>
-            </thead>
-            <tbody>
-              {levels.map((l) => {
-                const wh = warehouses.find((w) => w.id === l.warehouse_id);
-                return (
-                  <tr
-                    key={l.id}
-                    onClick={() => router.push(`/dashboard/catalogue/${l.product_id}`)}
-                    className="cursor-pointer border-b border-line hover:bg-subtle"
-                  >
-                    <td className="px-4 py-3 font-medium text-ink hover:text-primary hover:underline">{productName(l.product_id)}</td>
-                    <td className="px-4 py-3 text-muted">{wh?.name ?? `#${l.warehouse_id}`}</td>
-                    <td className="px-4 py-3 text-right">{l.quantity_on_hand}</td>
-                    <td className="px-4 py-3 text-right text-orange-600">{l.quantity_reserved}</td>
-                    <td className="px-4 py-3 text-right font-semibold text-green-700">{l.available}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </Card>
+      <div className="space-y-3">
+        <h2 className="font-semibold text-ink">Niveaux de stock</h2>
+        <EntityTable
+          columns={levelColumns}
+          rows={levelRows}
+          rowKey={(level) => level.id}
+          loading={loadingLevelPage}
+          emptyLabel="Aucun niveau de stock ne correspond à cette recherche."
+          onRowClick={(level) => router.push(`/dashboard/catalogue/${level.product_id}`)}
+          sort={levelSort}
+          onSortChange={setLevelSort}
+          search={levelSearch}
+          onSearchChange={setLevelSearch}
+          searchPlaceholder="Rechercher un produit (nom ou référence)…"
+          page={levelPage}
+          pageCount={levelPageCount}
+          total={levelTotal}
+          onPageChange={setLevelPage}
+        />
+      </div>
 
       {/* Derniers mouvements */}
       <Card className="overflow-hidden p-0">
         <h2 className="px-4 pt-4 font-semibold text-ink">Derniers mouvements</h2>
         {movements.length === 0 ? (
-          <p className="p-10 text-center text-sm text-muted">Aucun mouvement.</p>
+          <p className="p-10 text-center text-body text-muted">Aucun mouvement.</p>
         ) : (
-          <table className="mt-3 w-full text-sm">
+          <table className="mt-3 w-full text-body">
             <thead>
-              <tr className="border-b border-line text-left text-xs uppercase text-muted">
+              <tr className="border-b border-line text-left text-micro uppercase tracking-[0.06em] text-muted">
                 <th className="px-4 py-3">Date</th>
                 <th className="px-4 py-3">Type</th>
                 <th className="px-4 py-3">Produit</th>
@@ -193,12 +268,12 @@ export default function StockPage() {
                 >
                   <td className="px-4 py-3 text-muted">{new Date(m.created_at).toLocaleString("fr-FR")}</td>
                   <td className="px-4 py-3">
-                    <span className="inline-flex rounded-full bg-subtle px-2.5 py-0.5 text-xs font-medium text-muted">
+                    <span className="inline-flex rounded-full bg-subtle px-2.5 py-0.5 text-small font-medium text-muted">
                       {m.movement_type}
                     </span>
                   </td>
                   <td className="px-4 py-3">{productName(m.product_id)}</td>
-                  <td className={`px-4 py-3 text-right font-semibold ${m.quantity >= 0 ? "text-green-700" : "text-red-600"}`}>
+                  <td className={`px-4 py-3 text-right font-semibold ${m.quantity >= 0 ? "text-success" : "text-danger"}`}>
                     {m.quantity > 0 ? "+" : ""}{m.quantity}
                   </td>
                 </tr>

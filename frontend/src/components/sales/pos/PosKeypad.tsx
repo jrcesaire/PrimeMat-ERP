@@ -46,7 +46,7 @@ export function PosKeypad({ value, onChange, onExact }: Props) {
         type="button"
         onClick={onExact}
         disabled={!onExact}
-        className="row-span-2 flex items-center justify-center rounded-control border border-primary bg-primary-soft px-2 text-[13px] font-semibold text-primary transition-colors hover:bg-primary/15 active:bg-primary/20"
+        className="row-span-2 flex items-center justify-center rounded-control border border-primary bg-primary-soft px-2 text-body font-semibold text-primary transition-colors hover:bg-primary/15 active:bg-primary/20"
       >
         Exact
       </button>
@@ -72,7 +72,7 @@ function Key({
       type="button"
       onClick={onPress}
       className={cn(
-        "h-10 rounded-control border text-[15px] font-semibold transition-colors active:scale-[0.97]",
+        "h-10 rounded-control border text-title font-semibold transition-colors active:scale-[0.97]",
         muted
           ? "border-line bg-subtle text-muted hover:bg-line"
           : "border-line bg-surface text-ink hover:bg-subtle",

@@ -24,7 +24,7 @@ function apiDetail(err: unknown, fallback: string): string {
 }
 
 const inputCls =
-  "w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none";
+  "w-full rounded-control border border-line px-3 py-2 text-body focus:border-line focus:outline-none";
 
 const RUN_STATE: Record<string, string> = {
   draft: "Brouillon",
@@ -102,16 +102,16 @@ export default function RunsPage() {
         subtitle="Créez une période puis générez le lot : un bulletin par contrat actif."
       />
       {error && (
-        <div className="rounded-md bg-red-50 px-4 py-2 text-sm text-red-700">{error}</div>
+        <div className="rounded-control bg-danger-soft px-4 py-2 text-body text-danger">{error}</div>
       )}
       {notice && (
-        <div className="rounded-md bg-emerald-50 px-4 py-2 text-sm text-emerald-700">
+        <div className="rounded-control bg-success-soft px-4 py-2 text-body text-success">
           {notice}
         </div>
       )}
 
       <Card className="p-5">
-        <h3 className="mb-4 text-base font-semibold">Nouvelle période</h3>
+        <h3 className="mb-4 text-body font-semibold">Nouvelle période</h3>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <input className={inputCls} placeholder="Nom (ex. Paie Janvier 2026)"
             value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
@@ -131,12 +131,12 @@ export default function RunsPage() {
 
       <Card className="p-0">
         {isLoading ? (
-          <div className="p-6 text-sm text-slate-500">Chargement…</div>
+          <div className="p-6 text-body text-muted">Chargement…</div>
         ) : periods.length === 0 ? (
-          <div className="p-6 text-sm text-slate-500">Aucune période.</div>
+          <div className="p-6 text-body text-muted">Aucune période.</div>
         ) : (
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+          <table className="w-full text-body">
+            <thead className="bg-subtle text-left text-micro uppercase tracking-[0.06em] text-muted">
               <tr>
                 <th className="px-4 py-2">Période</th>
                 <th className="px-4 py-2">Du</th>
@@ -149,7 +149,7 @@ export default function RunsPage() {
               {periods.map((p) => {
                 const lot = runs[p.id];
                 return (
-                  <tr key={p.id} className="border-t border-slate-100">
+                  <tr key={p.id} className="border-t border-line">
                     <td className="px-4 py-2">{p.name}</td>
                     <td className="px-4 py-2">{formatDate(p.date_start)}</td>
                     <td className="px-4 py-2">{formatDate(p.date_end)}</td>

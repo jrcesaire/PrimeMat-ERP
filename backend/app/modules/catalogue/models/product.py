@@ -12,6 +12,8 @@ from sqlalchemy import (
     Numeric,
     String,
     Table,
+    Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 from sqlalchemy import select
@@ -93,7 +95,15 @@ class ProductCategory(Base, TenantMixin):
 
 
 class ProductUnit(Base, TenantMixin):
-    """Unité de mesure (sac, pièce, barre, mètre, kg, litre, rouleau...)."""
+    """Unité de mesure (sac, pièce, barre, mètre, kg, litre, rouleau...).
+
+    Le code est unique **par entreprise** : deux unités « SAC » dans la même
+    société rendraient le sélecteur du formulaire produit ambigu.
+    """
+
+    __table_args__ = (
+        UniqueConstraint("company_id", "code", name="uq_product_unit_company_code"),
+    )
 
     name: Mapped[str] = MappedColumn(String(50), nullable=False)
     code: Mapped[str] = MappedColumn(String(10), nullable=False, index=True)
@@ -186,6 +196,61 @@ class Product(Base, TenantMixin):
     status: Mapped[str] = MappedColumn(String(20), default=DocumentStatus.DRAFT.value)
     attributes: Mapped[dict[str, Any]] = MappedColumn(JSON, default=dict)
 
+    # ------------------------------------------------------------------ #
+    # Formulaire produit par onglets
+    # ------------------------------------------------------------------ #
+    #: Biens / Service / Combo — distinct du comportement de stock.
+    product_type: Mapped[str] = MappedColumn(String(10), default="goods", index=True)
+    #: Quantités commandées ou reçues.
+    billing_policy: Mapped[str] = MappedColumn(String(10), default="ordered")
+    track_inventory: Mapped[bool] = MappedColumn(Boolean, default=False)
+    #: Portée du produit (cases à cocher de l'en-tête).
+    enable_sales: Mapped[bool] = MappedColumn(Boolean, default=True)
+    enable_pos: Mapped[bool] = MappedColumn(Boolean, default=False)
+    enable_subscriptions: Mapped[bool] = MappedColumn(Boolean, default=False)
+    enable_purchases: Mapped[bool] = MappedColumn(Boolean, default=True)
+    #: Visible pour toutes les sociétés du groupe.
+    is_shared: Mapped[bool] = MappedColumn(Boolean, default=True)
+
+    #: Notes et descriptions par usage.
+    internal_notes: Mapped[str | None] = MappedColumn(Text)
+    quote_description: Mapped[str | None] = MappedColumn(Text)
+    ecommerce_description: Mapped[str | None] = MappedColumn(Text)
+    purchase_description: Mapped[str | None] = MappedColumn(Text)
+    receipt_description: Mapped[str | None] = MappedColumn(Text)
+    delivery_description: Mapped[str | None] = MappedColumn(Text)
+
+    #: Boutique e-commerce.
+    packaging: Mapped[str | None] = MappedColumn(String(100))
+    tags: Mapped[list[str]] = MappedColumn(JSON, default=list)
+    ecommerce_category_ids: Mapped[list[int]] = MappedColumn(JSON, default=list)
+    is_published: Mapped[bool] = MappedColumn(Boolean, default=False)
+    website_sequence: Mapped[int | None] = MappedColumn(Integer)
+    ribbon: Mapped[str | None] = MappedColumn(String(100))
+
+    #: Achats : contrôle des factures fournisseurs.
+    purchase_control_policy: Mapped[str] = MappedColumn(String(10), default="received")
+
+    #: Inventaire / logistique.
+    weight: Mapped[float | None] = MappedColumn(Numeric(12, 4))
+    volume: Mapped[float | None] = MappedColumn(Numeric(12, 4))
+    customer_lead_time_days: Mapped[int | None] = MappedColumn(Integer)
+    production_warehouse_id: Mapped[int | None] = MappedColumn(
+        ForeignKey("warehouses.id"), nullable=True
+    )
+    inventory_warehouse_id: Mapped[int | None] = MappedColumn(
+        ForeignKey("warehouses.id"), nullable=True
+    )
+    inventory_responsible_id: Mapped[int | None] = MappedColumn(
+        ForeignKey("users.id"), nullable=True
+    )
+
+    # Image principale (miniature des tuiles du catalogue).
+    # La clé pointe un objet du stockage configuré (local ou S3) ; le type MIME
+    # est mémorisé pour resservir le fichier sans le relire.
+    image_key: Mapped[str | None] = MappedColumn(String(255))
+    image_content_type: Mapped[str | None] = MappedColumn(String(50))
+
     # Relations
     supplier_links: Mapped[list["ProductSupplier"]] = relationship(
         "ProductSupplier",
@@ -200,6 +265,34 @@ class Product(Base, TenantMixin):
         back_populates="product",
         cascade="all, delete-orphan",
         lazy="selectin",
+    )
+
+    # Attributs déclarés : axes de variation autorisés sur CE produit.
+    # Un produit sans lien n'a structurellement aucun attribut.
+    property_links: Mapped[list["ProductPropertyLink"]] = relationship(
+        "ProductPropertyLink",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+        order_by="ProductPropertyLink.position, ProductPropertyLink.id",
+    )
+
+    # Onglets du formulaire : taxes, produits liés, lignes de prix.
+    tax_links: Mapped[list["ProductTaxLink"]] = relationship(
+        "ProductTaxLink",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+    )
+    related_links: Mapped[list["ProductRelatedLink"]] = relationship(
+        "ProductRelatedLink",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+        foreign_keys="ProductRelatedLink.product_id",
+    )
+    price_lines: Mapped[list["ProductPriceLine"]] = relationship(
+        "ProductPriceLine",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+        order_by="ProductPriceLine.position, ProductPriceLine.id",
     )
 
     @property
@@ -241,11 +334,86 @@ class ProductSupplier(Base, TenantMixin):
     )
     is_primary: Mapped[bool] = MappedColumn(Boolean, default=False)
     purchase_price: Mapped[float | None] = MappedColumn(Numeric(12, 4))
+    quantity: Mapped[float | None] = MappedColumn(Numeric(12, 4))
+    unit_id: Mapped[int | None] = MappedColumn(
+        ForeignKey("product_units.id"), nullable=True
+    )
     lead_time_days: Mapped[int | None] = MappedColumn(Integer)
     is_active: Mapped[bool] = MappedColumn(Boolean, default=True)
 
     product: Mapped["Product"] = relationship("Product", back_populates="supplier_links")
     supplier: Mapped["Partner"] = relationship("Partner", lazy="selectin")
+    unit: Mapped["ProductUnit | None"] = relationship("ProductUnit", lazy="selectin")
 
     def __repr__(self) -> str:
         return f"<ProductSupplier product={self.product_id} supplier={self.supplier_id}>"
+
+
+class ProductTaxLink(Base, TenantMixin):
+    """Taxe appliquée à un produit, à la vente ou à l'achat."""
+
+    __tablename__ = "product_taxes"
+    __table_args__ = (
+        UniqueConstraint(
+            "product_id", "tax_id", "tax_type", name="uq_product_tax"
+        ),
+    )
+
+    product_id: Mapped[int] = MappedColumn(
+        ForeignKey("products.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    tax_id: Mapped[int] = MappedColumn(
+        ForeignKey("taxes.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    tax_type: Mapped[str] = MappedColumn(String(10), default="sale", nullable=False)
+
+
+class ProductRelatedLink(Base, TenantMixin):
+    """Produit lié : optionnel, accessoire ou alternative."""
+
+    __tablename__ = "product_related"
+    __table_args__ = (
+        UniqueConstraint(
+            "product_id",
+            "related_product_id",
+            "relation_type",
+            name="uq_product_related",
+        ),
+    )
+
+    product_id: Mapped[int] = MappedColumn(
+        ForeignKey("products.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    related_product_id: Mapped[int] = MappedColumn(
+        ForeignKey("products.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    relation_type: Mapped[str] = MappedColumn(
+        String(20), default="optional", nullable=False
+    )
+
+    related_product: Mapped["Product"] = relationship(
+        "Product",
+        foreign_keys="ProductRelatedLink.related_product_id",
+        lazy="selectin",
+    )
+
+    @property
+    def related_name(self) -> str | None:
+        return self.related_product.name if self.related_product else None
+
+
+class ProductPriceLine(Base):
+    """Ligne de liste de prix propre au produit (prix, quantité minimale)."""
+
+    __tablename__ = "product_price_lines"
+
+    id: Mapped[int] = MappedColumn(Integer, primary_key=True, autoincrement=True)
+    product_id: Mapped[int] = MappedColumn(
+        ForeignKey("products.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    label: Mapped[str] = MappedColumn(String(100), nullable=False)
+    price: Mapped[float] = MappedColumn(Numeric(12, 4), default=0, nullable=False)
+    min_quantity: Mapped[float] = MappedColumn(
+        Numeric(12, 4), default=1, nullable=False
+    )
+    position: Mapped[int] = MappedColumn(Integer, default=0, nullable=False)

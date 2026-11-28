@@ -59,10 +59,18 @@ class CrmService:
         return await self.session.get(Partner, partner_id)
 
     async def list_partners(
-        self, skip: int = 0, limit: int = 100, role: str | None = None,
+        self,
+        skip: int = 0,
+        limit: int = 100,
+        role: str | None = None,
         search: str | None = None,
+        sort: str | None = None,
+        order: str = "asc",
     ) -> list[Partner]:
-        stmt = select(Partner).offset(skip).limit(limit).order_by(Partner.id)
+        """Partenaires paginés, filtrables et triables (lots L1/L7)."""
+        from app.shared.query import apply_sort
+
+        stmt = select(Partner)
         if role:
             stmt = stmt.where(Partner.role == role)
         if search:
@@ -72,8 +80,35 @@ class CrmService:
                 | (Partner.phone.ilike(like))
                 | (Partner.email.ilike(like))
             )
-        result = await self.session.execute(stmt)
+        stmt = apply_sort(
+            stmt,
+            {
+                "name": Partner.name,
+                "code": Partner.code,
+                "role": Partner.role,
+            },
+            sort,
+            order,
+            default_column=Partner.name,
+        )
+        result = await self.session.execute(stmt.offset(skip).limit(limit))
         return list(result.scalars().all())
+
+    async def count_partners(self, role: str | None = None, search: str | None = None) -> int:
+        """Nombre total de partenaires (mêmes filtres que `list_partners`)."""
+        from app.shared.query import count_query
+
+        stmt = select(Partner.id)
+        if role:
+            stmt = stmt.where(Partner.role == role)
+        if search:
+            like = f"%{search}%"
+            stmt = stmt.where(
+                (Partner.name.ilike(like))
+                | (Partner.phone.ilike(like))
+                | (Partner.email.ilike(like))
+            )
+        return int((await self.session.execute(count_query(stmt))).scalar_one())
 
     async def update_partner(self, partner_id: int, data: PartnerUpdate) -> Partner | None:
         partner = await self.session.get(Partner, partner_id)

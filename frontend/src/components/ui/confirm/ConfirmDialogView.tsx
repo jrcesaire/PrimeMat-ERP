@@ -22,15 +22,15 @@ import type { ConfirmRequest } from "./types";
 function toneIcon(tone: ConfirmRequest["tone"]): React.ReactNode {
   if (tone === "danger") {
     return (
-      <AlertTriangle className="h-5 w-5 shrink-0 text-red-600 dark:text-red-400" />
+      <AlertTriangle className="h-5 w-5 shrink-0 text-danger" />
     );
   }
   if (tone === "warning") {
     return (
-      <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+      <AlertTriangle className="h-5 w-5 shrink-0 text-warning" />
     );
   }
-  return <Info className="h-5 w-5 shrink-0 text-blue-600 dark:text-blue-400" />;
+  return <Info className="h-5 w-5 shrink-0 text-info" />;
 }
 
 export function ConfirmDialogView({
@@ -83,7 +83,7 @@ export function ConfirmDialogView({
         <div className="flex flex-col gap-1.5">
           <label
             htmlFor={`confirm-keyword-${request.id}`}
-            className="text-sm text-muted dark:text-slate-300"
+            className="text-body text-muted"
           >
             {request.keywordLabel ??
               `Tapez « ${request.requireKeyword} » pour confirmer`}
@@ -95,13 +95,13 @@ export function ConfirmDialogView({
             onChange={(e) => setKeyword(e.target.value)}
             placeholder={request.requireKeyword}
             autoComplete="off"
-            className="h-10 rounded-md border border-line bg-surface px-3 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-primary dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            className="h-10 rounded-control border border-line bg-surface px-3 text-body text-ink focus:outline-none focus:ring-2 focus:ring-primary"
           />
         </div>
       )}
 
       {request.acknowledgement && (
-        <label className="flex cursor-pointer items-start gap-2 text-sm text-muted dark:text-slate-300">
+        <label className="flex cursor-pointer items-start gap-2 text-body text-muted">
           <input
             type="checkbox"
             checked={acknowledged}
@@ -123,7 +123,7 @@ export function ConfirmDialogView({
           variant={request.tone === "danger" ? "destructive" : "default"}
           className={cn(
             request.tone === "warning" &&
-              "bg-amber-600 text-white hover:bg-amber-700",
+              "bg-warning text-white hover:bg-warning",
           )}
           disabled={!canConfirm}
           onClick={onConfirm}

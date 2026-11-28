@@ -27,7 +27,10 @@ export interface InvoiceLine {
   quantity: number;
   sell_by_length: boolean;
   unit_price: number;
+  discount_percent: number;
   subtotal: number;
+  /** Position : ≥ 9998 = forfait de pied (remise, expédition). */
+  position?: number;
   cuts?: { id: number; quantity: number; length: number }[];
 }
 
@@ -36,11 +39,14 @@ export interface Invoice {
   reference: string;
   order_id: number | null;
   partner_id: number;
+  billing_address?: string | null;
+  delivery_address?: string | null;
   status: string;
   invoice_date: string;
   due_date: string | null;
   currency_code: string;
   amount_untaxed: number;
+  tax_percent?: number;
   tax_amount: number;
   amount_total: number;
   paid_amount: number;
@@ -105,6 +111,74 @@ export function useInvoices(orderId?: number) {
       });
       return res.data;
     },
+  });
+}
+/** Page de résultats renvoyée par les listes paginées (lot L1). */
+export interface PageResult<T> {
+  items: T[];
+  total: number;
+}
+
+/**
+ * Liste paginée de factures : le total vient de l'en-tête `X-Total-Count`.
+ *
+ * `useInvoices()` reste disponible pour les écrans qui ont besoin de la liste
+ * complète (tableau de bord, sélecteurs) ; cette version sert aux tableaux
+ * paginés.
+ */
+export function useInvoicesPage({
+  page = 1,
+  pageSize = 20,
+  q,
+  sort,
+  order = "desc",
+}: {
+  page?: number;
+  pageSize?: number;
+  q?: string;
+  sort?: string | null;
+  order?: "asc" | "desc";
+} = {}) {
+  return useQuery({
+    queryKey: [OPERATIONS_KEYS.invoices, "page", page, pageSize, q ?? "", sort ?? "", order],
+    queryFn: async (): Promise<PageResult<Invoice>> => {
+      const params: Record<string, string | number> = {
+        skip: (page - 1) * pageSize,
+        limit: pageSize,
+      };
+      if (q && q.trim().length >= 2) params.q = q.trim();
+      if (sort) {
+        params.sort = sort;
+        params.order = order;
+      }
+      const res = await apiClient.get("/invoicing/invoices", { params });
+      const raw = Number(res.headers["x-total-count"]);
+      return {
+        items: res.data as Invoice[],
+        total: Number.isFinite(raw) ? raw : (res.data as Invoice[]).length,
+      };
+    },
+  });
+}
+
+
+
+/** Encours facturé (lot L7) — agrégats calculés côté serveur. */
+export interface InvoiceSummary {
+  total_due: number;
+  overdue_amount: number;
+  overdue_count: number;
+  by_status: Record<string, number>;
+}
+
+export function useInvoiceSummary() {
+  return useQuery({
+    queryKey: [OPERATIONS_KEYS.invoices, "summary"],
+    queryFn: async (): Promise<InvoiceSummary> => {
+      const res = await apiClient.get("/invoicing/invoices/summary");
+      return res.data;
+    },
+    staleTime: 60_000,
   });
 }
 
@@ -239,6 +313,63 @@ export function useCreateInvoiceFromQuote() {
   });
 }
 
+/** Ligne de facture envoyée à l'édition (même anatomie que la ligne de devis). */
+export interface InvoiceLineInput {
+  product_id?: number | null;
+  variant_id?: number | null;
+  variant_value_ids?: number[];
+  description?: string | null;
+  quantity?: number;
+  unit?: string | null;
+  sell_by_length?: boolean;
+  unit_price?: number;
+  discount_percent?: number;
+  cuts?: { quantity: number; length: number; unit_price?: number | null }[];
+}
+
+/** Corps de `PUT /invoicing/invoices/{id}` — facture brouillon uniquement. */
+export interface InvoiceUpdatePayload {
+  partner_id?: number;
+  invoice_date?: string;
+  due_date?: string | null;
+  notes?: string | null;
+  billing_address?: string | null;
+  delivery_address?: string | null;
+  tax_percent?: number;
+  discount_amount?: number;
+  shipping_amount?: number;
+  lines?: InvoiceLineInput[];
+}
+
+/**
+ * Édite une facture **brouillon** (lignes, remise, expédition, adresses).
+ *
+ * Le serveur refuse une facture confirmée : il faut d'abord la remettre en
+ * brouillon (`useResetInvoiceToDraft`), qui supprime son écriture comptable.
+ */
+export function useUpdateInvoice() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      data,
+    }: {
+      id: number;
+      data: InvoiceUpdatePayload;
+    }): Promise<Invoice> => {
+      const res = await apiClient.put(`/invoicing/invoices/${id}`, data);
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [OPERATIONS_KEYS.invoices] });
+      queryClient.invalidateQueries({
+        queryKey: [OPERATIONS_KEYS.billableOrders],
+      });
+      queryClient.invalidateQueries({ queryKey: ["sales-orders"] });
+    },
+  });
+}
+
 /** Confirme une facture brouillon (brouillon → comptabilisée). */
 export function usePostInvoice() {
   const queryClient = useQueryClient();
@@ -315,6 +446,45 @@ export function usePayments(invoiceId?: number) {
         params: invoiceId ? { invoice_id: invoiceId } : undefined,
       });
       return res.data;
+    },
+  });
+}
+
+/**
+ * Liste paginée de paiements (lot L1) : total lu dans `X-Total-Count`.
+ * `usePayments()` reste utilisé par la fiche facture (paiements liés).
+ */
+export function usePaymentsPage({
+  page = 1,
+  pageSize = 20,
+  q,
+  sort,
+  order = "desc",
+}: {
+  page?: number;
+  pageSize?: number;
+  q?: string;
+  sort?: string | null;
+  order?: "asc" | "desc";
+} = {}) {
+  return useQuery({
+    queryKey: [OPERATIONS_KEYS.payments, "page", page, pageSize, q ?? "", sort ?? "", order],
+    queryFn: async (): Promise<PageResult<Payment>> => {
+      const params: Record<string, string | number> = {
+        skip: (page - 1) * pageSize,
+        limit: pageSize,
+      };
+      if (q && q.trim().length >= 2) params.q = q.trim();
+      if (sort) {
+        params.sort = sort;
+        params.order = order;
+      }
+      const res = await apiClient.get("/payments/payments", { params });
+      const raw = Number(res.headers["x-total-count"]);
+      return {
+        items: res.data as Payment[],
+        total: Number.isFinite(raw) ? raw : (res.data as Payment[]).length,
+      };
     },
   });
 }

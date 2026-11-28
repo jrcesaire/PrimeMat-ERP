@@ -8,7 +8,9 @@ services:
     environment:
       POSTGRES_DB: erp_db
       POSTGRES_USER: erp_user
-      POSTGRES_PASSWORD: erp_pass
+      # Mot de passe surchargeable via le fichier .env de la racine
+      # (compose lit automatiquement ./ .env pour la substitution).
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-erp_pass}
     volumes: [postgres_data:/var/lib/postgresql/data]
     networks: [erp-net]
     healthcheck:
@@ -29,11 +31,15 @@ services:
     image: minio/minio:latest
     container_name: erp-minio
     restart: unless-stopped
+    # Optionnel : l'ERP utilise le stockage local tant qu'aucun identifiant S3
+    # n'est configuré. Démarrer explicitement avec `--profile s3`.
+    profiles: ["s3"]
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: erp_user
       MINIO_ROOT_PASSWORD: erp_pass
-    ports: ["9001:9001"]
+    # Console d'administration : locale uniquement (pas d'exposition publique).
+    ports: ["127.0.0.1:9001:9001"]
     volumes: [minio_data:/data]
     networks: [erp-net]
 
@@ -43,8 +49,8 @@ services:
     restart: unless-stopped
     env_file: [./backend/.env]
     environment:
-      - DATABASE_URL=postgresql+psycopg://erp_user:erp_pass@db:5432/erp_db
-      - CORS_ORIGINS=
+      - DATABASE_URL=postgresql+psycopg://erp_user:${POSTGRES_PASSWORD:-erp_pass}@db:5432/erp_db
+      - LOCAL_STORAGE_PATH=/app/resources/uploads
     depends_on:
       db:
         condition: service_healthy
@@ -69,7 +75,12 @@ services:
     container_name: erp-beat
     restart: unless-stopped
     env_file: [./backend/.env]
-    command: celery -A celery_worker.celery_app beat --loglevel=info
+    # Le planning persistant doit vivre dans le volume monté : /app appartient
+    # à root alors que le conteneur tourne avec l'utilisateur 1000.
+    command: >
+      celery -A celery_worker.celery_app beat --loglevel=info
+      -s /app/resources/celerybeat-schedule
+    volumes: [./backend/resources:/app/resources]
     depends_on: [worker, redis]
     networks: [erp-net]
 
@@ -88,7 +99,10 @@ services:
     image: nginx:1.27-alpine
     container_name: erp-nginx
     restart: unless-stopped
-    ports: ["80:80"]
+    # Le port public 80/443 est tenu par HestiaCP : l'ERP n'écoute que sur la
+    # boucle locale, et le reverse proxy du domaine Hestia pointe ici.
+    # 8080/8081/8443 sont déjà utilisés par le backend Apache de HestiaCP.
+    ports: ["127.0.0.1:8090:80"]
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on: [frontend, backend]

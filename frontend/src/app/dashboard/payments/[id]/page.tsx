@@ -110,7 +110,7 @@ export default function PaymentDetailPage({
     return <RowsSkeleton />;
   if (!payment)
     return (
-      <p className="p-6 text-sm text-muted">
+      <p className="p-6 text-body text-muted">
         Paiement introuvable (ou accès refusé).
       </p>
     );
@@ -122,11 +122,11 @@ export default function PaymentDetailPage({
     <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <Link href="/dashboard/payments" className="text-sm text-muted hover:text-primary">
+          <Link href="/dashboard/payments" className="text-body text-muted hover:text-primary">
             <ArrowLeft className="mr-1 inline h-4 w-4" /> Retour aux paiements
           </Link>
-          <h1 className="mt-1 text-[28px] font-semibold leading-tight text-ink">{payment.reference}</h1>
-          <p className="text-sm text-muted">
+          <h1 className="mt-1 text-page font-semibold leading-tight text-ink">{payment.reference}</h1>
+          <p className="text-body text-muted">
             {client?.name ?? `Client #${payment.partner_id ?? "?"}`} ·{" "}
             {formatDate(payment.payment_date)}
           </p>
@@ -137,7 +137,7 @@ export default function PaymentDetailPage({
               size="sm"
               onClick={handleConfirm}
               disabled={confirmPayment.isPending}
-              className="bg-green-600 hover:bg-green-700"
+              className="bg-[var(--btn-success-bg)] hover:bg-[var(--btn-success-hover)]"
             >
               {confirmPayment.isPending ? "Confirmation…" : "Confirmer"}
             </Button>
@@ -148,7 +148,7 @@ export default function PaymentDetailPage({
               size="sm"
               onClick={handleBackToDraft}
               disabled={backToDraft.isPending}
-              className="text-amber-700 hover:bg-amber-50"
+              className="text-warning hover:bg-warning-soft"
             >
               {backToDraft.isPending ? "Reprise…" : "Remettre au brouillon"}
             </Button>
@@ -159,7 +159,7 @@ export default function PaymentDetailPage({
               size="sm"
               onClick={handleDelete}
               disabled={deletePayment.isPending}
-              className="text-red-600 hover:bg-red-50"
+              className="text-danger hover:bg-danger-soft"
             >
               {deletePayment.isPending ? "Suppression…" : "Supprimer"}
             </Button>
@@ -178,32 +178,32 @@ export default function PaymentDetailPage({
 
       <Card className="grid grid-cols-2 gap-6 p-4 sm:grid-cols-4">
         <div>
-          <p className="text-xs text-muted">Statut</p>
+          <p className="text-small text-muted">Statut</p>
           <StatusBadge status={payment.status} />
         </div>
         <div>
-          <p className="text-xs text-muted">Mode</p>
-          <p className="text-sm font-medium text-ink">
+          <p className="text-small text-muted">Mode</p>
+          <p className="text-body font-medium text-ink">
             {METHOD_LABELS[payment.method] ?? payment.method}
           </p>
         </div>
         <div>
-          <p className="text-xs text-muted">Direction</p>
-          <p className="text-sm font-medium text-ink">
+          <p className="text-small text-muted">Direction</p>
+          <p className="text-body font-medium text-ink">
             {payment.direction === "in" ? "Entrant" : "Sortant"}
           </p>
         </div>
         <div>
-          <p className="text-xs text-muted">Facture liée</p>
-          <p className="text-sm font-medium text-ink">
+          <p className="text-small text-muted">Facture liée</p>
+          <p className="text-body font-medium text-ink">
             {invoice?.reference ?? (payment.invoice_id ? `#${payment.invoice_id}` : "—")}
           </p>
         </div>
       </Card>
 
       <Card className="flex justify-between p-5">
-        <span className="text-sm text-muted">Montant</span>
-        <span className="text-[28px] font-semibold leading-tight text-green-700">
+        <span className="text-body text-muted">Montant</span>
+        <span className="text-page font-semibold leading-tight text-success">
           {formatCurrency(payment.amount)}
         </span>
       </Card>

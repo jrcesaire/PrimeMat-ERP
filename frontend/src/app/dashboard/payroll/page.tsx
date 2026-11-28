@@ -46,10 +46,10 @@ export default function PayrollHubPage() {
         {LINKS.map((link) => (
           <Link key={link.href} href={link.href} className="block">
             <Card className="h-full p-5 transition hover:shadow-md">
-              <h3 className="text-base font-semibold text-slate-900">
+              <h3 className="text-body font-semibold text-ink">
                 {link.title}
               </h3>
-              <p className="mt-1 text-sm text-slate-500">{link.desc}</p>
+              <p className="mt-1 text-body text-muted">{link.desc}</p>
             </Card>
           </Link>
         ))}

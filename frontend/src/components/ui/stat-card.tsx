@@ -44,10 +44,10 @@ export function StatCard({
       )}
     >
       <div className="flex items-start justify-between gap-3">
-        <p className="text-[13px] text-muted">{label}</p>
+        <p className="text-body text-muted">{label}</p>
         <span className={cn("mt-1 h-2 w-2 shrink-0 rounded-full", dotClass)} />
       </div>
-      <p className="mt-3 text-[26px] font-semibold leading-none tabular-nums text-ink">
+      <p className="mt-3 text-heading font-semibold leading-none tabular-nums text-ink">
         {value ?? placeholder}
       </p>
       {(delta || hint) && (
@@ -55,14 +55,14 @@ export function StatCard({
           {delta && (
             <span
               className={cn(
-                "inline-flex items-center rounded-chip px-2 py-0.5 text-[11px] font-medium",
+                "inline-flex items-center rounded-chip px-2 py-0.5 text-tiny font-medium",
                 TONE_CLASSES[deltaTone],
               )}
             >
               {delta}
             </span>
           )}
-          {hint && <span className="text-[11px] text-faint">{hint}</span>}
+          {hint && <span className="text-tiny text-faint">{hint}</span>}
         </div>
       )}
     </div>

@@ -50,7 +50,7 @@ export default function AccountingLayout({
               href={statement.href}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "px-4 py-2 text-sm font-medium transition-colors",
+                "px-4 py-2 text-body font-medium transition-colors",
                 active
                   ? "border-b-2 border-ink text-ink"
                   : "text-muted hover:text-ink",

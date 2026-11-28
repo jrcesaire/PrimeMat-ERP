@@ -26,20 +26,54 @@ class PaymentService:
         self.session = session
         self.sequences = SequenceService(session)
 
+    async def get_payment(self, payment_id: int) -> Payment | None:
+        return await self.session.get(Payment, payment_id)
+
+    #: Colonnes triables (liste blanche du lot L7).
+    SORT_COLUMNS = {
+        "reference": "reference",
+        "payment_date": "payment_date",
+        "amount": "amount",
+        "status": "status",
+    }
+
     async def list_payments(
-        self, skip: int = 0, limit: int = 100, invoice_id: int | None = None
+        self,
+        skip: int = 0,
+        limit: int = 100,
+        invoice_id: int | None = None,
+        q: str | None = None,
+        sort: str | None = None,
+        order: str = "desc",
     ) -> list[Payment]:
-        """Paiements (plus récents d'abord), filtrables par facture."""
+        """Paiements (plus récents d'abord), filtrables et triables."""
+        from app.shared.query import apply_search, apply_sort
+
         stmt = select(Payment)
         if invoice_id is not None:
             stmt = stmt.where(Payment.invoice_id == invoice_id)
-        result = await self.session.execute(
-            stmt.order_by(Payment.id.desc()).offset(skip).limit(limit)
+        stmt = apply_search(stmt, [Payment.reference], q)
+        stmt = apply_sort(
+            stmt,
+            {key: getattr(Payment, value) for key, value in self.SORT_COLUMNS.items()},
+            sort,
+            order,
+            default_column=Payment.id,
         )
+        result = await self.session.execute(stmt.offset(skip).limit(limit))
         return list(result.scalars().all())
 
-    async def get_payment(self, payment_id: int) -> Payment | None:
-        return await self.session.get(Payment, payment_id)
+    async def count_payments(
+        self, invoice_id: int | None = None, q: str | None = None
+    ) -> int:
+        """Nombre total de paiements (mêmes filtres que `list_payments`)."""
+        from app.shared.query import apply_search, count_query
+
+        stmt = select(Payment.id)
+        if invoice_id is not None:
+            stmt = stmt.where(Payment.invoice_id == invoice_id)
+        stmt = apply_search(stmt, [Payment.reference], q)
+        return int((await self.session.execute(count_query(stmt))).scalar_one())
 
     async def create_payment(self, data: PaymentCreate) -> Payment:
         method = data.method or PaymentMethod.CASH.value

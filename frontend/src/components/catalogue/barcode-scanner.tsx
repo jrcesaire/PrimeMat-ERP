@@ -128,9 +128,9 @@ export function BarcodeScanner({
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-md space-y-3 rounded-xl bg-surface p-4 shadow-xl">
+          <div className="w-full max-w-md space-y-3 rounded-card bg-surface p-4 shadow-xl">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-ink">
+              <h3 className="text-body font-semibold text-ink">
                 Scanner un code
               </h3>
               <button
@@ -146,12 +146,12 @@ export function BarcodeScanner({
               <>
                 <div
                   id={ELEMENT_ID}
-                  className="overflow-hidden rounded-lg bg-gray-900"
+                  className="overflow-hidden rounded-card bg-[var(--btn-primary-bg)]"
                   style={{ minHeight: 240 }}
                 />
                 <button
                   type="button"
-                  className="flex w-full items-center justify-center gap-2 text-xs text-muted hover:text-primary"
+                  className="flex w-full items-center justify-center gap-2 text-small text-muted hover:text-primary"
                   onClick={async () => {
                     await stopScanner();
                     setManualMode(true);
@@ -163,7 +163,7 @@ export function BarcodeScanner({
             ) : (
               <div className="space-y-3">
                 {error && (
-                  <p className="rounded-md bg-amber-50 p-2 text-xs text-amber-700">{error}</p>
+                  <p className="rounded-control bg-warning-soft p-2 text-small text-warning">{error}</p>
                 )}
                 <Input
                   autoFocus

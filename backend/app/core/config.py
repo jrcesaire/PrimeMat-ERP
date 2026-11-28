@@ -84,6 +84,47 @@ class Settings(BaseSettings):
     bootstrap_on_startup: bool = True
 
     # ------------------------------------------------------------------ #
+    # Diffusion documentaire (e-mail / WhatsApp)
+    #
+    # Tant que ces réglages sont absents, l'ERP ne bloque rien : l'écran
+    # d'envoi propose « Télécharger le PDF » et l'envoi manuel. La
+    # configuration se fait ensuite dans les paramètres de l'application ou
+    # par variables d'environnement.
+    # ------------------------------------------------------------------ #
+    email_enabled: bool = False
+    # En développement : écrit un fichier .eml dans backend/logs au lieu
+    # d'envoyer réellement (aucun serveur SMTP requis).
+    mail_dry_run: bool = True
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+    smtp_from: str | None = None
+    smtp_from_name: str | None = None
+    smtp_tls: bool = True
+    email_timeout_seconds: int = 20
+
+    # « disabled » : aucun appel à l'API Meta, repli manuel.
+    whatsapp_mode: Literal["disabled", "cloud"] = "disabled"
+    wa_api_version: str = "v21.0"
+    wa_phone_number_id: str | None = None
+    wa_business_account_id: str | None = None
+    wa_access_token: str | None = None
+    wa_app_secret: str | None = None
+    wa_verify_token: str | None = None
+    wa_template_invoice: str | None = None
+    wa_template_dunning: str | None = None
+    wa_template_lang: str = "fr"
+    wa_default_country: str = "+225"
+    wa_timeout_seconds: int = 20
+
+    # Envoi des documents en file Celery (False = synchrone dans la requête).
+    document_send_async: bool = False
+
+    public_links_enabled: bool = False
+    public_link_ttl_days: int = 30
+
+    # ------------------------------------------------------------------ #
     # Storage (S3 / MinIO)
     # ------------------------------------------------------------------ #
     s3_endpoint_url: str | None = None
@@ -199,6 +240,23 @@ class Settings(BaseSettings):
                 "Générez-en une : openssl rand -hex 32"
             )
         return v
+
+    # ------------------------------------------------------------------ #
+    # États dérivés — utilisés par l'API pour annoncer ce qui est prêt
+    # ------------------------------------------------------------------ #
+    @property
+    def email_configured(self) -> bool:
+        """Un envoi e-mail réel est-il possible ?"""
+        return bool(self.email_enabled and self.smtp_host and self.smtp_from)
+
+    @property
+    def whatsapp_configured(self) -> bool:
+        """Un envoi WhatsApp via Cloud API est-il possible ?"""
+        return bool(
+            self.whatsapp_mode == "cloud"
+            and self.wa_phone_number_id
+            and self.wa_access_token
+        )
 
     @field_validator("environment", mode="before")
     @classmethod

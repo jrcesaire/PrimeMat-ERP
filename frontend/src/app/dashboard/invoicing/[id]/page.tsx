@@ -4,10 +4,11 @@ import { RowsSkeleton } from "@/components/ui/skeleton";
 import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Banknote, CheckCircle2, Printer, Truck } from "lucide-react";
+import { ArrowLeft, Banknote, CheckCircle2, Pencil, Printer, Send, Truck } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PaymentDialog } from "@/components/sales/PaymentDialog";
+import { SendDocumentDialog } from "@/components/documents/send-document-dialog";
 import {
   useCloseOrder,
   useDeliveryNotes,
@@ -39,12 +40,12 @@ function LineDetail({ line, currency }: { line: InvoiceLine; currency: string })
         <div className="font-medium text-ink">
           {line.description ?? `Ligne #${line.id}`}
           {line.variant_name && (
-            <span className="ml-2 inline-block rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 align-middle text-[11px] font-semibold text-blue-700">
+            <span className="ml-2 inline-block rounded border border-info/35 bg-info-soft px-1.5 py-0.5 align-middle text-tiny font-semibold text-info">
               {line.variant_name}
             </span>
           )}
         </div>
-        <div className="mt-1 space-y-0.5 text-xs text-muted">
+        <div className="mt-1 space-y-0.5 text-small text-muted">
           {line.cuts.map((c, i) => (
             <div key={i} className="flex justify-between">
               <span>{c.quantity} pièces × {c.length.toFixed(2)} m</span>
@@ -65,16 +66,16 @@ function LineDetail({ line, currency }: { line: InvoiceLine; currency: string })
         <div className="font-medium text-ink">
           {line.description ?? `Ligne #${line.id}`}
           {line.variant_name && (
-            <span className="ml-2 inline-block rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 align-middle text-[11px] font-semibold text-blue-700">
+            <span className="ml-2 inline-block rounded border border-info/35 bg-info-soft px-1.5 py-0.5 align-middle text-tiny font-semibold text-info">
               {line.variant_name}
             </span>
           )}
         </div>
-        <div className="text-xs text-muted">Quantité: {line.quantity}</div>
+        <div className="text-small text-muted">Quantité: {line.quantity}</div>
       </div>
       <div className="text-right">
         <div className="font-medium">{fmt(line.unit_price)}</div>
-        <div className="text-sm font-semibold text-ink">{fmt(line.subtotal)}</div>
+        <div className="text-body font-semibold text-ink">{fmt(line.subtotal)}</div>
       </div>
     </div>
   );
@@ -100,12 +101,13 @@ export default function InvoiceDetailPage() {
   const { data: invoicePayments = [] } = usePayments(invoiceId);
   const confirm = useConfirm();
   const [payOpen, setPayOpen] = useState(false);
+  const [sendOpen, setSendOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   // --- Enregistrement d'un paiement ---
 
   if (isLoading) return <RowsSkeleton />;
-  if (error || !invoice) return <p className="p-6 text-sm text-red-500">Facture introuvable.</p>;
+  if (error || !invoice) return <p className="p-6 text-body text-danger">Facture introuvable.</p>;
 
   const client = clients.find((c) => c.id === invoice.partner_id);
   const remaining = Math.max(invoice.amount_total - invoice.paid_amount, 0);
@@ -246,12 +248,12 @@ export default function InvoiceDetailPage() {
     <div className="space-y-8">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <button onClick={() => router.back()} className="rounded-md p-2 hover:bg-subtle">
+          <button onClick={() => router.back()} className="rounded-control p-2 hover:bg-subtle">
             <ArrowLeft className="h-5 w-5" />
           </button>
           <div>
-            <h1 className="text-[28px] font-semibold leading-tight text-ink">{invoice.reference}</h1>
-            <p className="text-sm text-muted">
+            <h1 className="text-page font-semibold leading-tight text-ink">{invoice.reference}</h1>
+            <p className="text-body text-muted">
               Facture — {client?.name ?? `Client #${invoice.partner_id}`}
             </p>
           </div>
@@ -260,10 +262,22 @@ export default function InvoiceDetailPage() {
           <StatusBadge status={invoice.status} />
           {invoice.status === "draft" && (
             <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                router.push(`/dashboard/invoicing/${invoice.id}/edition`)
+              }
+            >
+              <Pencil className="mr-2 h-4 w-4" />
+              Modifier
+            </Button>
+          )}
+          {invoice.status === "draft" && (
+            <Button
               size="sm"
               onClick={handlePost}
               disabled={postInvoice.isPending}
-              className="bg-green-600 hover:bg-green-700"
+              className="bg-[var(--btn-success-bg)] hover:bg-[var(--btn-success-hover)]"
             >
               <CheckCircle2 className="mr-2 h-4 w-4" />
               {postInvoice.isPending ? "Confirmation…" : "Confirmer"}
@@ -284,7 +298,7 @@ export default function InvoiceDetailPage() {
               <Button
                 variant="outline"
                 size="sm"
-                className="text-red-600 hover:bg-red-50"
+                className="text-danger hover:bg-danger-soft"
                 onClick={handleCancelInvoice}
                 disabled={cancelInvoice.isPending}
               >
@@ -295,19 +309,23 @@ export default function InvoiceDetailPage() {
             <Button
               variant="outline"
               size="sm"
-              className="text-red-600 hover:bg-red-50"
+              className="text-danger hover:bg-danger-soft"
               onClick={handleDeleteInvoice}
               disabled={deleteInvoice.isPending}
             >
               {deleteInvoice.isPending ? "Suppression…" : "Supprimer"}
             </Button>
           )}
+          <Button variant="outline" size="sm" onClick={() => setSendOpen(true)}>
+            <Send className="mr-2 h-4 w-4" /> Envoyer
+          </Button>
+
           <Button variant="outline" size="sm" onClick={() => printInvoice(invoice.id)}>
             <Printer className="mr-2 h-4 w-4" /> Imprimer
           </Button>
           {canPay && (
             <Button variant="outline" size="sm" onClick={handlePay}>
-              <Banknote className="mr-2 h-4 w-4 text-green-600" /> Paiement
+              <Banknote className="mr-2 h-4 w-4 text-success" /> Paiement
             </Button>
           )}
           {invoice.order_id != null && (
@@ -350,42 +368,54 @@ export default function InvoiceDetailPage() {
       </div>
 
       {actionError && (
-        <div className="rounded-md bg-red-50 p-3 text-sm text-red-600">
+        <div className="rounded-control bg-danger-soft p-3 text-body text-danger">
           {actionError}
         </div>
       )}
 
-      <Card className="grid grid-cols-2 gap-6 p-4 text-sm md:grid-cols-3">
+      <Card className="grid grid-cols-2 gap-6 p-4 text-body md:grid-cols-3">
         <div>
-          <p className="text-xs text-muted">Client</p>
+          <p className="text-small text-muted">Client</p>
           <p className="font-medium text-ink">{client?.name ?? "—"}</p>
         </div>
         <div>
-          <p className="text-xs text-muted">Statut</p>
+          <p className="text-small text-muted">Statut</p>
           <StatusBadge status={invoice.status} />
         </div>
         <div>
-          <p className="text-xs text-muted">Date</p>
+          <p className="text-small text-muted">Date</p>
           <p className="font-medium text-ink">{formatDate(invoice.invoice_date)}</p>
         </div>
         <div>
-          <p className="text-xs text-muted">Échéance</p>
+          <p className="text-small text-muted">Échéance</p>
           <p className="font-medium text-ink">{invoice.due_date ? formatDate(invoice.due_date) : "—"}</p>
         </div>
         <div>
-          <p className="text-xs text-muted">Total</p>
+          <p className="text-small text-muted">Total</p>
           <p className="font-medium text-ink">{formatCurrency(invoice.amount_total, currency)}</p>
         </div>
         <div>
-          <p className="text-xs text-muted">Payé</p>
-          <p className="font-medium text-green-600">{formatCurrency(invoice.paid_amount, currency)}</p>
+          <p className="text-small text-muted">Payé</p>
+          <p className="font-medium text-success">{formatCurrency(invoice.paid_amount, currency)}</p>
         </div>
+        {invoice.billing_address && (
+          <div className="col-span-2 md:col-span-3">
+            <p className="text-small text-muted">Adresse de facturation</p>
+            <p className="font-medium text-ink">{invoice.billing_address}</p>
+          </div>
+        )}
+        {invoice.delivery_address && (
+          <div className="col-span-2 md:col-span-3">
+            <p className="text-small text-muted">Adresse de livraison</p>
+            <p className="font-medium text-ink">{invoice.delivery_address}</p>
+          </div>
+        )}
       </Card>
 
       <Card className="overflow-hidden p-0">
-        <table className="w-full text-sm">
+        <table className="w-full text-body">
           <thead>
-            <tr className="border-b border-line text-left text-xs uppercase text-muted">
+            <tr className="border-b border-line text-left text-micro uppercase tracking-[0.06em] text-muted">
               <th className="px-4 py-3">Produit</th>
               <th className="px-4 py-3 text-right">Qté</th>
               <th className="px-4 py-3 text-right">P.U.</th>
@@ -398,12 +428,12 @@ export default function InvoiceDetailPage() {
                 <td className="px-4 py-3 font-medium text-ink">
                   {l.description ?? `Produit #${l.product_id}`}
                   {l.variant_name && (
-                    <span className="ml-2 inline-block rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 align-middle text-[11px] font-semibold text-blue-700">
+                    <span className="ml-2 inline-block rounded border border-info/35 bg-info-soft px-1.5 py-0.5 align-middle text-tiny font-semibold text-info">
                       {l.variant_name}
                     </span>
                   )}
                   {l.cuts && l.cuts.length > 0 && (
-                    <p className="mt-0.5 text-xs italic text-muted">
+                    <p className="mt-0.5 text-small italic text-muted">
                       {l.cuts.map((c) => `${c.quantity} × ${c.length} m`).join(", ")}
                     </p>
                   )}
@@ -415,7 +445,7 @@ export default function InvoiceDetailPage() {
             ))}
             {(!invoice.lines || invoice.lines.length === 0) && (
               <tr>
-                <td colSpan={4} className="px-4 py-6 text-center text-sm text-muted">
+                <td colSpan={4} className="px-4 py-6 text-center text-body text-muted">
                   Aucune ligne.
                 </td>
               </tr>
@@ -425,30 +455,30 @@ export default function InvoiceDetailPage() {
       </Card>
 
       <Card className="space-y-2 p-4">
-        <div className="flex justify-between text-sm">
+        <div className="flex justify-between text-body">
           <span className="text-muted">Montant hors taxes</span>
           <span className="font-medium text-ink">{formatCurrency(invoice.amount_untaxed, currency)}</span>
         </div>
-        <div className="flex justify-between text-sm">
+        <div className="flex justify-between text-body">
           <span className="text-muted">TVA</span>
           <span className="font-medium text-ink">{formatCurrency(invoice.tax_amount, currency)}</span>
         </div>
-        <div className="flex justify-between text-base font-bold">
+        <div className="flex justify-between text-body font-bold">
           <span className="text-muted">Total</span>
           <span>{formatCurrency(invoice.amount_total, currency)}</span>
         </div>
-        <div className="flex justify-between text-sm">
+        <div className="flex justify-between text-body">
           <span className="text-muted">Payé</span>
-          <span className="font-medium text-green-600">{formatCurrency(invoice.paid_amount, currency)}</span>
+          <span className="font-medium text-success">{formatCurrency(invoice.paid_amount, currency)}</span>
         </div>
-        <div className="flex justify-between text-sm font-semibold">
+        <div className="flex justify-between text-body font-semibold">
           <span className="text-muted">Reste dû</span>
-          <span className={remaining > 0 ? "text-red-600" : "text-muted"}>
+          <span className={remaining > 0 ? "text-danger" : "text-muted"}>
             {formatCurrency(remaining, currency)}
           </span>
         </div>
         {invoice.order_id && (
-          <div className="mt-2 border-t border-line pt-2 text-xs">
+          <div className="mt-2 border-t border-line pt-2 text-small">
             <Link
               href="/dashboard/sales"
               className="inline-flex items-center gap-1 text-primary hover:underline"
@@ -458,6 +488,17 @@ export default function InvoiceDetailPage() {
           </div>
         )}
       </Card>
+
+      {/* Envoi du document (WhatsApp / e-mail, ou téléchargement manuel) */}
+      <SendDocumentDialog
+        open={sendOpen}
+        onClose={() => setSendOpen(false)}
+        documentId={invoice.id}
+        reference={invoice.reference}
+        onDownload={() => printInvoice(invoice.id)}
+        phone={client?.phone}
+        email={client?.email}
+      />
 
       {/* Fenêtre d'encaissement (étape 4 : intégral / partiel + journal) */}
       <PaymentDialog
@@ -473,20 +514,20 @@ export default function InvoiceDetailPage() {
       {invoicePayments.length > 0 && (
         <Card className="space-y-2 p-4">
           <h2 className="flex items-center gap-2 font-semibold text-ink">
-            <Banknote className="h-4 w-4 text-green-600" />
+            <Banknote className="h-4 w-4 text-success" />
             Paiements ({invoicePayments.length})
           </h2>
           {invoicePayments.map((p) => (
             <div
               key={p.id}
               onClick={() => router.push(`/dashboard/payments/${p.id}`)}
-              className="-mx-2 flex cursor-pointer flex-wrap items-center justify-between gap-2 rounded-md border-b border-line px-2 py-2 text-sm transition-colors last:border-0 hover:bg-subtle"
+              className="-mx-2 flex cursor-pointer flex-wrap items-center justify-between gap-2 rounded-control border-b border-line px-2 py-2 text-body transition-colors last:border-0 hover:bg-subtle"
             >
               <div>
                 <span className="font-medium text-ink hover:text-primary hover:underline">
                   {p.reference}
                 </span>
-                <span className="ml-2 text-xs text-muted">
+                <span className="ml-2 text-small text-muted">
                   {formatDate(p.payment_date)} — {formatCurrency(p.amount, currency)}
                 </span>
               </div>
@@ -509,7 +550,7 @@ export default function InvoiceDetailPage() {
       {delivery != null && (
         <Card
           onClick={() => router.push(`/dashboard/delivery/${delivery.id}`)}
-          className="flex cursor-pointer flex-wrap items-center justify-between gap-2 p-4 text-sm transition-colors hover:bg-subtle"
+          className="flex cursor-pointer flex-wrap items-center justify-between gap-2 p-4 text-body transition-colors hover:bg-subtle"
         >
           <div>
             <span className="text-muted">Bon de livraison : </span>

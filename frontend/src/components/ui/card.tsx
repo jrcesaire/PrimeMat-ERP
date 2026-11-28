@@ -40,7 +40,7 @@ export const CardTitle = forwardRef<
 >(({ className, ...props }, ref) => (
   <h3
     ref={ref}
-    className={cn("text-[15px] font-semibold text-ink", className)}
+    className={cn("text-title font-semibold text-ink", className)}
     {...props}
   />
 ));
@@ -50,7 +50,7 @@ export const CardDescription = forwardRef<HTMLParagraphElement, CardProps>(
   ({ className, ...props }, ref) => (
     <p
       ref={ref}
-      className={cn("text-[13px] text-muted", className)}
+      className={cn("text-body text-muted", className)}
       {...props}
     />
   ),

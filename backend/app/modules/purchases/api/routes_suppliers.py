@@ -11,9 +11,12 @@ API Routes Fournisseurs — annuaire, catégories, notation et suggestions.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.api.deps import SessionDep
+from app.shared.pagination import set_total_count
 from app.core.dependencies.auth import get_current_active_user
 from app.core.dependencies.permissions import require_permission
 from app.modules.crm.models.partner import Partner
@@ -38,17 +41,34 @@ def _require_view() -> None:
 @router.get("/suppliers", response_model=list[SupplierRead])
 async def list_suppliers(
     session: SessionDep,
+    response: Response,
     skip: int = 0,
     limit: int = 100,
     search: str | None = None,
     category_id: int | None = None,
     is_active: bool | None = None,
+    sort: Literal["name", "code"] | None = None,
+    order: Literal["asc", "desc"] = "asc",
     _: None = _require_view(),
 ):
+    """Fournisseurs (total dans ``X-Total-Count``), triables (lot L1)."""
     service = SupplierService(session)
-    return await service.list_suppliers(
-        skip=skip, limit=limit, search=search, category_id=category_id, is_active=is_active
+    suppliers = await service.list_suppliers(
+        skip=skip,
+        limit=limit,
+        search=search,
+        category_id=category_id,
+        is_active=is_active,
+        sort=sort,
+        order=order,
     )
+    set_total_count(
+        response,
+        await service.count_suppliers(
+            search=search, category_id=category_id, is_active=is_active
+        ),
+    )
+    return suppliers
 
 
 @router.get("/suppliers/{supplier_id}", response_model=SupplierRead)

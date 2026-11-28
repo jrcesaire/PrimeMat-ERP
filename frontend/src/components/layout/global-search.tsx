@@ -117,9 +117,9 @@ export function GlobalSearch({ className }: { className?: string }) {
           }}
           placeholder="Rechercher…"
           aria-label="Recherche globale"
-          className="min-w-0 flex-1 bg-transparent text-[13px] text-ink placeholder:text-faint focus:outline-none"
+          className="min-w-0 flex-1 bg-transparent text-body text-ink placeholder:text-faint focus:outline-none"
         />
-        <kbd className="hidden shrink-0 rounded-chip border border-line px-1.5 py-0.5 text-[10px] text-faint sm:inline-block">
+        <kbd className="hidden shrink-0 rounded-chip border border-line px-1.5 py-0.5 text-micro text-faint sm:inline-block">
           ⌘ K
         </kbd>
       </div>
@@ -134,8 +134,8 @@ export function GlobalSearch({ className }: { className?: string }) {
                 onClick={() => go(entry.href)}
                 className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-subtle"
               >
-                <span className="truncate text-[13px] text-ink">{entry.label}</span>
-                <span className="shrink-0 text-[11px] text-faint">
+                <span className="truncate text-body text-ink">{entry.label}</span>
+                <span className="shrink-0 text-tiny text-faint">
                   {entry.module}
                 </span>
               </button>

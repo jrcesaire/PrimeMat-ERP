@@ -19,7 +19,7 @@ interface Props {
 export function PosProductGrid({ products, onPick }: Props) {
   if (products.length === 0) {
     return (
-      <div className="rounded-card border border-dashed border-line bg-surface p-10 text-center text-[13px] text-muted">
+      <div className="rounded-card border border-dashed border-line bg-surface p-10 text-center text-body text-muted">
         Aucun produit pour cette catégorie — essayez une autre catégorie ou
         utilisez la recherche ci-dessus.
       </div>
@@ -40,23 +40,23 @@ export function PosProductGrid({ products, onPick }: Props) {
               <Package className="h-4 w-4 text-muted" />
             </div>
             {p.sell_by_length && (
-              <span className="shrink-0 rounded-chip bg-warning-soft px-1.5 py-0.5 text-[10px] font-medium text-warning">
+              <span className="shrink-0 rounded-chip bg-warning-soft px-1.5 py-0.5 text-micro font-medium text-warning">
                 au mètre
               </span>
             )}
           </div>
 
           <div className="min-w-0">
-            <p className="truncate text-[10px] uppercase tracking-wide text-faint">
+            <p className="truncate text-micro uppercase tracking-wide text-faint">
               {p.reference}
             </p>
-            <p className="mt-0.5 line-clamp-2 text-[13px] font-semibold leading-snug text-ink">
+            <p className="mt-0.5 line-clamp-2 text-body font-semibold leading-snug text-ink">
               {p.name}
             </p>
           </div>
 
           <div className="flex items-end justify-between gap-2">
-            <span className="text-[15px] font-semibold tabular-nums text-ink">
+            <span className="text-title font-semibold tabular-nums text-ink">
               {p.sell_by_length
                 ? `${formatCurrency(p.price_per_meter ?? 0)}/ml`
                 : formatCurrency(p.selling_price ?? 0)}

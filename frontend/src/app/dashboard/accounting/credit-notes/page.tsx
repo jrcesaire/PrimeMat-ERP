@@ -24,8 +24,8 @@ type CnType = "customer" | "supplier";
 
 const STATUS_LABEL: Record<string, { label: string; className: string }> = {
   draft: { label: "Brouillon", className: "bg-subtle text-muted" },
-  issued: { label: "Émis", className: "bg-blue-100 text-blue-800" },
-  applied: { label: "Imputé", className: "bg-green-100 text-green-800" },
+  issued: { label: "Émis", className: "bg-info-soft text-info" },
+  applied: { label: "Imputé", className: "bg-success-soft text-success" },
 };
 const TYPE_LABEL: Record<string, string> = { customer: "Client", supplier: "Fournisseur" };
 
@@ -131,8 +131,8 @@ export default function CreditNotesPage() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-[28px] font-semibold leading-tight text-ink">Avoirs / notes de crédit</h1>
-          <p className="text-sm text-muted">
+          <h1 className="text-page font-semibold leading-tight text-ink">Avoirs / notes de crédit</h1>
+          <p className="text-body text-muted">
             Notes de crédit client et fournisseur (SYSCOHADA / OHADA)
           </p>
         </div>
@@ -145,13 +145,13 @@ export default function CreditNotesPage() {
       </div>
 
       {error && (
-        <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+        <div className="rounded-control border border-danger/35 bg-danger-soft px-4 py-3 text-body text-danger">
           {error}
         </div>
       )}
 
       <Card className="p-4">
-        <div className="flex flex-wrap items-center gap-4 text-sm">
+        <div className="flex flex-wrap items-center gap-4 text-body">
           <span className="font-medium text-muted">Filtres :</span>
           <div className="flex items-center gap-2">
             <span className="text-muted">Statut</span>
@@ -159,9 +159,9 @@ export default function CreditNotesPage() {
               <button
                 key={s}
                 onClick={() => setStatusFilter(s)}
-                className={`px-3 py-1 text-xs rounded border ${
+                className={`px-3 py-1 text-small rounded border ${
                   statusFilter === s
-                    ? "bg-gray-900 text-white border-gray-900"
+                    ? "bg-[var(--btn-primary-bg)] text-white border-primary"
                     : "bg-surface text-muted border-line hover:bg-subtle"
                 }`}
               >
@@ -175,9 +175,9 @@ export default function CreditNotesPage() {
               <button
                 key={t}
                 onClick={() => setTypeFilter(t)}
-                className={`px-3 py-1 text-xs rounded border ${
+                className={`px-3 py-1 text-small rounded border ${
                   typeFilter === t
-                    ? "bg-gray-900 text-white border-gray-900"
+                    ? "bg-[var(--btn-primary-bg)] text-white border-primary"
                     : "bg-surface text-muted border-line hover:bg-subtle"
                 }`}
               >
@@ -190,32 +190,32 @@ export default function CreditNotesPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <Card className="p-4">
-          <p className="text-xs text-muted">Total avoirs</p>
-          <p className="text-lg font-semibold text-ink">
+          <p className="text-small text-muted">Total avoirs</p>
+          <p className="text-title font-semibold text-ink">
             {formatCurrency(total)} ({notes.length})
           </p>
         </Card>
         <Card className="p-4">
-          <p className="text-xs text-muted">À imputer (émis)</p>
-          <p className="text-lg font-semibold text-ink">
+          <p className="text-small text-muted">À imputer (émis)</p>
+          <p className="text-title font-semibold text-ink">
             {formatCurrency(issuedTotal)}
           </p>
         </Card>
         <Card className="p-4">
-          <p className="text-xs text-muted">Déjà imputés</p>
-          <p className="text-lg font-semibold text-ink">
+          <p className="text-small text-muted">Déjà imputés</p>
+          <p className="text-title font-semibold text-ink">
             {notes.filter((n) => n.status === "applied").length}
           </p>
         </Card>
       </div>
       <Card className="overflow-hidden">
         <div className="border-b border-line bg-subtle px-4 py-3">
-          <h2 className="text-sm font-semibold text-ink">Liste des avoirs</h2>
+          <h2 className="text-body font-semibold text-ink">Liste des avoirs</h2>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full text-body">
             <thead>
-              <tr className="border-b border-line text-left text-xs text-muted">
+              <tr className="border-b border-line text-left text-small text-muted">
                 <th className="px-4 py-3 font-mono">Référence</th>
                 <th className="px-4 py-3">Date</th>
                 <th className="px-4 py-3">Type</th>
@@ -230,20 +230,20 @@ export default function CreditNotesPage() {
             <tbody className="divide-y divide-line">
               {isLoading ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-10 text-center text-sm text-faint">
+                  <td colSpan={9} className="px-4 py-10 text-center text-body text-faint">
                     Chargement…
                   </td>
                 </tr>
               ) : notes.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-10 text-center text-sm text-faint">
+                  <td colSpan={9} className="px-4 py-10 text-center text-body text-faint">
                     Aucun avoir trouvé.
                   </td>
                 </tr>
               ) : (
                 notes.map((n) => (
                   <tr key={n.id} className="hover:bg-subtle">
-                    <td className="px-4 py-3 font-mono text-xs font-medium text-ink">
+                    <td className="px-4 py-3 font-mono text-small font-medium text-ink">
                       {n.reference}
                     </td>
                     <td className="px-4 py-3 text-muted">
@@ -265,7 +265,7 @@ export default function CreditNotesPage() {
                       {formatCurrency(n.amount_total)}
                     </td>
                     <td className="px-4 py-3">
-                      <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_LABEL[n.status]?.className ?? "bg-subtle text-muted"}`}>
+                      <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-small font-medium ${STATUS_LABEL[n.status]?.className ?? "bg-subtle text-muted"}`}>
                         {STATUS_LABEL[n.status]?.label ?? n.status}
                       </span>
                     </td>
@@ -276,7 +276,7 @@ export default function CreditNotesPage() {
                             size="sm"
                             onClick={() => handleIssue(n.id, n.reference)}
                             disabled={issueCn.isPending}
-                            className="h-7 w-7 text-green-600 hover:bg-green-50 disabled:opacity-50"
+                            className="h-7 w-7 text-success hover:bg-success-soft disabled:opacity-50"
                             title={`Émettre ${n.reference}`}
                           >
                             ✓
@@ -292,7 +292,7 @@ export default function CreditNotesPage() {
                               setOpenApply(true);
                             }}
                             disabled={applyCn.isPending}
-                            className="h-7 w-7 text-blue-600 hover:bg-blue-50 disabled:opacity-50"
+                            className="h-7 w-7 text-info hover:bg-info-soft disabled:opacity-50"
                             title={`Imputer ${n.reference}`}
                           >
                             ⇨
@@ -321,18 +321,18 @@ export default function CreditNotesPage() {
           </div>
           <form onSubmit={handleCreate} className="p-4 grid grid-cols-1 md:grid-cols-4 gap-4">
             <div className="col-span-1 md:col-span-1">
-              <label className="block text-xs text-muted mb-1">Type</label>
+              <label className="block text-small text-muted mb-1">Type</label>
               <select
                 value={cnType}
                 onChange={(e) => setCnType(e.target.value as CnType)}
-                className="w-full h-10 rounded-md border border-line bg-surface px-3 text-sm"
+                className="w-full h-10 rounded-control border border-line bg-surface px-3 text-body"
               >
                 <option value="customer">Client</option>
                 <option value="supplier">Fournisseur</option>
               </select>
             </div>
             <div className="col-span-1 md:col-span-1">
-              <label className="block text-xs text-muted mb-1">ID partenaire</label>
+              <label className="block text-small text-muted mb-1">ID partenaire</label>
               <Input
                 value={partnerId}
                 onChange={(e) => setPartnerId(e.target.value)}
@@ -340,7 +340,7 @@ export default function CreditNotesPage() {
               />
             </div>
             <div className="col-span-1 md:col-span-1">
-              <label className="block text-xs text-muted mb-1">Montant HT</label>
+              <label className="block text-small text-muted mb-1">Montant HT</label>
               <NumberInput
                 value={amountUntaxed}
                 onChange={(v, raw) => setAmountUntaxed(raw === "" ? "" : String(v))}
@@ -348,7 +348,7 @@ export default function CreditNotesPage() {
               />
             </div>
             <div className="col-span-1 md:col-span-1">
-              <label className="block text-xs text-muted mb-1">TVA</label>
+              <label className="block text-small text-muted mb-1">TVA</label>
               <NumberInput
                 value={taxAmount}
                 onChange={(v, raw) => setTaxAmount(raw === "" ? "" : String(v))}
@@ -356,7 +356,7 @@ export default function CreditNotesPage() {
               />
             </div>
             <div className="col-span-1 md:col-span-1">
-              <label className="block text-xs text-muted mb-1">Montant TTC</label>
+              <label className="block text-small text-muted mb-1">Montant TTC</label>
               <NumberInput
                 value={amountTotal}
                 onChange={(v, raw) => setAmountTotal(raw === "" ? "" : String(v))}
@@ -364,7 +364,7 @@ export default function CreditNotesPage() {
               />
             </div>
             <div className="col-span-1 md:col-span-1">
-              <label className="block text-xs text-muted mb-1">Date</label>
+              <label className="block text-small text-muted mb-1">Date</label>
               <Input
                 type="date"
                 value={creditDate}
@@ -372,7 +372,7 @@ export default function CreditNotesPage() {
               />
             </div>
             <div className="col-span-4">
-              <label className="block text-xs text-muted mb-1">Motif</label>
+              <label className="block text-small text-muted mb-1">Motif</label>
               <Input
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
@@ -407,11 +407,11 @@ export default function CreditNotesPage() {
           </div>
           <form onSubmit={handleApply} className="p-4 grid grid-cols-1 md:grid-cols-4 gap-4">
             <div className="col-span-1 md:col-span-1">
-              <label className="block text-xs text-muted mb-1">Avoir (ID)</label>
+              <label className="block text-small text-muted mb-1">Avoir (ID)</label>
               <Input value={applyId} readOnly className="bg-subtle" />
             </div>
             <div className="col-span-1 md:col-span-1">
-              <label className="block text-xs text-muted mb-1">Facture (ID)</label>
+              <label className="block text-small text-muted mb-1">Facture (ID)</label>
               <Input
                 value={applyInvoiceId}
                 onChange={(e) => setApplyInvoiceId(e.target.value)}
@@ -419,7 +419,7 @@ export default function CreditNotesPage() {
               />
             </div>
             <div className="col-span-1 md:col-span-1">
-              <label className="block text-xs text-muted mb-1">
+              <label className="block text-small text-muted mb-1">
                 Montant à imputer
               </label>
               <NumberInput
@@ -429,8 +429,8 @@ export default function CreditNotesPage() {
               />
             </div>
             <div className="col-span-1 md:col-span-1">
-              <label className="block text-xs text-muted mb-1">‎</label>
-              <span className="text-xs text-muted">
+              <label className="block text-small text-muted mb-1">‎</label>
+              <span className="text-small text-muted">
                 Par défaut le montant total de l’avoir est imputé (plafonné par le solde de la facture).
               </span>
             </div>

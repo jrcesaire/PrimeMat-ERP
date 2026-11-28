@@ -29,7 +29,7 @@ export function PosTotalsBar({
   if (variant === "giant") {
     return (
       <div>
-        <dl className="space-y-2 text-[13px]">
+        <dl className="space-y-2 text-body">
           <div className="flex items-baseline justify-between gap-3">
             <dt className="text-muted">Sous-total HT</dt>
             <dd className="tabular-nums text-ink">{formatCurrency(subtotal)}</dd>
@@ -46,40 +46,40 @@ export function PosTotalsBar({
           </div>
         </dl>
         <div className="mt-3 flex items-baseline justify-between gap-3 border-t border-line pt-3">
-          <span className="text-[15px] font-semibold text-ink">Total TTC</span>
-          <span className="text-[22px] font-semibold tabular-nums text-ink">
+          <span className="text-title font-semibold text-ink">Total TTC</span>
+          <span className="text-heading font-semibold tabular-nums text-ink">
             {formatCurrency(total)}
           </span>
         </div>
-        <p className="mt-1 text-right text-[11px] text-faint">
+        <p className="mt-1 text-right text-tiny text-faint">
           {formatNumber(itemsCount, 2)} article(s)
         </p>
       </div>
     );
   }
   return (
-    <div className="grid grid-cols-2 gap-2 rounded-card border border-line bg-surface p-3 text-[13px] sm:grid-cols-5">
+    <div className="grid grid-cols-2 gap-2 rounded-card border border-line bg-surface p-3 text-body sm:grid-cols-5">
       <div>
-        <p className="text-[10px] uppercase tracking-[0.08em] text-muted">Sous-total</p>
+        <p className="text-micro uppercase tracking-[0.08em] text-muted">Sous-total</p>
         <p className="font-semibold text-ink">{formatCurrency(subtotal)}</p>
       </div>
       <div>
-        <p className="text-[10px] uppercase tracking-[0.08em] text-muted">Remise</p>
+        <p className="text-micro uppercase tracking-[0.08em] text-muted">Remise</p>
         <p className="font-semibold text-ink">{formatCurrency(discountAmount)}</p>
       </div>
       <div>
-        <p className="text-[10px] uppercase tracking-[0.08em] text-muted">
+        <p className="text-micro uppercase tracking-[0.08em] text-muted">
           TVA ({formatNumber(taxPercent, 2)} %)
         </p>
         <p className="font-semibold text-ink">{formatCurrency(taxAmount)}</p>
       </div>
       <div>
-        <p className="text-[10px] uppercase tracking-[0.08em] text-muted">Articles</p>
+        <p className="text-micro uppercase tracking-[0.08em] text-muted">Articles</p>
         <p className="font-semibold text-ink">{formatNumber(itemsCount, 2)}</p>
       </div>
       <div>
-        <p className="text-[10px] uppercase tracking-[0.08em] text-muted">Total</p>
-        <p className="text-[17px] font-semibold text-ink">{formatCurrency(total)}</p>
+        <p className="text-micro uppercase tracking-[0.08em] text-muted">Total</p>
+        <p className="text-title font-semibold text-ink">{formatCurrency(total)}</p>
       </div>
     </div>
   );

@@ -31,9 +31,9 @@ export function ViewSwitcher<T extends string>({
           onClick={() => onChange(option.key)}
           aria-current={value === option.key}
           className={cn(
-            "px-4 py-2 text-sm font-medium transition-colors",
+            "px-4 py-2 text-body font-medium transition-colors",
             value === option.key
-              ? "border-b-2 border-gray-900 text-ink"
+              ? "border-b-2 border-primary text-ink"
               : "text-muted hover:text-ink",
           )}
         >

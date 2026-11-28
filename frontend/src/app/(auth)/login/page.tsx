@@ -105,32 +105,32 @@ export default function LoginPage() {
   };
 
   const inputClass =
-    "w-full rounded-none border-0 border-b border-gray-800 bg-transparent px-1 py-4 text-base outline-none transition-colors placeholder:text-gray-500 focus:border-blue-600";
+    "w-full rounded-none border-0 border-b border-line bg-transparent px-1 py-4 text-body outline-none transition-colors placeholder:text-muted focus:border-primary";
 
   return (
     <div className="flex min-h-screen">
       {/* ------- Panneau gauche : identité visuelle ------- */}
       <div className="relative hidden flex-1 items-center justify-center overflow-hidden bg-gradient-to-br from-[#0a2a6b] via-[#0d3a8f] to-[#061a45] lg:flex">
-        <div className="absolute -left-24 -top-24 h-72 w-72 rounded-full bg-white/5" />
-        <div className="absolute -bottom-32 -right-16 h-96 w-96 rounded-full bg-white/5" />
+        <div className="absolute -left-24 -top-24 h-72 w-72 rounded-full bg-surface/5" />
+        <div className="absolute -bottom-32 -right-16 h-96 w-96 rounded-full bg-surface/5" />
         <div className="absolute left-1/4 top-1/3 h-24 w-24 rounded-full border border-white/10" />
 
         <div className="relative z-10 max-w-md px-10 text-center text-white">
           <div className="mb-8 flex justify-center">
             <BrandLogo size={96} />
           </div>
-          <h1 className="text-3xl font-bold leading-snug">
+          <h1 className="text-page font-bold leading-snug">
             Groupe Entreprise AKA
           </h1>
-          <p className="mt-3 text-lg font-light italic text-amber-400">
+          <p className="mt-3 text-title font-light italic text-warning">
             Construisez l&apos;esprit tranquille !
           </p>
-          <p className="mt-8 text-sm leading-relaxed text-white/70">
+          <p className="mt-8 text-body leading-relaxed text-white/70">
             Gestion complète de vos matériaux de construction : ventes,
             stock, facturation, livraison et point de vente — le tout
             réuni dans une seule plateforme.
           </p>
-          <div className="mt-10 flex flex-wrap justify-center gap-3 text-xs text-white/50">
+          <div className="mt-10 flex flex-wrap justify-center gap-3 text-small text-white/50">
             {["Ventes", "Stock", "Facturation", "Livraison"].map((tag) => (
               <span
                 key={tag}
@@ -151,16 +151,16 @@ export default function LoginPage() {
           </div>
 
           <div className="text-center">
-            <h2 className="text-4xl font-semibold text-gray-900">
+            <h2 className="text-4xl font-semibold text-ink">
               Bon retour !
             </h2>
-            <p className="mt-2 mb-10 text-lg text-gray-500">
+            <p className="mt-2 mb-10 text-title text-muted">
               Veuillez saisir vos informations
             </p>
           </div>
 
           {error && (
-            <div className="mb-4 rounded-md bg-red-50 p-3 text-sm text-red-600">
+            <div className="mb-4 rounded-control bg-danger-soft p-3 text-body text-danger">
               {error}
             </div>
           )}
@@ -174,7 +174,7 @@ export default function LoginPage() {
               {...register("email")}
             />
             {errors.email && (
-              <p className="mb-2 mt-1 text-left text-xs text-red-600">
+              <p className="mb-2 mt-1 text-left text-small text-danger">
                 {errors.email.message}
               </p>
             )}
@@ -189,18 +189,18 @@ export default function LoginPage() {
               />
               {showPassword ? (
                 <EyeOff
-                  className="absolute bottom-4 right-2 h-5 w-5 cursor-pointer text-gray-700"
+                  className="absolute bottom-4 right-2 h-5 w-5 cursor-pointer text-ink"
                   onClick={() => setShowPassword(!showPassword)}
                 />
               ) : (
                 <Eye
-                  className="absolute bottom-4 right-2 h-5 w-5 cursor-pointer text-gray-700"
+                  className="absolute bottom-4 right-2 h-5 w-5 cursor-pointer text-ink"
                   onClick={() => setShowPassword(!showPassword)}
                 />
               )}
             </div>
             {errors.password && (
-              <p className="mb-2 mt-1 text-left text-xs text-red-600">
+              <p className="mb-2 mt-1 text-left text-small text-danger">
                 {errors.password.message}
               </p>
             )}
@@ -221,7 +221,7 @@ export default function LoginPage() {
                 />
                 <label
                   htmlFor="remember-checkbox"
-                  className="cursor-pointer text-[13px] font-medium text-gray-800"
+                  className="cursor-pointer text-body font-medium text-ink"
                 >
                   Se souvenir de moi pendant 30 jours
                 </label>
@@ -229,7 +229,7 @@ export default function LoginPage() {
               <a
                 href="#"
                 title="Contactez votre administrateur"
-                className="text-[13px] text-gray-800 hover:underline"
+                className="text-body text-ink hover:underline"
               >
                 Mot de passe oublié ?
               </a>
@@ -239,7 +239,7 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={isSubmitting || loginMutation.isPending}
-                className="w-full cursor-pointer rounded-full border-[3px] border-black bg-black px-4 py-4 text-base font-semibold text-white transition-colors hover:border-gray-700 hover:bg-white hover:text-gray-700 disabled:cursor-not-allowed disabled:opacity-60"
+                className="w-full cursor-pointer rounded-full border-[3px] border-primary bg-[var(--btn-primary-bg)] px-4 py-4 text-body font-semibold text-white transition-colors hover:border-primary hover:bg-[var(--btn-primary-hover)] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isSubmitting || loginMutation.isPending ? (
                   <>
@@ -253,12 +253,12 @@ export default function LoginPage() {
             </div>
           </form>
 
-          <p className="pb-10 pt-10 text-center text-[15px] text-gray-700">
+          <p className="pb-10 pt-10 text-center text-title text-ink">
             Pas encore de compte ?{" "}
             <a
               href="#"
               title="Contactez l'administrateur de votre entreprise"
-              className="font-semibold text-gray-900 hover:underline"
+              className="font-semibold text-ink hover:underline"
             >
               Contactez votre administrateur
             </a>

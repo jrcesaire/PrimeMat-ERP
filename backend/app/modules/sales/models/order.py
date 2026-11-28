@@ -42,6 +42,8 @@ class SalesOrder(Base, TenantMixin):
     )
     site_id: Mapped[int | None] = MappedColumn(ForeignKey("sites.id"), nullable=True)
     quote_id: Mapped[int | None] = MappedColumn(ForeignKey("quotes.id"), nullable=True)
+    # Adresse de facturation héritée du devis (instantané, imprimé sur la facture).
+    billing_address: Mapped[str | None] = MappedColumn(String(500))
     fulfillment_mode: Mapped[str] = MappedColumn(String(20), default="stock")
 
     # Contact commercial hérité du devis (pas de saisie sur la commande).

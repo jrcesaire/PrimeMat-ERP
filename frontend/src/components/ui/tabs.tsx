@@ -42,7 +42,7 @@ export function Tabs<T extends string>({
             aria-selected={active}
             onClick={() => onChange(item.key)}
             className={cn(
-              "-mb-px flex items-center gap-1 border-b-2 pb-2.5 pt-1 text-[13px] font-medium transition-colors",
+              "-mb-px flex items-center gap-1 border-b-2 pb-2.5 pt-1 text-body font-medium transition-colors",
               active
                 ? "border-primary text-primary"
                 : "border-transparent text-muted hover:text-ink",

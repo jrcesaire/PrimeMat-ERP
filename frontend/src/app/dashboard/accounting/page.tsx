@@ -40,8 +40,8 @@ export default function AccountingPage() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-[28px] font-semibold leading-tight text-ink">Comptabilité</h1>
-          <p className="text-sm text-muted">
+          <h1 className="text-page font-semibold leading-tight text-ink">Comptabilité</h1>
+          <p className="text-body text-muted">
             États financiers SYSCOHADA (référentiel OHADA)
           </p>
         </div>
@@ -52,7 +52,7 @@ export default function AccountingPage() {
           <Button
             onClick={() => backfill.mutate()}
             disabled={backfill.isPending}
-            className="bg-gray-900 text-white hover:bg-gray-700"
+            className="bg-[var(--btn-primary-bg)] text-white hover:bg-[var(--btn-primary-hover)]"
           >
             {backfill.isPending
               ? "Comptabilisation…"
@@ -62,36 +62,36 @@ export default function AccountingPage() {
       </div>
 
       {backfill.isSuccess && (
-        <div className="rounded-md border border-success/30 bg-success-soft px-4 py-3 text-sm text-success">
+        <div className="rounded-control border border-success/30 bg-success-soft px-4 py-3 text-body text-success">
           {backfill.data.message}
         </div>
       )}
       {backfill.isError && (
-        <div className="rounded-md border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger">
+        <div className="rounded-control border border-danger/30 bg-danger-soft px-4 py-3 text-body text-danger">
           Erreur lors du rattrapage : {(backfill.error as Error)?.message}
         </div>
       )}
 
       {loading ? (
-        <p className="py-10 text-center text-sm text-faint">Chargement…</p>
+        <p className="py-10 text-center text-body text-faint">Chargement…</p>
       ) : (
         <>
           {tab === "balance" && trial.data && (
             <Card className="overflow-x-auto p-0">
-              <table className="w-full text-sm">
+              <table className="w-full text-body">
                 <thead className="border-b border-line bg-subtle">
                   <tr>
-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted">Compte</th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted">Libellé</th>
-                    <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-muted">Débit</th>
-                    <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-muted">Crédit</th>
-                    <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-muted">Solde</th>
+                    <th className="px-4 py-3 text-left text-micro font-semibold uppercase tracking-wide text-muted">Compte</th>
+                    <th className="px-4 py-3 text-left text-micro font-semibold uppercase tracking-wide text-muted">Libellé</th>
+                    <th className="px-4 py-3 text-right text-micro font-semibold uppercase tracking-wide text-muted">Débit</th>
+                    <th className="px-4 py-3 text-right text-micro font-semibold uppercase tracking-wide text-muted">Crédit</th>
+                    <th className="px-4 py-3 text-right text-micro font-semibold uppercase tracking-wide text-muted">Solde</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-50">
+                <tbody className="divide-y divide-line">
                   {trial.data.lines.map((l) => (
                     <tr key={l.account_code} className="hover:bg-subtle">
-                      <td className="px-4 py-2.5 font-mono text-xs">{l.account_code}</td>
+                      <td className="px-4 py-2.5 font-mono text-small">{l.account_code}</td>
                       <td className="px-4 py-2.5">{l.account_name}</td>
                       <td className="px-4 py-2.5 text-right tabular-nums">{formatCurrency(l.debit)}</td>
                       <td className="px-4 py-2.5 text-right tabular-nums">{formatCurrency(l.credit)}</td>
@@ -121,16 +121,16 @@ export default function AccountingPage() {
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <Card className="p-4">
                 <h2 className="mb-3 font-semibold text-success">Produits</h2>
-                <ul className="divide-y divide-gray-50">
+                <ul className="divide-y divide-line">
                   {income.data.income.map((l) => (
-                    <li key={l.label} className="flex justify-between py-2 text-sm">
+                    <li key={l.label} className="flex justify-between py-2 text-body">
                       <span className="text-muted">{l.label}</span>
                       <span className="tabular-nums font-medium">
                         {formatCurrency(l.amount)}
                       </span>
                     </li>
                   ))}
-                  <li className="flex justify-between py-2 text-sm font-semibold">
+                  <li className="flex justify-between py-2 text-body font-semibold">
                     <span>Total produits</span>
                     <span className="tabular-nums">
                       {formatCurrency(income.data.total_income)}
@@ -140,16 +140,16 @@ export default function AccountingPage() {
               </Card>
               <Card className="p-4">
                 <h2 className="mb-3 font-semibold text-danger">Charges</h2>
-                <ul className="divide-y divide-gray-50">
+                <ul className="divide-y divide-line">
                   {income.data.expenses.map((l) => (
-                    <li key={l.label} className="flex justify-between py-2 text-sm">
+                    <li key={l.label} className="flex justify-between py-2 text-body">
                       <span className="text-muted">{l.label}</span>
                       <span className="tabular-nums font-medium">
                         {formatCurrency(l.amount)}
                       </span>
                     </li>
                   ))}
-                  <li className="flex justify-between py-2 text-sm font-semibold">
+                  <li className="flex justify-between py-2 text-body font-semibold">
                     <span>Total charges</span>
                     <span className="tabular-nums">
                       {formatCurrency(income.data.total_expenses)}
@@ -159,11 +159,11 @@ export default function AccountingPage() {
               </Card>
               <Card className="p-4 lg:col-span-2">
                 <div className="flex items-center justify-between">
-                  <p className="text-sm font-semibold uppercase tracking-wide text-muted">
+                  <p className="text-body font-semibold uppercase tracking-wide text-muted">
                     Résultat net de l&apos;exercice
                   </p>
                   <p
-                    className={`text-[28px] font-semibold leading-tight tabular-nums ${
+                    className={`text-page font-semibold leading-tight tabular-nums ${
                       income.data.net_income >= 0 ? "text-success" : "text-danger"
                     }`}
                   >
@@ -179,16 +179,16 @@ export default function AccountingPage() {
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <Card className="p-4">
                 <h2 className="mb-3 font-semibold text-ink">Actif</h2>
-                <ul className="divide-y divide-gray-50">
+                <ul className="divide-y divide-line">
                   {sheet.data.assets.map((l) => (
-                    <li key={l.label} className="flex justify-between gap-4 py-2 text-sm">
+                    <li key={l.label} className="flex justify-between gap-4 py-2 text-body">
                       <span className="text-muted">{l.label}</span>
                       <span className="tabular-nums font-medium">
                         {formatCurrency(l.amount)}
                       </span>
                     </li>
                   ))}
-                  <li className="flex justify-between py-2 text-sm font-semibold">
+                  <li className="flex justify-between py-2 text-body font-semibold">
                     <span>Total actif</span>
                     <span className="tabular-nums">
                       {formatCurrency(sheet.data.total_assets)}
@@ -198,16 +198,16 @@ export default function AccountingPage() {
               </Card>
               <Card className="p-4">
                 <h2 className="mb-3 font-semibold text-ink">Passif</h2>
-                <ul className="divide-y divide-gray-50">
+                <ul className="divide-y divide-line">
                   {sheet.data.liabilities.map((l) => (
-                    <li key={l.label} className="flex justify-between gap-4 py-2 text-sm">
+                    <li key={l.label} className="flex justify-between gap-4 py-2 text-body">
                       <span className="text-muted">{l.label}</span>
                       <span className="tabular-nums font-medium">
                         {formatCurrency(l.amount)}
                       </span>
                     </li>
                   ))}
-                  <li className="flex justify-between py-2 text-sm font-semibold">
+                  <li className="flex justify-between py-2 text-body font-semibold">
                     <span>Total passif</span>
                     <span className="tabular-nums">
                       {formatCurrency(sheet.data.total_liabilities)}
@@ -222,7 +222,7 @@ export default function AccountingPage() {
                     : "border-danger/30 bg-danger-soft"
                 }`}
               >
-                <p className="text-sm font-medium">
+                <p className="text-body font-medium">
                   {Math.abs(sheet.data.total_assets - sheet.data.total_liabilities) < 0.01
                     ? "✓ Bilan équilibré"
                     : "✗ Bilan déséquilibré — vérifiez les écritures"}
@@ -237,24 +237,24 @@ export default function AccountingPage() {
                 <Card key={e.id} className="overflow-hidden p-0">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-subtle px-4 py-3">
                     <div className="flex flex-wrap items-center gap-3">
-                      <span className="font-mono text-xs font-semibold text-muted">
+                      <span className="font-mono text-small font-semibold text-muted">
                         {e.reference}
                       </span>
-                      <span className="rounded bg-neutral-soft px-2 py-0.5 text-xs font-medium text-muted">
+                      <span className="rounded bg-neutral-soft px-2 py-0.5 text-small font-medium text-muted">
                         {e.journal_code}
                       </span>
-                      <span className="text-sm text-muted">
+                      <span className="text-body text-muted">
                         {e.entry_date} — {e.description ?? ""}
                       </span>
                     </div>
                     <div className="flex items-center gap-3">
                       {e.source_type && (
-                        <span className="text-xs text-faint">
+                        <span className="text-small text-faint">
                           {e.source_type}#{e.source_id}
                         </span>
                       )}
                       <span
-                        className={`rounded px-2 py-0.5 text-xs font-medium ${
+                        className={`rounded px-2 py-0.5 text-small font-medium ${
                           e.status === "posted"
                             ? "bg-success-soft text-success"
                             : "bg-warning-soft text-warning"
@@ -262,16 +262,16 @@ export default function AccountingPage() {
                       >
                         {e.status === "posted" ? "publiée" : "brouillon"}
                       </span>
-                      <span className="tabular-nums text-sm font-semibold">
+                      <span className="tabular-nums text-body font-semibold">
                         {formatCurrency(Number(e.total_debit))}
                       </span>
                     </div>
                   </div>
-                  <table className="w-full text-sm">
-                    <tbody className="divide-y divide-gray-50">
+                  <table className="w-full text-body">
+                    <tbody className="divide-y divide-line">
                       {e.lines.map((l, i) => (
                         <tr key={i}>
-                          <td className="w-20 px-4 py-2 font-mono text-xs">
+                          <td className="w-20 px-4 py-2 font-mono text-small">
                             {l.account_code}
                           </td>
                           <td className="px-4 py-2 text-muted">{l.label ?? ""}</td>
@@ -288,7 +288,7 @@ export default function AccountingPage() {
                 </Card>
               ))}
               {entries.data.length === 0 && (
-                <p className="py-10 text-center text-sm text-faint">
+                <p className="py-10 text-center text-body text-faint">
                   Aucune écriture — lancez le rattrapage des flux.
                 </p>
               )}

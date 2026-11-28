@@ -33,7 +33,7 @@ describe("cn", () => {
 
   it("arbitre les classes Tailwind en conflit (dernier gagnant)", () => {
     expect(cn("p-2", "p-4")).toBe("p-4");
-    expect(cn("text-sm", "text-lg")).toBe("text-lg");
+    expect(cn("text-body", "text-title")).toBe("text-title");
   });
 });
 

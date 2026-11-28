@@ -8,9 +8,12 @@ API Routes Bons de Réception (BR) — achats.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.api.deps import SessionDep
+from app.shared.pagination import set_total_count
 from app.core.dependencies.auth import get_current_active_user
 from app.core.models.user import User
 from app.core.dependencies.permissions import require_permission
@@ -33,16 +36,29 @@ require_validate = require_permission("purchase_reception", "validate")
 @router.get("/receptions", response_model=list[PurchaseReceptionRead])
 async def list_receptions(
     session: SessionDep,
+    response: Response,
     skip: int = 0,
     limit: int = 100,
     order_id: int | None = None,
     status: str | None = None,
+    sort: Literal["number", "reception_date", "status"] | None = None,
+    order: Literal["asc", "desc"] = "desc",
     _: None = Depends(require_view),
 ):
+    """Bons de réception (total dans ``X-Total-Count``), triables (lot L1)."""
     service = ReceptionService(session)
-    return await service.list_receptions(
-        skip=skip, limit=limit, order_id=order_id, status=status
+    receptions = await service.list_receptions(
+        skip=skip,
+        limit=limit,
+        order_id=order_id,
+        status=status,
+        sort=sort,
+        order=order,
     )
+    set_total_count(
+        response, await service.count_receptions(order_id=order_id, status=status)
+    )
+    return receptions
 
 
 @router.get("/receptions/{reception_id}", response_model=PurchaseReceptionRead)

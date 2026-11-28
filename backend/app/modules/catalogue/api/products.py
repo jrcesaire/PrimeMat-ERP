@@ -3,13 +3,18 @@ Endpoints API du module Catalogue — produits, catégories, unités, tôles BAC
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
-from sqlalchemy import or_, select
+import logging
+from typing import Literal
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile, status
+from sqlalchemy import func, or_, select
 
 from app.api.deps import SessionDep
 from app.core.dependencies.auth import get_current_active_user
 from app.core.dependencies.permissions import require_permission
 from app.core.models.user import User
+from app.core.storage import storage
 from app.shared.file_import import read_rows_from_bytes
 from app.modules.catalogue.models.variant import (
     ProductProperty,
@@ -29,6 +34,7 @@ from app.modules.catalogue.schemas import (
     ProductCategoryRead,
     ProductUnitCreate,
     ProductUnitRead,
+    ProductUnitUpdate,
     UnitConversionCreate,
     UnitConversionRead,
     BACSheetCreate,
@@ -36,16 +42,33 @@ from app.modules.catalogue.schemas import (
     BACCutCreate,
     PropertyCreate,
     PropertyRead,
+    PropertyUpdate,
     PropertyValueCreate,
     PropertyValueRead,
+    PropertyValueUpdate,
+    ProductAttributesUpdate,
+    AttributeRead,
+    ProductTaxRead,
+    ProductRelatedRead,
+    ProductPriceLineRead,
+    ProductSupplierRead,
     VariantGenerate,
     VariantRead,
     VariantUpdate,
 )
 from app.modules.catalogue.services.product_service import CatalogueService
+from app.modules.catalogue.services.product_image import (
+    OUTPUT_CONTENT_TYPE,
+    OUTPUT_EXTENSION,
+    normalize_product_image,
+)
 from app.modules.catalogue.services.export_service import CatalogueExportService
 from app.modules.catalogue.services.import_service import CatalogueImportService
 from app.shared.file_export import export_response
+from app.shared.pagination import set_total_count
+from app.shared.query import apply_sort, count_query
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -53,20 +76,37 @@ router = APIRouter()
 @router.get("/products", response_model=list[ProductRead])
 async def list_products(
     session: SessionDep,
+    response: Response,
     skip: int = 0,
     limit: int = 100,
     search: str | None = None,
     category_id: int | None = None,
+    sort: Literal["name", "reference", "selling_price"] | None = None,
+    order: Literal["asc", "desc"] = "asc",
     _: User = Depends(require_permission("product", "view")),
 ):
-    stmt = select(Product)
+    """Produits paginés (total dans ``X-Total-Count``), filtrables et triables."""
+    filters = []
     if search:
         like = f"%{search}%"
-        stmt = stmt.where(or_(Product.name.ilike(like), Product.reference.ilike(like)))
+        filters.append(or_(Product.name.ilike(like), Product.reference.ilike(like)))
     if category_id is not None:
-        stmt = stmt.where(Product.category_id == category_id)
-    stmt = stmt.offset(skip).limit(limit).order_by(Product.id)
-    result = await session.execute(stmt)
+        filters.append(Product.category_id == category_id)
+
+    stmt = apply_sort(
+        select(Product).where(*filters),
+        {
+            "name": Product.name,
+            "reference": Product.reference,
+            "selling_price": Product.selling_price,
+        },
+        sort,
+        order,
+        default_column=Product.name,
+    )
+    result = await session.execute(stmt.offset(skip).limit(limit))
+    total = await session.scalar(count_query(select(Product.id).where(*filters)))
+    set_total_count(response, total or 0)
     return list(result.scalars().all())
 
 
@@ -160,6 +200,88 @@ async def product_qr_png(
     return Response(content=buf.getvalue(), media_type="image/png")
 
 
+@router.post("/products/{product_id}/image", response_model=ProductRead)
+async def upload_product_image(
+    session: SessionDep,
+    product_id: int,
+    file: UploadFile,
+    _: User = Depends(require_permission("product", "edit")),
+):
+    """Téléverse l'image principale du produit (JPEG, PNG ou WebP, ≤ 5 Mo).
+
+    L'image est réencodée en WebP (côté max 1200 px) avant stockage : le format
+    réel est vérifié, les métadonnées EXIF sont neutralisées. L'ancienne image
+    est supprimée du stockage pour ne pas accumuler d'orphelins.
+    """
+    product = await session.get(Product, product_id)
+    if product is None:
+        raise HTTPException(status_code=404, detail="Produit introuvable")
+
+    try:
+        data = normalize_product_image(await file.read())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    previous_key = product.image_key
+    key = f"products/{product_id}/{uuid4().hex}.{OUTPUT_EXTENSION}"
+    await storage.upload(data, key, ContentType=OUTPUT_CONTENT_TYPE)
+
+    updated = await CatalogueService(session).set_product_image(
+        product_id, key, OUTPUT_CONTENT_TYPE
+    )
+    if previous_key and previous_key != key:
+        try:
+            await storage.delete(previous_key)
+        except Exception:  # noqa: BLE001 — orphelin de stockage, sans impact métier
+            logger.warning("Ancienne image non supprimée : %s", previous_key)
+    return updated
+
+
+@router.get("/products/{product_id}/image")
+async def get_product_image(
+    session: SessionDep,
+    product_id: int,
+    _: User = Depends(require_permission("product", "view")),
+):
+    """Sert l'image principale du produit (flux binaire authentifié)."""
+    product = await session.get(Product, product_id)
+    if product is None or not product.image_key:
+        raise HTTPException(status_code=404, detail="Image introuvable")
+
+    try:
+        data = await storage.download(product.image_key)
+    except (FileNotFoundError, OSError):
+        logger.warning("Fichier image absent du stockage : %s", product.image_key)
+        raise HTTPException(status_code=404, detail="Image introuvable")
+
+    return Response(
+        content=data,
+        media_type=product.image_content_type or OUTPUT_CONTENT_TYPE,
+        headers={"Cache-Control": "private, max-age=604800, immutable"},
+    )
+
+
+@router.delete("/products/{product_id}/image", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_product_image(
+    session: SessionDep,
+    product_id: int,
+    _: User = Depends(require_permission("product", "edit")),
+):
+    """Retire l'image principale du produit et supprime le fichier stocké."""
+    product = await session.get(Product, product_id)
+    if product is None:
+        raise HTTPException(status_code=404, detail="Produit introuvable")
+
+    key = product.image_key
+    await CatalogueService(session).clear_product_image(product_id)
+    if key:
+        try:
+            await storage.delete(key)
+        except Exception:  # noqa: BLE001 — orphelin de stockage, sans impact métier
+            logger.warning("Image non supprimée du stockage : %s", key)
+    return None
+
+
 @router.put("/products/{product_id}", response_model=ProductRead)
 async def update_product(
     session: SessionDep,
@@ -184,8 +306,15 @@ async def delete_product(
     _: User = Depends(require_permission("product", "delete")),
 ):
     service = CatalogueService(session)
+    product = await session.get(Product, product_id)
+    image_key = product.image_key if product else None
     if not await service.delete_product(product_id):
         raise HTTPException(status_code=404, detail="Produit introuvable")
+    if image_key:
+        try:
+            await storage.delete(image_key)
+        except Exception:  # noqa: BLE001 — fichier déjà absent
+            logger.warning("Image non supprimée du stockage : %s", image_key)
     return None
 
 
@@ -195,18 +324,36 @@ async def delete_product(
 @router.get("/categories", response_model=list[ProductCategoryRead])
 async def list_categories(
     session: SessionDep,
-    _: User = Depends(require_permission("category", "view")),
+    _: User = Depends(require_permission("product", "view")),
 ):
+    """Catégories — lisibles par tout profil autorisé à voir les produits."""
     result = await session.execute(
         select(ProductCategory).order_by(ProductCategory.id)
     )
     return list(result.scalars().all())
 
 
+@router.get("/categories/usage")
+async def category_usage(
+    session: SessionDep,
+    _: User = Depends(require_permission("product", "view")),
+):
+    """Nombre de produits par catégorie — sert à classer les plus utilisées au PoS."""
+    rows = await session.execute(
+        select(Product.category_id, func.count(Product.id))
+        .where(Product.category_id.is_not(None))
+        .group_by(Product.category_id)
+    )
+    return [
+        {"category_id": category_id, "count": int(count)}
+        for category_id, count in rows.all()
+    ]
+
+
 @router.get("/categories/tree")
 async def get_category_tree(
     session: SessionDep,
-    _: User = Depends(require_permission("category", "view")),
+    _: User = Depends(require_permission("product", "view")),
 ):
     """Arborescence des catégories avec mode de vente effectif résolu.
 
@@ -273,9 +420,13 @@ async def delete_category(
 @router.get("/units", response_model=list[ProductUnitRead])
 async def list_units(
     session: SessionDep,
-    _: User = Depends(require_permission("unit", "view")),
+    user: User = Depends(require_permission("product", "view")),
 ):
-    result = await session.execute(select(ProductUnit).order_by(ProductUnit.id))
+    """Unités de mesure de l'entreprise (référentiel lisible avec le catalogue)."""
+    stmt = select(ProductUnit).order_by(ProductUnit.id)
+    if user.company_id:
+        stmt = stmt.where(ProductUnit.company_id == user.company_id)
+    result = await session.execute(stmt)
     return list(result.scalars().all())
 
 
@@ -283,13 +434,130 @@ async def list_units(
 async def create_unit(
     session: SessionDep,
     body: ProductUnitCreate,
-    _: User = Depends(require_permission("unit", "create")),
+    user: User = Depends(require_permission("unit", "create")),
 ):
-    unit = ProductUnit(**body.model_dump())
+    """Crée une unité de mesure (code unique par entreprise)."""
+    code = (body.code or "").strip().upper()
+    name = (body.name or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Le nom de l'unité est obligatoire")
+    if not code:
+        raise HTTPException(status_code=400, detail="Le code de l'unité est obligatoire")
+
+    duplicate = (
+        await session.execute(
+            select(ProductUnit).where(
+                ProductUnit.code == code,
+                ProductUnit.company_id == user.company_id,
+            )
+        )
+    ).scalars().first()
+    if duplicate is not None:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Le code « {code} » est déjà utilisé par l'unité {duplicate.name}",
+        )
+
+    unit = ProductUnit(
+        name=name,
+        code=code,
+        symbol=(body.symbol or "").strip() or None,
+        company_id=user.company_id,
+    )
     session.add(unit)
     await session.commit()
     await session.refresh(unit)
     return unit
+
+
+@router.put("/units/{unit_id}", response_model=ProductUnitRead)
+async def update_unit(
+    session: SessionDep,
+    unit_id: int,
+    body: ProductUnitUpdate,
+    user: User = Depends(require_permission("unit", "edit")),
+):
+    """Modifie une unité de mesure (nom, code, symbole, activation)."""
+    unit = await session.get(ProductUnit, unit_id)
+    if unit is None or (user.company_id and unit.company_id != user.company_id):
+        raise HTTPException(status_code=404, detail="Unité introuvable")
+
+    payload = body.model_dump(exclude_unset=True)
+    if "name" in payload:
+        name = (payload["name"] or "").strip()
+        if not name:
+            raise HTTPException(
+                status_code=400, detail="Le nom de l'unité est obligatoire"
+            )
+        payload["name"] = name
+    if "code" in payload:
+        code = (payload["code"] or "").strip().upper()
+        if not code:
+            raise HTTPException(
+                status_code=400, detail="Le code de l'unité est obligatoire"
+            )
+        duplicate = (
+            await session.execute(
+                select(ProductUnit).where(
+                    ProductUnit.code == code,
+                    ProductUnit.id != unit_id,
+                    ProductUnit.company_id == unit.company_id,
+                )
+            )
+        ).scalars().first()
+        if duplicate is not None:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Le code « {code} » est déjà utilisé par l'unité {duplicate.name}",
+            )
+        payload["code"] = code
+    if "symbol" in payload:
+        payload["symbol"] = (payload["symbol"] or "").strip() or None
+
+    for field, value in payload.items():
+        setattr(unit, field, value)
+    await session.commit()
+    await session.refresh(unit)
+    return unit
+
+
+@router.delete("/units/{unit_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_unit(
+    session: SessionDep,
+    unit_id: int,
+    user: User = Depends(require_permission("unit", "edit")),
+):
+    """Supprime une unité non utilisée par un produit ou une conversion."""
+    unit = await session.get(ProductUnit, unit_id)
+    if unit is None or (user.company_id and unit.company_id != user.company_id):
+        raise HTTPException(status_code=404, detail="Unité introuvable")
+
+    product_count = await session.scalar(
+        select(func.count(Product.id)).where(
+            or_(Product.sale_unit_id == unit_id, Product.purchase_unit_id == unit_id)
+        )
+    )
+    conversion_count = await session.scalar(
+        select(func.count(UnitConversion.id)).where(
+            or_(
+                UnitConversion.from_unit_id == unit_id,
+                UnitConversion.to_unit_id == unit_id,
+            )
+        )
+    )
+    if (product_count or 0) > 0 or (conversion_count or 0) > 0:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Unité utilisée par {product_count or 0} produit(s) et "
+                f"{conversion_count or 0} conversion(s) : désactivez-la plutôt "
+                "que de la supprimer."
+            ),
+        )
+
+    await session.delete(unit)
+    await session.commit()
+    return None
 
 
 @router.get("/units/conversions", response_model=list[UnitConversionRead])
@@ -305,9 +573,15 @@ async def list_conversions(
 async def create_conversion(
     session: SessionDep,
     body: UnitConversionCreate,
-    _: User = Depends(require_permission("unit", "create")),
+    user: User = Depends(require_permission("unit", "create")),
 ):
-    conv = UnitConversion(**body.model_dump())
+    if body.factor <= 0:
+        raise HTTPException(status_code=400, detail="Le facteur doit être positif")
+    if body.from_unit_id == body.to_unit_id:
+        raise HTTPException(
+            status_code=400, detail="Les unités source et cible doivent différer"
+        )
+    conv = UnitConversion(**body.model_dump(), company_id=user.company_id)
     session.add(conv)
     await session.commit()
     await session.refresh(conv)
@@ -393,11 +667,14 @@ async def import_products(
 @router.get("/properties", response_model=list[PropertyRead])
 async def list_properties(
     session: SessionDep,
-    _: User = Depends(require_permission("product", "view")),
+    user: User = Depends(require_permission("product", "view")),
 ):
-    result = await session.execute(
-        select(ProductProperty).order_by(ProductProperty.position, ProductProperty.id)
+    stmt = select(ProductProperty).order_by(
+        ProductProperty.position, ProductProperty.id
     )
+    if user.company_id:
+        stmt = stmt.where(ProductProperty.company_id == user.company_id)
+    result = await session.execute(stmt)
     return list(result.scalars().all())
 
 
@@ -412,6 +689,26 @@ async def create_property(
         return await service.create_property(body, company_id=user.company_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.put("/properties/{property_id}", response_model=PropertyRead)
+async def update_property(
+    session: SessionDep,
+    property_id: int,
+    body: PropertyUpdate,
+    _: User = Depends(require_permission("product", "edit")),
+):
+    """Renomme, réordonne ou désactive une propriété de la bibliothèque."""
+    service = CatalogueService(session)
+    try:
+        prop = await service.update_property(
+            property_id, body.model_dump(exclude_unset=True)
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if prop is None:
+        raise HTTPException(status_code=404, detail="Propriété introuvable")
+    return prop
 
 
 @router.delete("/properties/{property_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -468,6 +765,105 @@ async def list_variants(
 ):
     service = CatalogueService(session)
     return await service.list_variants(product_id)
+
+
+@router.get("/products/{product_id}/attributes", response_model=list[AttributeRead])
+async def product_attributes(
+    session: SessionDep,
+    product_id: int,
+    _: User = Depends(require_permission("product", "view")),
+):
+    """Attributs **déclarés** du produit, avec les écarts de prix par valeur.
+
+    Un produit sans attribut déclaré renvoie une liste vide : il n'expose donc
+    aucune case à cocher en ligne de devis, conformément à la règle « pas
+    d'attributs par défaut ».
+    """
+    service = CatalogueService(session)
+    return await service.product_attributes(product_id)
+
+
+@router.get("/products/{product_id}/taxes", response_model=list[ProductTaxRead])
+async def product_taxes(
+    session: SessionDep,
+    product_id: int,
+    _: User = Depends(require_permission("product", "view")),
+):
+    """Taxes de vente et d'achat liées au produit."""
+    return await CatalogueService(session).list_product_taxes(product_id)
+
+
+@router.get("/products/{product_id}/related", response_model=list[ProductRelatedRead])
+async def product_related(
+    session: SessionDep,
+    product_id: int,
+    _: User = Depends(require_permission("product", "view")),
+):
+    """Produits optionnels, accessoires et alternatives."""
+    return await CatalogueService(session).list_product_related(product_id)
+
+
+@router.get(
+    "/products/{product_id}/price-lines", response_model=list[ProductPriceLineRead]
+)
+async def product_price_lines(
+    session: SessionDep,
+    product_id: int,
+    _: User = Depends(require_permission("product", "view")),
+):
+    """Lignes de liste de prix du produit."""
+    return await CatalogueService(session).list_product_price_lines(product_id)
+
+
+@router.get(
+    "/products/{product_id}/suppliers", response_model=list[ProductSupplierRead]
+)
+async def product_suppliers(
+    session: SessionDep,
+    product_id: int,
+    _: User = Depends(require_permission("product", "view")),
+):
+    """Fournisseurs du produit (quantité, unité, prix, délai)."""
+    return await CatalogueService(session).list_product_suppliers(product_id)
+
+
+@router.put("/products/{product_id}/attributes", response_model=list[AttributeRead])
+async def set_product_attributes(
+    session: SessionDep,
+    product_id: int,
+    body: ProductAttributesUpdate,
+    _: User = Depends(require_permission("product", "edit")),
+):
+    """Déclare les axes de variation autorisés sur le produit."""
+    service = CatalogueService(session)
+    try:
+        if body.attributes is not None:
+            return await service.set_product_attribute_inputs(
+                product_id, body.attributes
+            )
+        return await service.set_product_properties(product_id, body.property_ids)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.patch("/properties/values/{value_id}", response_model=PropertyValueRead)
+async def update_property_value(
+    session: SessionDep,
+    value_id: int,
+    body: PropertyValueUpdate,
+    _: User = Depends(require_permission("product", "edit")),
+):
+    """Règle le libellé et les écarts de prix d'une valeur d'attribut."""
+    service = CatalogueService(session)
+    try:
+        value = await service.update_property_value(
+            value_id, body.model_dump(exclude_unset=True)
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if value is None:
+        raise HTTPException(status_code=404, detail="Valeur introuvable")
+    return value
 
 
 @router.post("/products/{product_id}/variants/generate", response_model=list[VariantRead])

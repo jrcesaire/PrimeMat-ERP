@@ -46,13 +46,29 @@ class StorageInterface:
 
 
 def get_storage() -> StorageInterface:
-    """Retourne l'instance de stockage appropriée selon la configuration."""
+    """Retourne l'instance de stockage appropriée selon la configuration.
+
+    Le backend S3 n'est retenu que si la **bibliothèque** est réellement
+    installée : sur un poste de développement où les clés S3 sont renseignées
+    pour un MinIO non démarré (ou sans ``aioboto3``), un repli local évite de
+    faire échouer les uploads (images produit) au premier appel.
+    """
     if settings.s3_access_key and settings.s3_secret_key:
-        from app.core.storage.s3 import S3Storage
-        logger.info("Utilisation du stockage S3/MinIO")
-        return S3Storage()
+        from importlib.util import find_spec
+
+        if find_spec("aioboto3") is not None:
+            from app.core.storage.s3 import S3Storage
+
+            logger.info("Utilisation du stockage S3/MinIO")
+            return S3Storage()
+        logger.warning(
+            "Stockage S3 configuré mais aioboto3 est absent : repli sur le "
+            "stockage local (%s)",
+            settings.local_storage_path,
+        )
 
     from app.core.storage.local import LocalStorage
+
     logger.info("Utilisation du stockage local")
     return LocalStorage()
 

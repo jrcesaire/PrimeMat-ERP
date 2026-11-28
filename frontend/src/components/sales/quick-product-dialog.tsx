@@ -50,18 +50,18 @@ export function QuickProductDialog({ initialName, onClose, onCreated }: Props) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-      <div className="w-full max-w-sm rounded-lg bg-surface p-5 shadow-xl">
-        <h3 className="mb-1 text-lg font-semibold text-ink">Ajout rapide de produit</h3>
-        <p className="mb-4 text-xs text-muted">
+      <div className="w-full max-w-sm rounded-card bg-surface p-5 shadow-xl">
+        <h3 className="mb-1 text-title font-semibold text-ink">Ajout rapide de produit</h3>
+        <p className="mb-4 text-small text-muted">
           La référence est générée automatiquement. Complétez la fiche plus tard dans le Catalogue.
         </p>
         <div className="space-y-3">
           <div>
-            <label className="mb-1 block text-xs font-medium text-muted">Nom *</label>
+            <label className="mb-1 block text-small font-medium text-muted">Nom *</label>
             <Input value={name} onChange={(e) => setName(e.target.value)} />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-muted">Prix de vente *</label>
+            <label className="mb-1 block text-small font-medium text-muted">Prix de vente *</label>
             <NumberInput
               min={0}
               value={price}
@@ -69,7 +69,7 @@ export function QuickProductDialog({ initialName, onClose, onCreated }: Props) {
               placeholder="0"
             />
           </div>
-          {error && <p className="text-sm text-red-600">{error}</p>}
+          {error && <p className="text-body text-danger">{error}</p>}
         </div>
         <div className="mt-5 flex justify-end gap-2">
           <Button variant="outline" onClick={onClose} disabled={busy}>

@@ -30,15 +30,15 @@ export function PageHeader({
     >
       <div className="min-w-0">
         {eyebrow && (
-          <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-primary">
+          <p className="text-micro font-semibold uppercase tracking-[0.08em] text-primary">
             {eyebrow}
           </p>
         )}
-        <h1 className="mt-1 text-[28px] font-semibold leading-tight text-ink">
+        <h1 className="mt-1 text-page font-semibold leading-tight text-ink">
           {title}
         </h1>
         {subtitle && (
-          <p className="mt-1 text-[13px] text-muted">{subtitle}</p>
+          <p className="mt-1 text-body text-muted">{subtitle}</p>
         )}
       </div>
       {actions && (

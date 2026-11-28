@@ -3,13 +3,16 @@ Endpoints API du module Stock — entrepôts, niveaux, mouvements.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import or_, select
 
 from app.api.deps import SessionDep
 from app.core.dependencies.auth import get_current_active_user
 from app.core.dependencies.permissions import require_permission
 from app.core.models.user import User
+from app.modules.catalogue.models.product import Product
 from app.modules.stock.models.inventory import (
     Warehouse,
     StockLevel,
@@ -23,6 +26,8 @@ from app.modules.stock.schemas import (
     WarehouseRead,
 )
 from app.modules.stock.services.stock_service import StockService
+from app.shared.pagination import set_total_count
+from app.shared.query import apply_sort, count_query
 
 router = APIRouter()
 
@@ -53,17 +58,78 @@ async def create_warehouse(
 @router.get("/levels", response_model=list[StockLevelRead])
 async def list_stock_levels(
     session: SessionDep,
+    response: Response,
+    skip: int = 0,
+    limit: int = 1000,
     product_id: int | None = None,
     warehouse_id: int | None = None,
+    q: str | None = None,
+    sort: Literal["product", "warehouse", "quantity_on_hand", "available"] | None = None,
+    order: Literal["asc", "desc"] = "asc",
     _: User = Depends(require_permission("stock_level", "view")),
 ):
-    stmt = select(StockLevel).order_by(StockLevel.id)
+    """Niveaux de stock enrichis (produit + entrepôt), triables et paginés.
+
+    Le libellé du produit et de l'entrepôt sont renvoyés par le serveur : le
+    frontend n'a plus à reconstituer les noms depuis un catalogue tronqué à
+    100 lignes (ce qui affichait « Produit #42 » au-delà).
+
+    ``limit`` vaut 1000 par défaut plutôt que 100 : les appelants historiques
+    (catalogue, POS) demandent « tous les niveaux » pour agréger le stock par
+    produit. Les listes paginées passent leur propre ``limit``.
+    """
+    filters = []
     if product_id:
-        stmt = stmt.where(StockLevel.product_id == product_id)
+        filters.append(StockLevel.product_id == product_id)
     if warehouse_id:
-        stmt = stmt.where(StockLevel.warehouse_id == warehouse_id)
-    result = await session.execute(stmt)
-    return list(result.scalars().all())
+        filters.append(StockLevel.warehouse_id == warehouse_id)
+    if q:
+        like = f"%{q}%"
+        filters.append(or_(Product.name.ilike(like), Product.reference.ilike(like)))
+
+    joins = (
+        select(StockLevel, Product.name, Product.reference, Warehouse.name)
+        .join(Product, Product.id == StockLevel.product_id)
+        .join(Warehouse, Warehouse.id == StockLevel.warehouse_id)
+        .where(*filters)
+    )
+    joins = apply_sort(
+        joins,
+        {
+            "product": Product.name,
+            "warehouse": Warehouse.name,
+            "quantity_on_hand": StockLevel.quantity_on_hand,
+            "available": StockLevel.quantity_on_hand - StockLevel.quantity_reserved,
+        },
+        sort,
+        order,
+        default_column=Product.name,
+    )
+    rows = (await session.execute(joins.offset(skip).limit(limit))).all()
+
+    count_stmt = (
+        select(StockLevel.id)
+        .join(Product, Product.id == StockLevel.product_id)
+        .join(Warehouse, Warehouse.id == StockLevel.warehouse_id)
+        .where(*filters)
+    )
+    set_total_count(response, await session.scalar(count_query(count_stmt)) or 0)
+
+    return [
+        StockLevelRead(
+            id=level.id,
+            warehouse_id=level.warehouse_id,
+            product_id=level.product_id,
+            quantity_on_hand=float(level.quantity_on_hand or 0),
+            quantity_reserved=float(level.quantity_reserved or 0),
+            quantity_incoming=float(level.quantity_incoming or 0),
+            available=level.available,
+            product_name=product_name,
+            product_reference=reference,
+            warehouse_name=warehouse_name,
+        )
+        for level, product_name, reference, warehouse_name in rows
+    ]
 
 
 @router.get("/levels/available")

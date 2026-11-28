@@ -17,11 +17,11 @@ import { useAccountingAuditLogs } from "@/hooks/useAccounting";
 const ACTION_LABELS: Record<string, { label: string; className: string }> = {
   "journal_entry.created": {
     label: "Création",
-    className: "bg-blue-100 text-blue-800",
+    className: "bg-info-soft text-info",
   },
   "journal_entry.posted": {
     label: "Publication",
-    className: "bg-green-100 text-green-800",
+    className: "bg-success-soft text-success",
   },
 };
 
@@ -47,23 +47,23 @@ export default function AccountingAuditPage() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-[28px] font-semibold leading-tight text-ink">
+          <h1 className="text-page font-semibold leading-tight text-ink">
             Journal d&apos;audit comptable
           </h1>
-          <p className="text-sm text-muted">
+          <p className="text-body text-muted">
             Traçabilité des écritures — qui a créé ou publié quoi, et quand
             (lecture seule)
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <div>
-            <label className="mb-1 block text-xs text-muted">
+            <label className="mb-1 block text-small text-muted">
               Opération
             </label>
             <select
               value={action}
               onChange={(e) => setAction(e.target.value)}
-              className="h-10 w-52 rounded-md border border-line bg-surface px-2 text-sm"
+              className="h-10 w-52 rounded-control border border-line bg-surface px-2 text-body"
             >
               <option value="">Toutes</option>
               <option value="journal_entry.created">Créations</option>
@@ -71,7 +71,7 @@ export default function AccountingAuditPage() {
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-xs text-muted">Du</label>
+            <label className="mb-1 block text-small text-muted">Du</label>
             <Input
               type="date"
               value={dateFrom}
@@ -80,7 +80,7 @@ export default function AccountingAuditPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-muted">Au</label>
+            <label className="mb-1 block text-small text-muted">Au</label>
             <Input
               type="date"
               value={dateTo}
@@ -94,13 +94,13 @@ export default function AccountingAuditPage() {
       <Card className="overflow-x-auto p-0">
         <div className="border-b border-line px-4 py-3">
           <h2 className="font-semibold text-ink">Opérations tracées</h2>
-          <p className="text-xs text-muted">
+          <p className="text-small text-muted">
             {logs.length} entrée(s) — du plus récent au plus ancien.
           </p>
         </div>
-        <table className="w-full text-sm">
+        <table className="w-full text-body">
           <thead>
-            <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
+            <tr className="border-b border-line text-left text-micro font-semibold uppercase tracking-[0.06em] text-muted [&_th]:font-semibold">
               <th className="px-4 py-2">Horodatage</th>
               <th className="px-3 py-2">Opération</th>
               <th className="px-3 py-2">Écriture</th>
@@ -111,7 +111,7 @@ export default function AccountingAuditPage() {
               <th className="px-4 py-2 text-right">Détail</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-50">
+          <tbody className="divide-y divide-line">
             {isLoading && (
               <tr>
                 <td colSpan={8} className="px-4 py-10 text-center text-faint">
@@ -140,12 +140,12 @@ export default function AccountingAuditPage() {
                     </td>
                     <td className="px-3 py-2">
                       <span
-                        className={`rounded px-2 py-0.5 text-xs font-medium ${meta.className}`}
+                        className={`rounded px-2 py-0.5 text-small font-medium ${meta.className}`}
                       >
                         {meta.label}
                       </span>
                     </td>
-                    <td className="px-3 py-2 font-mono text-xs font-semibold text-muted">
+                    <td className="px-3 py-2 font-mono text-small font-semibold text-muted">
                       {field(log.new_values, "reference")}
                     </td>
                     <td className="px-3 py-2 tabular-nums text-muted">
@@ -166,7 +166,7 @@ export default function AccountingAuditPage() {
                         onClick={() =>
                           setExpandedId(expandedId === log.id ? null : log.id)
                         }
-                        className="text-sm text-muted hover:underline"
+                        className="text-body text-muted hover:underline"
                       >
                         {expandedId === log.id ? "Masquer" : "Voir"}
                       </button>
@@ -175,13 +175,13 @@ export default function AccountingAuditPage() {
                   {expandedId === log.id && (
                     <tr>
                       <td colSpan={8} className="bg-subtle px-4 py-3">
-                        <p className="mb-2 text-xs font-medium text-muted">
+                        <p className="mb-2 text-small font-medium text-muted">
                           Description : {field(log.new_values, "description")} ·
                           source : {field(log.new_values, "source_type")}#
                           {field(log.new_values, "source_id")} · exercice :{" "}
                           {field(log.new_values, "fiscal_year_id")}
                         </p>
-                        <pre className="overflow-x-auto rounded border border-line bg-surface p-3 text-xs text-muted">
+                        <pre className="overflow-x-auto rounded border border-line bg-surface p-3 text-small text-muted">
                           {JSON.stringify(log.new_values, null, 2)}
                         </pre>
                       </td>

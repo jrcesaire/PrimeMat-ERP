@@ -42,6 +42,46 @@ export function useStockLevels(productId?: number, warehouseId?: number) {
   });
 }
 
+/**
+ * Niveaux de stock paginés (lot L1) : libellés produit/entrepôt fournis par le
+ * serveur, tri et recherche délégués à l'API.
+ */
+export function useStockLevelsPage({
+  page = 1,
+  pageSize = 20,
+  q,
+  sort,
+  order = "asc",
+  enabled = true,
+}: {
+  page?: number;
+  pageSize?: number;
+  q?: string;
+  sort?: string | null;
+  order?: "asc" | "desc";
+  enabled?: boolean;
+} = {}) {
+  return useQuery({
+    queryKey: [STOCK_KEYS.levels, "page", page, pageSize, q ?? "", sort ?? "", order],
+    queryFn: async (): Promise<{ items: StockLevel[]; total: number }> => {
+      const params: Record<string, string | number> = {
+        skip: (page - 1) * pageSize,
+        limit: pageSize,
+      };
+      if (q && q.trim().length >= 2) params.q = q.trim();
+      if (sort) {
+        params.sort = sort;
+        params.order = order;
+      }
+      const res = await apiClient.get("/stock/levels", { params });
+      const items = res.data as StockLevel[];
+      const raw = Number(res.headers["x-total-count"]);
+      return { items, total: Number.isFinite(raw) ? raw : items.length };
+    },
+    enabled,
+  });
+}
+
 export function useStockMovements(skip = 0, limit = 50, productId?: number) {
   return useQuery({
     queryKey: [STOCK_KEYS.movements, skip, limit, productId],

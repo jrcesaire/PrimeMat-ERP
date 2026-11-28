@@ -203,9 +203,115 @@ export interface Product {
   primary_supplier_id: number | null;
   status: string;
   attributes: Record<string, any>;
+  /** Clé de stockage de l'image principale (null = aucune image). */
+  image_key?: string | null;
+  image_content_type?: string | null;
+  product_type?: string;
+  billing_policy?: string;
+  track_inventory?: boolean;
+  enable_sales?: boolean;
+  enable_pos?: boolean;
+  enable_subscriptions?: boolean;
+  enable_purchases?: boolean;
+  is_shared?: boolean;
+  internal_notes?: string | null;
+  quote_description?: string | null;
+  ecommerce_description?: string | null;
+  purchase_description?: string | null;
+  receipt_description?: string | null;
+  delivery_description?: string | null;
+  packaging?: string | null;
+  tags?: string[];
+  ecommerce_category_ids?: number[];
+  is_published?: boolean;
+  website_sequence?: number | null;
+  ribbon?: string | null;
+  purchase_control_policy?: string;
+  weight?: number | null;
+  volume?: number | null;
+  customer_lead_time_days?: number | null;
+  production_warehouse_id?: number | null;
+  inventory_warehouse_id?: number | null;
+  inventory_responsible_id?: number | null;
   company_id: number;
   created_at: string;
   updated_at: string;
+}
+
+/** Attribut envoyé au serveur : une propriété existante ou un libellé à créer. */
+export interface ProductAttributePayload {
+  property_id?: number;
+  name?: string;
+  values?: string[];
+}
+
+/** Charge utile de création/édition d'un produit (attributs inclus). */
+export type ProductPayload = Partial<Product> & {
+  product_attributes?: ProductAttributePayload[];
+  taxes?: { tax_id: number; tax_type: "sale" | "purchase" }[];
+  related?: { related_product_id: number; relation_type: string }[];
+  price_lines?: { label: string; price: number; min_quantity: number }[];
+  suppliers?: {
+    supplier_id: number;
+    quantity?: number | null;
+    unit_id?: number | null;
+    purchase_price?: number | null;
+    lead_time_days?: number | null;
+    is_primary?: boolean;
+  }[];
+};
+
+/** Brouillon d'attribut manipulé par l'éditeur du formulaire produit. */
+export interface ProductAttributeDraft {
+  propertyId: number | null;
+  name: string;
+  values: string[];
+}
+
+/** Taxe liée à un produit (vente ou achat). */
+export interface ProductTaxLine {
+  id: number;
+  tax_id: number;
+  tax_type: "sale" | "purchase" | string;
+}
+
+/** Produit lié (optionnel, accessoire, alternative). */
+export interface ProductRelatedLine {
+  id: number;
+  related_product_id: number;
+  related_name?: string | null;
+  relation_type: string;
+}
+
+/** Ligne de liste de prix du produit. */
+export interface ProductPriceLine {
+  id: number;
+  label: string;
+  price: number;
+  min_quantity: number;
+  position: number;
+}
+
+/** Fournisseur du produit. */
+export interface ProductSupplierLine {
+  id: number;
+  supplier_id: number;
+  quantity: number | null;
+  unit_id: number | null;
+  purchase_price: number | null;
+  lead_time_days: number | null;
+  is_primary: boolean;
+  is_active: boolean;
+}
+
+/** Taxe configurée (référentiel comptable). */
+export interface TaxItem {
+  id: number;
+  name: string;
+  code: string | null;
+  rate: number;
+  is_default?: boolean;
+  is_active?: boolean;
 }
 
 // Sales types
@@ -240,6 +346,8 @@ export interface Quote {
   reference: string;
   partner_id: number;
   site_id: number | null;
+  /** Adresse de facturation imprimée sur le document (instantané). */
+  billing_address?: string | null;
   salesperson_id?: number | null;
   status: string;
   quote_date: string;
@@ -250,6 +358,8 @@ export interface Quote {
   tax_amount: number;
   /** Frais d'expédition forfaitaires — ajoutés après la remise globale. */
   shipping_amount: number;
+  /** Expédition offerte : le montant est alors forcé à 0 (« Incluse »). */
+  shipping_included: boolean;
   amount_total: number;
   expected_margin: number | null;
   created_at: string;
@@ -269,6 +379,8 @@ export interface SalesOrder {
   reference: string;
   partner_id: number;
   site_id: number | null;
+  /** Adresse de facturation héritée du devis (instantané). */
+  billing_address?: string | null;
   notes?: string | null;
   quote_id: number | null;
   fulfillment_mode: string;
@@ -338,6 +450,10 @@ export interface StockLevel {
   quantity_reserved: number;
   quantity_incoming: number;
   available: number;
+  /** Libellés enrichis par `/stock/levels` (lot L1). */
+  product_name?: string | null;
+  product_reference?: string | null;
+  warehouse_name?: string | null;
 }
 
 export interface StockMovement {
@@ -512,6 +628,8 @@ export interface SiteCreate {
 export interface QuoteCreate {
   partner_id: number;
   site_id?: number | null;
+  /** Adresse de facturation imprimée sur le devis (à défaut, celle du client). */
+  billing_address?: string | null;
   /** Contact commercial — choisi par admin/manager, sinon = créateur. */
   salesperson_id?: number | null;
   quote_date?: string;
@@ -523,6 +641,8 @@ export interface QuoteCreate {
   tax_percent?: number;
   /** Frais d'expédition forfaitaires (jamais remisés). */
   shipping_amount?: number;
+  /** Expédition incluse (port offert) — force `shipping_amount` à 0. */
+  shipping_included?: boolean;
   payment_term?: string | null;
   customer_reference?: string | null;
   lines: QuoteLineCreate[];
@@ -549,6 +669,7 @@ export interface QuoteCutCreate {
 export interface QuoteUpdate {
   partner_id?: number;
   site_id?: number | null;
+  billing_address?: string | null;
   salesperson_id?: number | null;
   quote_date?: string;
   valid_until?: string | null;
@@ -559,6 +680,8 @@ export interface QuoteUpdate {
   tax_percent?: number | null;
   /** Frais d'expédition forfaitaires (jamais remisés). */
   shipping_amount?: number | null;
+  /** Expédition incluse (port offert) — force `shipping_amount` à 0. */
+  shipping_included?: boolean | null;
   payment_term?: string | null;
   customer_reference?: string | null;
   status?: string;
@@ -651,6 +774,23 @@ export interface ProductVariant {
   is_default: boolean;
   is_active: boolean;
   properties: VariantPropertyInfo[];
+}
+
+/** Valeur d'attribut avec son impact tarifaire (écart appliqué au produit). */
+export interface AttributeValue {
+  id: number;
+  value: string;
+  price_delta: number;
+  price_per_meter_delta: number;
+  purchase_price_delta: number;
+}
+
+/** Attribut déclaré sur un produit — axe de variation proposé au devis. */
+export interface ProductAttribute {
+  property_id: number;
+  name: string;
+  position: number;
+  values: AttributeValue[];
 }
 
 // ---------------------------------------------------------------------------

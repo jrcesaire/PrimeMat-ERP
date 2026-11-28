@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>{{ doc_title }}</title><style>
+/* ==================================================================
+   MODÈLE 2 — facture « TAX INVOICE » : en-tête société à logo rond,
+   filet indigo, bandeau de références quadrillé, client/livraison en
+   deux colonnes, tableau à filets, totaux bordés, pied de page légal.
+   Rendu par Chromium (flex/grille OK) ; Open Sans injectée par le moteur.
+   ================================================================== */
+@page { size: A4; margin: 12mm; }
+* { box-sizing: border-box; }
+body {
+  font-family: "Open Sans", "Segoe UI", Arial, sans-serif;
+  font-size: 9pt; color: #1f2430; margin: 0; line-height: 1.45;
+}
+.m2-root { display: flex; flex-direction: column; min-height: 271mm; }
+
+/* --- Titre du document + badge ------------------------------------ */
+.m2-topline { display: flex; align-items: center; gap: 5mm; margin-bottom: 3mm; }
+.m2-kind {
+  font-size: 9pt; font-weight: 700; letter-spacing: 3.4px;
+  text-transform: uppercase; color: #1f2430;
+}
+.m2-badge {
+  padding: 0.8mm 2.4mm; border: 0.25mm solid #c9c9d4; border-radius: 0.6mm;
+  background: #fbfbfd; font-size: 6.6pt; font-weight: 700; letter-spacing: 0.9px;
+  text-transform: uppercase; color: #6b7280;
+}
+
+/* --- Société ------------------------------------------------------ */
+.m2-issuer { display: flex; align-items: flex-start; gap: 4.5mm; }
+/* Logo : forme et hauteur d'origine (identiques au modèle 1 — 20 mm), aucune
+   découpe, aucun masque circulaire : le fichier fourni est rendu tel quel. */
+.m2-logo-img { height: 20mm; width: auto; flex: 0 0 auto; }
+/* Repli quand aucun logo n'est chargé : monogramme carré, même gabarit que
+   le modèle 1 (20 × 20 mm, coins à 2 mm) aux couleurs du modèle 2. */
+.m2-logo-mark {
+  flex: 0 0 auto;
+  display: flex; align-items: center; justify-content: center;
+  width: 20mm; height: 20mm; border-radius: 2mm;
+  background: #4b2a86; color: #fff; font-size: 18px; font-weight: 700;
+  letter-spacing: 0.5px;
+}
+.m2-issuer-name {
+  font-size: 17pt; font-weight: 700; color: #202651;
+  letter-spacing: -0.3px; line-height: 1.1;
+}
+.m2-issuer-lines { margin-top: 1.6mm; font-size: 8pt; color: #4b5563; line-height: 1.55; }
+.m2-issuer-lines b { color: #1f2430; font-weight: 700; }
+.m2-issuer-lines .sep { color: #c9c9d4; padding: 0 1.6mm; }
+
+/* --- Filet indigo -------------------------------------------------- */
+.m2-rule { margin: 3mm 0 0; height: 2.1mm; background: #2a5386; }
+.m2-rule-soft { height: 0.5mm; background: #cbbfe4; }
+
+/* --- Bandeau de références (grille 2 × 2) -------------------------- */
+.m2-meta { display: flex; border: 0.25mm solid #e4e4ec; border-top: none; }
+.m2-meta-col { flex: 1; }
+.m2-meta-col + .m2-meta-col { border-left: 0.25mm solid #e4e4ec; }
+.m2-meta-row { display: flex; align-items: baseline; gap: 3mm; padding: 2.2mm 3.5mm; }
+.m2-meta-row + .m2-meta-row { border-top: 0.25mm solid #ececf2; }
+.m2-meta-lbl { font-size: 7.8pt; color: #6b7280; white-space: nowrap; }
+.m2-meta-val { font-size: 8.6pt; font-weight: 700; color: #1f2430; }
+
+/* --- Parties : client / livraison ---------------------------------- */
+.m2-parties { display: flex; gap: 10mm; margin-top: 4mm; }
+.m2-party { flex: 1; }
+.m2-party-label {
+  font-size: 7.4pt; font-weight: 700; letter-spacing: 1.3px;
+  text-transform: uppercase; color: #1f2430; margin-bottom: 1.8mm;
+}
+.m2-party-name { font-size: 10.2pt; font-weight: 700; color: #1f2430; }
+.m2-party p { margin: 0.5mm 0; font-size: 8.2pt; color: #4b5563; line-height: 1.45; }
+
+/* --- Tableau des articles ----------------------------------------- */
+.m2-table { width: 100%; border-collapse: collapse; margin-top: 4mm; }
+.m2-table thead th {
+  background: #f3f2f6; color: #6b7280; font-size: 7.4pt; font-weight: 700;
+  letter-spacing: 1.1px; text-transform: uppercase; text-align: left;
+  padding: 2.2mm 2.6mm; border-top: 0.3mm solid #1182fb;
+  border-bottom: 0.25mm solid #d9d9e3;
+}
+.m2-table thead th.num { text-align: right; }
+.m2-table tbody td {
+  padding: 2.6mm 2.6mm; border-bottom: 0.25mm solid #ececf2;
+  vertical-align: top; font-size: 8.8pt; color: #1f2430;
+}
+.m2-table td.num { text-align: right; white-space: nowrap; }
+.m2-table td.ctr { text-align: center; }
+.m2-prod { font-weight: 700; color: #1f2430; }
+.m2-variant {
+  display: inline-block; margin-left: 1.8mm; padding: 0.2mm 1.6mm;
+  border-radius: 0.6mm; background: #f3f2f6; color: #4b2a86;
+  font-size: 7.2pt; font-weight: 600;
+}
+.m2-desc { font-size: 7.8pt; color: #6b7280; margin-top: 0.6mm; }
+.m2-ref { font-size: 8pt; color: #4b5563; }
+.m2-qty-unit { font-size: 7.4pt; color: #6b7280; }
+
+/* --- Ligne compteur + totaux --------------------------------------- */
+.m2-totals-row {
+  display: flex; justify-content: space-between; align-items: flex-start;
+  gap: 8mm; margin-top: 3mm;
+}
+.m2-count { margin-top: 1mm; }
+.m2-count-lbl {
+  font-size: 7.2pt; font-weight: 700; letter-spacing: 1px;
+  text-transform: uppercase; color: #6b7280;
+}
+.m2-count-val { font-size: 9pt; font-weight: 700; color: #1f2430; }
+
+/* --- Totaux -------------------------------------------------------- */
+.m2-totals-wrap { display: flex; justify-content: flex-end; }
+.m2-totals { width: 88mm; }
+.m2-totals .row {
+  display: flex; justify-content: space-between; align-items: baseline;
+  padding: 1.8mm 0; border-bottom: 0.25mm solid #ececf2;
+  font-size: 8.6pt; color: #6b7280;
+}
+.m2-totals .row b { color: #1f2430; font-weight: 700; }
+.m2-totals .row.neg b { color: #c0392b; }
+.m2-totals .grand {
+  display: flex; justify-content: space-between; align-items: baseline;
+  margin-top: 1.5mm; padding-top: 2.4mm; border-top: 0.7mm solid #4b2a86;
+}
+.m2-totals .grand .lbl {
+  font-size: 9.6pt; font-weight: 700; letter-spacing: 0.8px;
+  text-transform: uppercase; color: #1f2430;
+}
+.m2-totals .grand .val { font-size: 13pt; font-weight: 700; color: #1f2430; }
+
+/* --- Montant en lettres -------------------------------------------- */
+.m2-words { margin-top: 3mm; }
+.m2-words-lbl {
+  font-size: 7.2pt; font-weight: 700; letter-spacing: 1.1px;
+  text-transform: uppercase; color: #6b7280; margin-bottom: 1mm;
+}
+.m2-words-txt { font-size: 8.6pt; font-weight: 600; color: #1f2430; }
+
+
+/* --- Bas de facture : paiement / contact / signature ---------------- */
+.m2-bottom { display: flex; gap: 8mm; margin-top: 4mm; }
+.m2-bottom-col { flex: 1; }
+.m2-bottom-col.sign { text-align: center; }
+.m2-bottom-lbl {
+  font-size: 7.4pt; font-weight: 700; letter-spacing: 1.2px;
+  text-transform: uppercase; color: #1f2430; margin-bottom: 2.4mm;
+}
+.m2-kv { display: flex; gap: 2mm; font-size: 8.2pt; line-height: 1.7; }
+.m2-kv .k { width: 21mm; flex: 0 0 auto; color: #6b7280; }
+.m2-kv .v { color: #1f2430; }
+.m2-contact-name { font-size: 8.6pt; font-weight: 700; color: #1f2430; }
+.m2-contact-line { font-size: 8pt; color: #4b5563; line-height: 1.6; }
+.m2-sign-for { font-size: 7.8pt; font-weight: 700; color: #1f2430; line-height: 1.35; }
+.m2-sign-line {
+  margin-top: 10mm; padding-top: 1.2mm;
+  border-top: 0.25mm solid #8a8fa3;
+  font-size: 7.6pt; color: #6b7280;
+}
+
+/* --- Notes et conditions ------------------------------------------- */
+.m2-notes { margin-top: 4mm; padding-top: 2.5mm; border-top: 0.25mm solid #d9d9e3; }
+.m2-notes-txt { font-size: 8.2pt; color: #4b5563; }
+.m2-terms { margin-top: 3mm; }
+.m2-terms-txt { font-size: 7.8pt; color: #6b7280; line-height: 1.6; }
+.m2-terms-txt ol { margin: 1mm 0 0; padding-left: 4.5mm; }
+
+/* --- Pied de page --------------------------------------------------- */
+.m2-foot {
+  margin-top: auto; padding-top: 2.2mm; border-top: 0.25mm solid #d9d9e3;
+  display: flex; justify-content: space-between; gap: 4mm;
+  font-size: 7.2pt; color: #9aa0ad;
+}
+.m2-foot .legal { text-align: right; }
+.m2-party .k { color: #6b7280; }
+
+</style></head>
+<body>
+<div class="m2-root">
+
+  <!-- Titre + badge d'état -->
+  <div class="m2-topline">
+    <span class="m2-kind">Facture</span>
+    <span class="m2-badge">{{ status_label(invoice.status) }}</span>
+  </div>
+
+  <!-- Émetteur -->
+  <div class="m2-issuer">
+    {% if company and company.logo %}
+    <img class="m2-logo-img" src="{{ company.logo }}" alt=""/>
+    {% elif company %}
+    <span class="m2-logo-mark">{{ company_monogram(company) }}</span>
+    {% endif %}
+    <div>
+      <div class="m2-issuer-name">{{ company.name if company else '—' }}</div>
+      <div class="m2-issuer-lines">
+        {% if company %}{{ fmt_addr(company) }}{% endif %}<br>
+        {% if company %}
+          {% if company.phone %}<b>Tél :</b> {{ company.phone }}{% endif %}
+          {% if company.ncc %}<span class="sep">|</span><b>NCC :</b> {{ company.ncc }}{% endif %}
+          {% if company.rccm %}<span class="sep">|</span><b>RCCM :</b> {{ company.rccm }}{% endif %}
+        {% endif %}
+        {% if company and company.email %}<br><b>Email :</b> {{ company.email }}{% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="m2-rule"></div>
+  <div class="m2-rule-soft"></div>
+
+  <!-- Références du document -->
+  <div class="m2-meta">
+    <div class="m2-meta-col">
+      <div class="m2-meta-row">
+        <span class="m2-meta-lbl">N° de facture :</span>
+        <span class="m2-meta-val">{{ invoice.reference }}</span>
+      </div>
+      <div class="m2-meta-row">
+        <span class="m2-meta-lbl">Date d'échéance :</span>
+        <span class="m2-meta-val">{{ fmt_date(invoice.due_date) or '—' }}</span>
+      </div>
+    </div>
+    <div class="m2-meta-col">
+      <div class="m2-meta-row">
+        <span class="m2-meta-lbl">Date d'émission :</span>
+        <span class="m2-meta-val">{{ fmt_date(invoice.invoice_date) or '—' }}</span>
+      </div>
+      <div class="m2-meta-row">
+        <span class="m2-meta-lbl">Établissement :</span>
+        <span class="m2-meta-val">{{ (company.establishment if company and company.establishment else '—') }}</span>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- Client / livraison -->
+  {% set partner = invoice.partner %}
+  {% set delivery_addrs = (partner.addresses | selectattr('address_type', 'equalto', 'delivery') | list) if partner else [] %}
+  {% set site_addrs = (partner.addresses | selectattr('address_type', 'equalto', 'site') | list) if partner else [] %}
+  {% set ship = (delivery_addrs or site_addrs) %}
+  <div class="m2-parties">
+    <div class="m2-party">
+      <div class="m2-party-label">Client</div>
+      <div class="m2-party-name">{{ partner.name if partner else '—' }}</div>
+      {% if partner %}
+        {% if partner.tax_number %}<p><span class="k">NCC :</span> {{ partner.tax_number }}</p>{% endif %}
+        {% if partner.address %}<p>{{ fmt_addr(partner) }}</p>{% endif %}
+        {% if partner.phone %}<p><span class="k">Tél. :</span> {{ partner.phone }}</p>{% endif %}
+        {% if partner.email %}<p><span class="k">Email :</span> {{ partner.email }}</p>{% endif %}
+      {% endif %}
+    </div>
+    <div class="m2-party">
+      <div class="m2-party-label">Livraison</div>
+      {% if ship %}
+        {% set a = ship[0] %}
+        {% if a.label %}<div class="m2-party-name">{{ a.label }}</div>{% endif %}
+        <p>
+          {% if a.line_1 %}{{ a.line_1 }}<br>{% endif %}
+          {% if a.line_2 %}{{ a.line_2 }}<br>{% endif %}
+          {% if a.city %}{{ a.postal_code ~ ' ' if a.postal_code else '' }}{{ a.city }}{% endif %}
+        </p>
+      {% elif partner %}
+        <div class="m2-party-name">{{ partner.name }}</div>
+        {% if partner.address %}<p>{{ fmt_addr(partner) }}</p>{% endif %}
+      {% else %}
+        <p>—</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Articles -->
+  {% set ns = namespace(qty=0) %}
+  <table class="m2-table">
+    <thead>
+      <tr>
+        <th>Désignation</th>
+        <th style="width:15%" class="num">Réf.</th>
+        <th style="width:13%" class="num">Qté</th>
+        <th style="width:17%" class="num">P.U. ({{ currency }})</th>
+        <th style="width:18%" class="num">Montant</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for line in lines %}
+      {% set ns.qty = ns.qty + (line.quantity | float) %}
+      <tr>
+        <td>
+          <span class="m2-prod">{{ (line.product.name if line.product else line.description) or 'Produit' }}</span>
+          {% if line.variant_name %}<span class="m2-variant">{{ line.variant_name }}</span>{% endif %}
+          {% if line.product and line.description %}<div class="m2-desc">{{ line.description }}</div>{% endif %}
+          {% for c in line.cuts %}<div class="m2-desc">{{ cut_label(c) }}</div>{% endfor %}
+        </td>
+        <td class="num"><span class="m2-ref">{{ line.product.reference if line.product else '—' }}</span></td>
+        {% set _qty, _unit = line_qty_parts(line) %}
+        <td class="num">
+          {{ _qty }}{% if _unit %} <span class="m2-qty-unit">{{ _unit }}</span>{% endif %}
+        </td>
+        <td class="num">{{ fmt_num(line.unit_price) }}</td>
+        <td class="num"><span class="m2-prod">{{ fmt_num(line.subtotal) }}</span></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="m2-totals-row">
+    <div class="m2-count">
+      <div class="m2-count-lbl">Total lignes / Qté</div>
+      <div class="m2-count-val">{{ lines | length }} / {{ '%g' | format(ns.qty) }}</div>
+    </div>
+
+    <!-- Totaux -->
+    <div class="m2-totals-wrap">
+      <div class="m2-totals">
+      <div class="row">
+        <span>Sous-total HT</span>
+        <b>{{ fmt_num(invoice.amount_untaxed if invoice.amount_untaxed is not none else invoice.amount_total) }}</b>
+      </div>
+      {% if invoice.tax_amount %}
+      <div class="row">
+        <span>TVA{% if invoice.amount_untaxed %} @ {{ (invoice.tax_amount / invoice.amount_untaxed * 100) | round(0) | int }} %{% endif %}</span>
+        <b>{{ fmt_num(invoice.tax_amount) }}</b>
+      </div>
+      {% endif %}
+      {% if invoice.paid_amount %}
+      <div class="row">
+        <span>Déjà réglé</span>
+        <b>- {{ fmt_num(invoice.paid_amount) }}</b>
+      </div>
+      <div class="row">
+        <span>Reste à payer</span>
+        <b>{{ fmt_num(invoice.amount_total - invoice.paid_amount) }}</b>
+      </div>
+      {% endif %}
+      <div class="grand">
+        <span class="lbl">Total</span>
+        <span class="val">{{ fmt_num(invoice.amount_total) }} {{ currency }}</span>
+      </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="m2-words">
+    <div class="m2-words-lbl">Montant en lettres</div>
+    <div class="m2-words-txt">{{ amount_in_words(invoice.amount_total, currency) }}</div>
+  </div>
+
+
+  <!-- Règlement / contact / signature -->
+  <div class="m2-bottom">
+    <div class="m2-bottom-col">
+      <div class="m2-bottom-lbl">Informations de paiement</div>
+      {% if invoice.payment_communication %}
+      <div class="m2-kv"><span class="k">Communication</span><span class="v">{{ invoice.payment_communication }}</span></div>
+      {% endif %}
+      {% if company %}
+        {% if company.phone %}<div class="m2-kv"><span class="k">Tél.</span><span class="v">{{ company.phone }}</span></div>{% endif %}
+        {% if company.email %}<div class="m2-kv"><span class="k">Email</span><span class="v">{{ company.email }}</span></div>{% endif %}
+        {% if company.ncc %}<div class="m2-kv"><span class="k">NCC</span><span class="v">{{ company.ncc }}</span></div>{% endif %}
+      {% endif %}
+      {% if invoice.due_date %}
+      <div class="m2-kv"><span class="k">Échéance</span><span class="v">{{ fmt_date(invoice.due_date) }}</span></div>
+      {% endif %}
+    </div>
+
+    <div class="m2-bottom-col">
+      <div class="m2-bottom-lbl">Votre contact</div>
+      {% if salesperson %}
+        <div class="m2-contact-name">{{ salesperson.full_name or ((salesperson.first_name or '') ~ ' ' ~ (salesperson.last_name or '')) }}</div>
+        {% if salesperson.phone %}<div class="m2-contact-line">{{ salesperson.phone }}</div>{% endif %}
+        {% if salesperson.email %}<div class="m2-contact-line">{{ salesperson.email }}</div>{% endif %}
+      {% else %}
+        <div class="m2-contact-line">Service commercial</div>
+      {% endif %}
+    </div>
+
+    <div class="m2-bottom-col sign">
+      <div class="m2-sign-for">Pour {{ company.name if company else 'la société' }}</div>
+      <div class="m2-sign-line">Signature &amp; cachet</div>
+    </div>
+  </div>
+
+  <!-- Notes -->
+  <div class="m2-notes">
+    <div class="m2-bottom-lbl">Notes</div>
+    <div class="m2-notes-txt">{{ invoice.notes or 'Merci de votre confiance.' }}</div>
+  </div>
+
+  <!-- Conditions générales de vente -->
+  {% if cgv %}
+  <div class="m2-terms">
+    <div class="m2-bottom-lbl">Conditions générales de vente</div>
+    <div class="m2-terms-txt">{{ cgv | nl2br }}</div>
+  </div>
+  {% endif %}
+
+  <!-- Pied de page -->
+  <div class="m2-foot">
+    <div>Document généré par ordinateur — {{ invoice.reference }}</div>
+    <div class="legal">
+      {% if company %}
+        {% set fparts = [] %}
+        {% if company.rccm %}{% set fparts = fparts + ['RCCM : ' ~ company.rccm] %}{% endif %}
+        {% if company.ncc %}{% set fparts = fparts + ['NCC : ' ~ company.ncc] %}{% endif %}
+        {% if company.share_capital %}{% set fparts = fparts + ['Capital : ' ~ company.share_capital] %}{% endif %}
+        {{ fparts | join('  ·  ') }}
+      {% endif %}
+    </div>
+  </div>
+
+</div>
+</body>
+</html>
+

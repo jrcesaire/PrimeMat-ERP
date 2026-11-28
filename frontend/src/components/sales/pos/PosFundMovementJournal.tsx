@@ -38,11 +38,11 @@ interface Props {
 
 function movementTypeBadge(type: string) {
   return type === "deposit" ? (
-    <Badge variant="default" className="text-green-600 border-green-100 bg-green-50">
+    <Badge variant="default" className="text-success border-success/35 bg-success-soft">
       Dépôt
     </Badge>
   ) : (
-    <Badge variant="default" className="text-red-600 border-red-100 bg-red-50">
+    <Badge variant="default" className="text-danger border-danger/35 bg-danger-soft">
       Retrait
     </Badge>
   );
@@ -77,7 +77,7 @@ export function PosFundMovementJournal({ sessionId, onBack, readOnly = false }: 
           <Button variant="outline" size="sm" onClick={onBack}>
             <ArrowLeft className="h-4 w-4" /> Retour
           </Button>
-          <h1 className="text-[28px] font-semibold leading-tight text-ink">Mouvements de fonds</h1>
+          <h1 className="text-page font-semibold leading-tight text-ink">Mouvements de fonds</h1>
         </div>
         <RowsSkeleton className="mx-auto max-w-lg" />
       </div>
@@ -124,17 +124,17 @@ export function PosFundMovementJournal({ sessionId, onBack, readOnly = false }: 
             </Button>
           )}
         </div>
-        <h1 className="text-[28px] font-semibold leading-tight text-ink">Mouvements de fonds</h1>
+        <h1 className="text-page font-semibold leading-tight text-ink">Mouvements de fonds</h1>
       </div>
 
       {sessionId === null && (
-        <div className="p-4 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm">
+        <div className="p-4 rounded-card bg-warning-soft border border-warning/35 text-warning text-body">
           Sélectionnez une session de caisse pour consulter et ajouter des mouvements de fonds.
         </div>
       )}
 
       {readOnly && sessionId !== null && (
-        <div className="p-4 rounded-lg bg-subtle border border-line text-muted text-sm">
+        <div className="p-4 rounded-card bg-subtle border border-line text-muted text-body">
           Session clôturée : le journal reste consultable, mais aucun mouvement ne peut
           plus y être ajouté.
         </div>
@@ -146,24 +146,24 @@ export function PosFundMovementJournal({ sessionId, onBack, readOnly = false }: 
         </CardHeader>
         <CardContent className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div className="space-y-1">
-            <div className="text-xs uppercase text-muted">Mouvements</div>
-            <div className="text-lg font-medium">{movements.length}</div>
+            <div className="text-micro uppercase tracking-[0.06em] text-muted">Mouvements</div>
+            <div className="text-title font-medium">{movements.length}</div>
           </div>
           <div className="space-y-1">
-            <div className="text-xs uppercase text-green-600">Dépôts totaux</div>
-            <div className="text-lg font-medium text-green-600">
+            <div className="text-micro uppercase tracking-[0.06em] text-success">Dépôts totaux</div>
+            <div className="text-title font-medium text-success">
               {formatCurrency(totalDeposit)}
             </div>
           </div>
           <div className="space-y-1">
-            <div className="text-xs uppercase text-red-600">Retraits totaux</div>
-            <div className="text-lg font-medium text-red-600">
+            <div className="text-micro uppercase tracking-[0.06em] text-danger">Retraits totaux</div>
+            <div className="text-title font-medium text-danger">
               {formatCurrency(totalWithdrawal)}
             </div>
           </div>
           <div className="space-y-1">
-            <div className="text-xs uppercase text-ink">Solde net</div>
-            <div className="text-lg font-medium font-bold">
+            <div className="text-micro uppercase tracking-[0.06em] text-ink">Solde net</div>
+            <div className="text-title font-medium font-bold">
               {formatCurrency(totalDeposit - totalWithdrawal)}
             </div>
           </div>
@@ -176,14 +176,14 @@ export function PosFundMovementJournal({ sessionId, onBack, readOnly = false }: 
         </CardHeader>
         <CardContent>
           {movements.length === 0 ? (
-            <p className="p-4 text-center text-sm text-muted">
+            <p className="p-4 text-center text-body text-muted">
               Aucun mouvement de fonds enregistré pour cette session.
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-body">
                 <thead>
-                  <tr className="border-b border-line text-left text-xs uppercase text-muted">
+                  <tr className="border-b border-line text-left text-micro uppercase tracking-[0.06em] text-muted">
                     <th className="px-4 py-3">Date</th>
                     <th className="px-4 py-3">Type</th>
                     <th className="px-4 py-3">Montant</th>
@@ -205,12 +205,12 @@ export function PosFundMovementJournal({ sessionId, onBack, readOnly = false }: 
                       <td className="px-4 py-3 text-ink">
                         {m.label}
                         {m.reference && (
-                          <span className="ml-1 text-xs text-faint">
+                          <span className="ml-1 text-small text-faint">
                             ({m.reference})
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-right text-xs text-muted">
+                      <td className="px-4 py-3 text-right text-small text-muted">
                         #{m.created_by ?? "—"}
                       </td>
                     </tr>

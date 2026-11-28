@@ -14,13 +14,9 @@ type Theme = {
   accent: string;
 };
 
-export type ThemeMode = "light" | "dark";
-
 type ThemeContextType = {
   theme: Theme;
   setTheme: (theme: Theme) => void;
-  mode: ThemeMode;
-  toggleMode: () => void;
 };
 
 const defaultTheme: Theme = {
@@ -31,81 +27,66 @@ const defaultTheme: Theme = {
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
-const THEME_KEY = "erp-theme";
-const MODE_KEY = "erp-theme-mode";
+/** Clé de la palette. L'ancienne clé `erp-theme` est migrée à la lecture. */
+const THEME_KEY = "pm-theme";
+const LEGACY_THEME_KEY = "erp-theme";
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(defaultTheme);
-  const [mode, setModeState] = useState<ThemeMode>("light");
 
-  // Restaurer le mode sauvegardé (ou suivre le système au 1er lancement)
-  useEffect(() => {
-    const saved = localStorage.getItem(MODE_KEY);
-    if (saved === "dark" || saved === "light") {
-      setModeState(saved);
-    } else if (window.matchMedia?.("(prefers-color-scheme: dark)").matches) {
-      setModeState("dark");
-    }
-  }, []);
-
-  // Appliquer la classe `dark` sur <html>
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", mode === "dark");
-  }, [mode]);
-
-  const toggleMode = () => {
-    setModeState((prev) => {
-      const next: ThemeMode = prev === "dark" ? "light" : "dark";
-      localStorage.setItem(MODE_KEY, next);
-      return next;
-    });
+  const apply = (palette: Theme) => {
+    const root = document.documentElement;
+    root.style.setProperty("--primary-hue", palette.primary);
+    root.style.setProperty("--secondary-hue", palette.secondary);
+    root.style.setProperty("--accent-hue", palette.accent);
   };
 
+  // Restaurer la palette sauvegardée (nouvelle clé, puis ancienne).
   useEffect(() => {
-    const saved = localStorage.getItem(THEME_KEY);
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (parsed.primary && parsed.secondary) {
-          setThemeState({ ...defaultTheme, ...parsed });
-        }
-      } catch {
-        // Ignore parse errors
+    const saved =
+      localStorage.getItem(THEME_KEY) ?? localStorage.getItem(LEGACY_THEME_KEY);
+    if (!saved) {
+      apply(defaultTheme);
+      return;
+    }
+    try {
+      const parsed = JSON.parse(saved) as Partial<Theme>;
+      if (parsed.primary && parsed.secondary) {
+        const merged = { ...defaultTheme, ...parsed };
+        setThemeState(merged);
+        apply(merged);
+        // Migration silencieuse vers la nouvelle clé.
+        localStorage.setItem(THEME_KEY, JSON.stringify(merged));
       }
+    } catch {
+      // Valeur illisible : on conserve la palette par défaut.
     }
   }, []);
 
   const setTheme = (newTheme: Theme) => {
     const merged = { ...defaultTheme, ...newTheme };
     setThemeState(merged);
+    apply(merged);
     localStorage.setItem(THEME_KEY, JSON.stringify(merged));
-
-    // Apply CSS variables
-    const root = document.documentElement;
-    root.style.setProperty("--primary-hue", merged.primary);
-    root.style.setProperty("--secondary-hue", merged.secondary);
-    root.style.setProperty("--accent-hue", merged.accent);
   };
 
-  useEffect(() => {
-    // Apply saved theme on mount
-    const root = document.documentElement;
-    root.style.setProperty("--primary-hue", theme.primary);
-    root.style.setProperty("--secondary-hue", theme.secondary);
-    root.style.setProperty("--accent-hue", theme.accent);
-  }, [theme]);
-
   return (
-    <ThemeContext.Provider value={{ theme, setTheme, mode, toggleMode }}>
+    <ThemeContext.Provider value={{ theme, setTheme }}>
       {children}
     </ThemeContext.Provider>
   );
 }
 
-export function useTheme() {
+/**
+ * Palette de couleurs courante (couleur de marque).
+ *
+ * Le MODE clair/sombre n'est plus géré ici : il appartient à `next-themes`
+ * (cf. `app/providers.tsx`), qui pose la classe `dark` sur `<html>`.
+ */
+export function usePalette() {
   const context = useContext(ThemeContext);
   if (!context) {
-    throw new Error("useTheme must be used within ThemeProvider");
+    throw new Error("usePalette must be used within ThemeProvider");
   }
   return context;
 }

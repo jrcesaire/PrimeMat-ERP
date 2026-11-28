@@ -11,6 +11,7 @@ from app.core.services.sequence_service import SequenceService
 from app.modules.payroll.models.employee import Employee
 from app.modules.payroll.schemas import EmployeeCreate, EmployeeUpdate
 from app.shared.enums import EmployeeStatus
+from app.shared.query import apply_sort, count_query
 
 
 def derive_tax_parts(marital_status: str | None, dependents: int | None) -> float:
@@ -39,26 +40,51 @@ class EmployeeService:
         self.session = session
 
     async def list(
-        self, skip: int = 0, limit: int = 100, search: str | None = None
+        self,
+        skip: int = 0,
+        limit: int = 100,
+        search: str | None = None,
+        sort: str | None = None,
+        order: str = "asc",
     ) -> list[Employee]:
         stmt = select(Employee).options(
             # Liste : les relations ne sont pas nécessaires (schéma de lecture).
             noload(Employee.contracts),
             noload(Employee.partner),
         )
-        if search:
-            like = f"%{search}%"
-            stmt = stmt.where(
-                or_(
-                    Employee.last_name.ilike(like),
-                    Employee.first_name.ilike(like),
-                    Employee.reference.ilike(like),
-                )
-            )
-        result = await self.session.execute(
-            stmt.order_by(Employee.id.desc()).offset(skip).limit(limit)
+        stmt = self._with_search(stmt, search)
+        stmt = apply_sort(
+            stmt,
+            {
+                "last_name": Employee.last_name,
+                "reference": Employee.reference,
+                "job_title": Employee.job_title,
+                "status": Employee.status,
+            },
+            sort,
+            order,
+            default_column=Employee.last_name,
         )
+        result = await self.session.execute(stmt.offset(skip).limit(limit))
         return list(result.scalars().all())
+
+    async def count(self, search: str | None = None) -> int:
+        """Nombre total de salariés (mêmes filtres que `list`)."""
+        stmt = self._with_search(select(Employee.id), search)
+        return int(await self.session.scalar(count_query(stmt)) or 0)
+
+    @staticmethod
+    def _with_search(stmt, search: str | None):
+        if not search:
+            return stmt
+        like = f"%{search}%"
+        return stmt.where(
+            or_(
+                Employee.last_name.ilike(like),
+                Employee.first_name.ilike(like),
+                Employee.reference.ilike(like),
+            )
+        )
 
     async def get(self, employee_id: int) -> Employee | None:
         return await self.session.get(Employee, employee_id)

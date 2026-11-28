@@ -5,12 +5,12 @@ Tâches asynchrones pour les sessions de caisse (Point de Vente).
     clôture automatique est atteinte (exécuté par Celery Beat).
 """
 
+import asyncio
+
 from celery import shared_task
 
+from app.core.database import AsyncSessionLocal
 from app.modules.sales.services.pos_session_service import PosSessionService
-from app.core.deps import get_session
-
-from . import SessionDep
 
 __all__ = [
     "auto_close_pos_sessions",
@@ -18,18 +18,11 @@ __all__ = [
 
 
 @shared_task(name="pos.auto_close_sessions")
-def auto_close_pos_sessions():
+def auto_close_pos_sessions() -> list[str]:
     """Ferme les sessions dont l'heure de clôture est atteinte."""
-    from app.core.deps import get_session
 
     async def _run() -> list[str]:
-        async for session in get_session():
-            service = PosSessionService(session)
-            closed_refs = await service.auto_close_sessions()
-            await session.close()
-        return []
+        async with AsyncSessionLocal() as session:
+            return await PosSessionService(session).auto_close_sessions()
 
-    import asyncio
-
-    asyncio.run(_run())
-    return []
+    return asyncio.run(_run())

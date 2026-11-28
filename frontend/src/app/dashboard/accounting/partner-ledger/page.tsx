@@ -38,15 +38,15 @@ export default function PartnerLedgerPage() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-[28px] font-semibold leading-tight text-ink">
+          <h1 className="text-page font-semibold leading-tight text-ink">
             Grand livre auxiliaire
           </h1>
-          <p className="text-sm text-muted">
+          <p className="text-body text-muted">
             Mouvements comptables d&apos;un tiers, avec solde progressif
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
-          <div className="flex rounded-md border border-line">
+          <div className="flex rounded-control border border-line">
             {(["customer", "supplier"] as const).map((t) => (
               <button
                 key={t}
@@ -55,9 +55,9 @@ export default function PartnerLedgerPage() {
                   setPartnerType(t);
                   setPartnerId("");
                 }}
-                className={`px-3 py-1.5 text-sm font-medium ${
+                className={`px-3 py-1.5 text-body font-medium ${
                   partnerType === t
-                    ? "rounded bg-gray-900 text-white"
+                    ? "rounded bg-[var(--btn-primary-bg)] text-white"
                     : "text-muted hover:text-ink"
                 }`}
               >
@@ -66,11 +66,11 @@ export default function PartnerLedgerPage() {
             ))}
           </div>
           <div>
-            <label className="mb-1 block text-xs text-muted">Tiers</label>
+            <label className="mb-1 block text-small text-muted">Tiers</label>
             <select
               value={partnerId}
               onChange={(e) => setPartnerId(e.target.value)}
-              className="h-10 w-64 rounded-md border border-line bg-surface px-2 text-sm"
+              className="h-10 w-64 rounded-control border border-line bg-surface px-2 text-body"
             >
               <option value="">— sélectionner un tiers —</option>
               {partners.map((p) => (
@@ -81,7 +81,7 @@ export default function PartnerLedgerPage() {
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-xs text-muted">Du</label>
+            <label className="mb-1 block text-small text-muted">Du</label>
             <Input
               type="date"
               value={dateFrom}
@@ -90,7 +90,7 @@ export default function PartnerLedgerPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-muted">Au</label>
+            <label className="mb-1 block text-small text-muted">Au</label>
             <Input
               type="date"
               value={dateTo}
@@ -104,43 +104,43 @@ export default function PartnerLedgerPage() {
       <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardDescription>Solde d&apos;ouverture</CardDescription>
-          <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-ink">
+          <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-ink">
             {data ? formatCurrency(data.opening_balance) : "—"}
           </p>
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 text-small text-muted">
             {data ? data.partner_name : "Sélectionnez un tiers"}
           </p>
         </Card>
         <Card>
           <CardDescription>Débit de la période</CardDescription>
-          <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-ink">
+          <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-ink">
             {data ? formatCurrency(data.total_debit) : "—"}
           </p>
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 text-small text-muted">
             Factures et débits du tiers
           </p>
         </Card>
         <Card>
           <CardDescription>Crédit de la période</CardDescription>
-          <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-ink">
+          <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-ink">
             {data ? formatCurrency(data.total_credit) : "—"}
           </p>
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 text-small text-muted">
             Règlements et avoirs
           </p>
         </Card>
         <Card>
           <CardDescription>Solde de clôture</CardDescription>
           <p
-            className={`mt-1 text-[28px] font-semibold leading-tight tabular-nums ${
+            className={`mt-1 text-page font-semibold leading-tight tabular-nums ${
               data && data.closing_balance > 0
-                ? "text-amber-600"
+                ? "text-warning"
                 : "text-ink"
             }`}
           >
             {data ? formatCurrency(data.closing_balance) : "—"}
           </p>
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 text-small text-muted">
             {data
               ? data.closing_balance > 0
                 ? partnerType === "customer"
@@ -157,13 +157,13 @@ export default function PartnerLedgerPage() {
       <Card className="overflow-x-auto p-0">
         <div className="border-b border-line px-4 py-3">
           <h2 className="font-semibold text-ink">Mouvements</h2>
-          <p className="text-xs text-muted">
+          <p className="text-small text-muted">
             Écritures publiées portant ce tiers, du plus ancien au plus récent.
           </p>
         </div>
-        <table className="w-full text-sm">
+        <table className="w-full text-body">
           <thead>
-            <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
+            <tr className="border-b border-line text-left text-micro font-semibold uppercase tracking-[0.06em] text-muted [&_th]:font-semibold">
               <th className="px-4 py-2">Date</th>
               <th className="px-3 py-2">Référence</th>
               <th className="px-3 py-2">Journal</th>
@@ -174,7 +174,7 @@ export default function PartnerLedgerPage() {
               <th className="px-4 py-2 text-right">Solde</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-50">
+          <tbody className="divide-y divide-line">
             {!partnerId && (
               <tr>
                 <td colSpan={8} className="px-4 py-10 text-center text-faint">
@@ -202,15 +202,15 @@ export default function PartnerLedgerPage() {
                 <td className="px-4 py-2 tabular-nums text-muted">
                   {formatDate(l.entry_date)}
                 </td>
-                <td className="px-3 py-2 font-mono text-xs text-muted">
+                <td className="px-3 py-2 font-mono text-small text-muted">
                   {l.reference}
                 </td>
                 <td className="px-3 py-2">
-                  <span className="rounded bg-subtle px-2 py-0.5 text-xs font-medium text-muted">
+                  <span className="rounded bg-subtle px-2 py-0.5 text-small font-medium text-muted">
                     {l.journal_code}
                   </span>
                 </td>
-                <td className="px-3 py-2 font-mono text-xs text-muted">
+                <td className="px-3 py-2 font-mono text-small text-muted">
                   {l.account_code}
                 </td>
                 <td className="px-3 py-2 text-muted">{l.label ?? "—"}</td>

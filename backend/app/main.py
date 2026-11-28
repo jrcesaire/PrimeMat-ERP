@@ -16,6 +16,7 @@ from contextlib import asynccontextmanager
 import sentry_sdk
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.api.api import api_router, include_module_routers
 from app.core.config import settings
@@ -80,6 +81,15 @@ async def lifespan(app: FastAPI):
     except Exception:  # pragma: no cover — défensif (DB indisponible)
         logger.exception("Synchronisation des structures de paie impossible")
 
+    # Unités de mesure du catalogue : même logique — une base existante n'a pas
+    # reçu le seed initial, et le formulaire produit a besoin d'options.
+    try:
+        from app.core.services.seed_service import sync_catalogue_defaults
+
+        await sync_catalogue_defaults()
+    except Exception:  # pragma: no cover — défensif (DB indisponible)
+        logger.exception("Synchronisation des unités de mesure impossible")
+
     # Charge les modules activés
     registry = ModuleRegistry()
     await registry.load_modules()
@@ -132,12 +142,25 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
     # Le frontend lit le nom du rapport (« Devis - DEV-000019.pdf ») pour
-    # nommer le fichier enregistré : en-tête exposé au JS en cross-origin.
-    expose_headers=["Content-Disposition"],
+    # nommer le fichier enregistré, et le total de pagination des listes :
+    # en-têtes exposés au JS en cross-origin.
+    expose_headers=["Content-Disposition", "X-Total-Count"],
 )
 
 # Routes
 app.include_router(api_router, prefix=settings.api_v1_prefix)
+
+# Fichiers téléversés (logos, photos produits) : le stockage local renvoie des
+# URL `/files/<clé>` ; sans ce montage, elles répondraient 404. nginx proxifie
+# `/files/` vers le backend. Un stockage S3/MinIO reste possible en parallèle.
+from app.core.storage.local import LocalStorage  # noqa: E402
+
+_local_storage = LocalStorage()
+app.mount(
+    "/files",
+    StaticFiles(directory=_local_storage.base_path),
+    name="files",
+)
 
 
 @app.get("/health")

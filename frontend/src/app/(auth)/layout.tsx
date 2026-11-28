@@ -13,7 +13,7 @@ const poppins = Poppins({
 
 export default function AuthLayout({ children }: { children: ReactNode }) {
   return (
-    <div className={`${poppins.className} min-h-screen bg-white`}>
+    <div className={`${poppins.className} min-h-screen bg-surface`}>
       {children}
     </div>
   );

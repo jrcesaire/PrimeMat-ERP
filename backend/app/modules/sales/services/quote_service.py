@@ -23,7 +23,9 @@ from sqlalchemy.orm import selectinload
 from app.core.services.sequence_service import SequenceService
 from app.shared.events import event_bus
 from app.modules.catalogue.models.product import Product
-from app.modules.catalogue.models.variant import ProductVariant
+from app.modules.catalogue.models.variant import ProductPropertyValue, ProductVariant
+from app.modules.catalogue.services.product_service import CatalogueService
+from app.modules.catalogue.services.variant_pricing import resolve_prices
 from app.modules.crm.models.partner import Partner
 from app.modules.sales.models.order import OrderLineCut, SalesOrder, SalesOrderLine
 from app.modules.sales.models.quote import Quote, QuoteLine, QuoteLineCut
@@ -102,6 +104,14 @@ async def _resolve_salesperson_id(
     return user.id
 
 
+def _clean_text(value: str | None) -> str | None:
+    """Normalise un texte libre facultatif (chaîne vide → ``None``)."""
+    if value is None:
+        return None
+    text = value.strip()
+    return text or None
+
+
 def _plus_one_month(d: date) -> date:
     """Date + 1 mois (jour clampé à la fin du mois cible : 31/01 → 28/02)."""
     y, m = (d.year + 1, 1) if d.month == 12 else (d.year, d.month + 1)
@@ -134,7 +144,14 @@ async def prepare_line_data(
 
     # Variante (optionnelle) : doit appartenir au produit et être active.
     variant: ProductVariant | None = None
-    if data.variant_id is not None:
+    #: Valeurs cochées sur la ligne (cases à cocher) — produit scalaire.
+    value_ids: list[int] = list(getattr(data, "variant_value_ids", None) or [])
+    if value_ids:
+        # Le vendeur coche « 0,30 mm » + « Bleu » : la combinaison est résolue
+        # (ou créée) côté serveur, elle n'a pas besoin d'avoir été générée.
+        variant = await CatalogueService(session).resolve_variant(product, value_ids)
+        payload["variant_id"] = variant.id if variant is not None else None
+    elif data.variant_id is not None:
         variant = await session.get(ProductVariant, data.variant_id)
         if variant is None or variant.product_id != product.id:
             raise ValueError(
@@ -168,20 +185,26 @@ async def prepare_line_data(
             {"quantity": float(data.quantity or 1), "length": float(product.unit_length)}
         ]
 
-    # Prix par défaut : la variante prime sur le produit de base.
+    # Prix : base + écarts des valeurs cochées, sauf prix absolu posé sur la
+    # combinaison (exception commerciale). Sans attribut coché, prix de base.
+    price_values: list[ProductPropertyValue] = []
+    if value_ids:
+        price_values = list((await session.execute(
+            select(ProductPropertyValue).where(ProductPropertyValue.id.in_(value_ids))
+        )).scalars().all())
+    resolved = resolve_prices(
+        base_unit_price=product.selling_price,
+        base_price_per_meter=product.price_per_meter,
+        base_purchase_price=product.purchase_price,
+        values=price_values,
+        override_unit_price=variant.selling_price if variant else None,
+        override_price_per_meter=variant.price_per_meter if variant else None,
+    )
     if not payload.get("unit_price"):
-        if payload["sell_by_length"]:
-            payload["unit_price"] = float(
-                (variant.price_per_meter if variant else None)
-                or product.price_per_meter
-                or 0
-            )
-        else:
-            payload["unit_price"] = float(
-                (variant.selling_price if variant else None)
-                or product.selling_price
-                or 0
-            )
+        default_price = (
+            resolved.price_per_meter if payload["sell_by_length"] else resolved.unit_price
+        )
+        payload["unit_price"] = float(default_price or 0)
 
     # Validations des sous-lignes de coupe
     if payload["sell_by_length"]:
@@ -265,6 +288,7 @@ class QuoteService:
         tax_percent: float = 0,
         global_discount: float | None = None,
         shipping: float | None = None,
+        shipping_included: bool | None = None,
     ) -> None:
         """Calcule les totaux du devis.
 
@@ -272,24 +296,39 @@ class QuoteService:
           remises par ligne)
         - ``discount_amount`` : remise globale (montant fixe)
         - ``tax_amount``     : TVA appliquée sur (HT − remise globale)
+        - ``shipping_included``: expédition offerte → ``shipping_amount`` = 0
         - ``shipping_amount``: frais d'expédition forfaitaires
         - ``amount_total``   : HT − remise globale + TVA + expédition
 
         L'expédition est ajoutée **après** la remise globale : elle n'est donc
         jamais remisée (et n'entre pas dans l'assiette de TVA), ce qui la place
-        juste avant le total sur le document.
+        juste avant le total sur le document. Quand elle est « incluse »
+        (port offert), le montant est forcé à 0 : le document imprime
+        « Expédition : Incluse » sans rien ajouter au total.
         """
         untaxed = sum(float(l.subtotal or 0) for l in quote.lines)
         discount = max(float(global_discount or 0), 0)
-        shipping_cost = max(
-            float(shipping if shipping is not None else quote.shipping_amount or 0),
-            0,
+        included = bool(
+            shipping_included
+            if shipping_included is not None
+            else getattr(quote, "shipping_included", False)
+        )
+        shipping_cost = (
+            0.0
+            if included
+            else max(
+                float(
+                    shipping if shipping is not None else quote.shipping_amount or 0
+                ),
+                0,
+            )
         )
         base = max(untaxed - discount, 0)
         tax = base * float(tax_percent or 0) / 100
 
         quote.amount_untaxed = untaxed
         quote.discount_amount = discount
+        quote.shipping_included = included
         quote.shipping_amount = shipping_cost
         quote.tax_amount = tax
         quote.amount_total = base + tax + shipping_cost
@@ -321,6 +360,7 @@ class QuoteService:
             reference=reference,
             partner_id=data.partner_id,
             site_id=data.site_id,
+            billing_address=_clean_text(data.billing_address),
             salesperson_id=await _resolve_salesperson_id(
                 self.session, data.salesperson_id, current_user
             ),
@@ -334,8 +374,18 @@ class QuoteService:
             prepared = await prepare_line_data(self.session, line_data)
             quote.lines.append(build_quote_line(prepared))
         self._merge_metadata(quote, data.payment_term, data.customer_reference)
+        # Le taux de TVA pilote le recalcul des totaux à chaque réouverture :
+        # stocké comme lors d'une mise à jour, sinon un devis rouvert
+        # repartirait à 0 % — et l'enregistrement automatique effacerait la TVA.
+        meta = dict(quote.metadata_json or {})
+        meta["tax_percent"] = data.tax_percent
+        quote.metadata_json = meta
         self._recompute_totals(
-            quote, data.tax_percent, data.discount_amount, data.shipping_amount
+            quote,
+            data.tax_percent,
+            data.discount_amount,
+            data.shipping_amount,
+            data.shipping_included,
         )
 
         # Le document hérite du tenant de son partenaire
@@ -388,6 +438,8 @@ class QuoteService:
             quote.partner_id = data.partner_id
         if data.site_id is not None:
             quote.site_id = data.site_id
+        if "billing_address" in data.model_fields_set:
+            quote.billing_address = _clean_text(data.billing_address)
         if data.quote_date is not None:
             quote.quote_date = data.quote_date
         if data.valid_until is not None:
@@ -424,6 +476,7 @@ class QuoteService:
             data.discount_amount is not None
             or data.tax_percent is not None
             or data.shipping_amount is not None
+            or data.shipping_included is not None
             or recompute
         ):
             self._recompute_totals(
@@ -437,6 +490,9 @@ class QuoteService:
                 data.shipping_amount
                 if data.shipping_amount is not None
                 else float(quote.shipping_amount or 0),
+                data.shipping_included
+                if data.shipping_included is not None
+                else bool(quote.shipping_included),
             )
             if data.tax_percent is not None:
                 meta = dict(quote.metadata_json or {})
@@ -622,6 +678,7 @@ class QuoteService:
             reference=await self.sequences.next_value("order", "COM"),
             partner_id=quote.partner_id,
             site_id=quote.site_id,
+            billing_address=quote.billing_address,
             quote_id=quote.id,
             currency_code=quote.currency_code,
             salesperson_id=quote.salesperson_id,
@@ -634,7 +691,10 @@ class QuoteService:
         order.tax_amount = quote.tax_amount
         # Les frais d'expédition suivent le devis : le total de la commande
         # reste cohérent avec celui du devis (HT − remise + TVA + expédition).
-        order.shipping_amount = float(quote.shipping_amount or 0)
+        # Une expédition « incluse » n'ajoute rien : aucun frais à reporter.
+        order.shipping_amount = (
+            0.0 if quote.shipping_included else float(quote.shipping_amount or 0)
+        )
         order.amount_total = quote.amount_total
         # La commande hérite du tenant du devis
         order.company_id = quote.company_id

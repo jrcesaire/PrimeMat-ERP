@@ -16,7 +16,10 @@ from sqlalchemy.orm import selectinload
 
 from app.core.services.sequence_service import SequenceService
 from app.shared.events import event_bus
-from app.modules.catalogue.models.variant import ProductVariant
+from app.modules.catalogue.models.product import Product
+from app.modules.catalogue.models.variant import ProductPropertyValue, ProductVariant
+from app.modules.catalogue.services.product_service import CatalogueService
+from app.modules.catalogue.services.variant_pricing import resolve_prices
 from app.modules.sales.models.order import OrderLineCut, SalesOrder, SalesOrderLine
 from app.modules.sales.schemas import (
     OrderLineCreate,
@@ -35,21 +38,59 @@ class OrderService:
         self.sequences = SequenceService(session)
 
     async def _build_line(self, data: OrderLineCreate) -> SalesOrderLine:
-        # Variante (optionnelle) : libellé résolu depuis la base.
-        variant_name: str | None = None
-        if data.variant_id is not None:
+        """Construit une ligne de commande — mêmes règles que le devis.
+
+        La variante peut venir d'un identifiant (devis converti, ligne reprise)
+        ou des **cases cochées** : la combinaison est alors résolue, voire
+        créée, et le prix applique la même règle que le devis (base + écarts,
+        prix absolu de variante prioritaire).
+        """
+        product = (
+            await self.session.get(Product, data.product_id)
+            if data.product_id is not None
+            else None
+        )
+
+        variant: ProductVariant | None = None
+        value_ids = list(getattr(data, "variant_value_ids", None) or [])
+        if value_ids and product is not None:
+            variant = await CatalogueService(self.session).resolve_variant(
+                product, value_ids
+            )
+        elif data.variant_id is not None:
             variant = await self.session.get(ProductVariant, data.variant_id)
-            if variant is not None:
-                variant_name = variant.name_suffix
+
+        unit_price = float(data.unit_price or 0)
+        if not unit_price and product is not None:
+            price_values: list[ProductPropertyValue] = []
+            if value_ids:
+                price_values = list((await self.session.execute(
+                    select(ProductPropertyValue).where(
+                        ProductPropertyValue.id.in_(value_ids)
+                    )
+                )).scalars().all())
+            resolved = resolve_prices(
+                base_unit_price=product.selling_price,
+                base_price_per_meter=product.price_per_meter,
+                base_purchase_price=product.purchase_price,
+                values=price_values,
+                override_unit_price=variant.selling_price if variant else None,
+                override_price_per_meter=variant.price_per_meter if variant else None,
+            )
+            unit_price = float(
+                (resolved.price_per_meter if data.sell_by_length else resolved.unit_price)
+                or 0
+            )
+
         line = SalesOrderLine(
             product_id=data.product_id,
-            variant_id=data.variant_id,
-            variant_name=variant_name,
+            variant_id=variant.id if variant is not None else data.variant_id,
+            variant_name=variant.name_suffix if variant is not None else None,
             description=data.description,
             quantity_ordered=data.quantity_ordered,
             unit=data.unit,
             sell_by_length=data.sell_by_length,
-            unit_price=data.unit_price,
+            unit_price=unit_price,
             purchase_price=data.purchase_price,
             discount_percent=data.discount_percent,
         )
@@ -65,14 +106,14 @@ class OrderService:
                     )
                 )
                 total_len += cut.quantity * cut.length
-                price = cut.unit_price if cut.unit_price is not None else data.unit_price
+                price = cut.unit_price if cut.unit_price is not None else unit_price
                 raw += cut.quantity * cut.length * float(price)
             line.total_length = total_len
             line.subtotal = raw * (1 - data.discount_percent / 100)
         else:
             line.total_length = data.quantity_ordered
             line.subtotal = (
-                data.quantity_ordered * data.unit_price
+                data.quantity_ordered * unit_price
                 * (1 - data.discount_percent / 100)
             )
         return line

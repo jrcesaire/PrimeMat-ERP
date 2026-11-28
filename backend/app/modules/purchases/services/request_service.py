@@ -29,6 +29,7 @@ from app.modules.purchases.schemas import (
     PurchaseRequestUpdate,
 )
 from app.shared.enums import PurchaseRequestStatus
+from app.shared.query import apply_sort, count_query
 
 logger = logging.getLogger(__name__)
 
@@ -64,19 +65,46 @@ class RequestService:
         limit: int = 100,
         status: str | None = None,
         requester_id: int | None = None,
+        sort: str | None = None,
+        order: str = "desc",
     ) -> list[PurchaseRequest]:
         stmt = select(PurchaseRequest).options(
             selectinload(PurchaseRequest.lines),
             selectinload(PurchaseRequest.supplier),
             selectinload(PurchaseRequest.requester),
         )
+        stmt = self._filtered(stmt, status, requester_id)
+        if sort:
+            stmt = apply_sort(
+                stmt,
+                {
+                    "number": PurchaseRequest.number,
+                    "request_date": PurchaseRequest.request_date,
+                    "priority": PurchaseRequest.priority,
+                    "status": PurchaseRequest.status,
+                },
+                sort,
+                order,
+            )
+        else:
+            stmt = stmt.order_by(PurchaseRequest.id.desc())
+        result = await self.session.execute(stmt.offset(skip).limit(limit))
+        return list(result.scalars().all())
+
+    async def count_requests(
+        self, status: str | None = None, requester_id: int | None = None
+    ) -> int:
+        """Nombre total de demandes d'achat (mêmes filtres que `list_requests`)."""
+        stmt = self._filtered(select(PurchaseRequest.id), status, requester_id)
+        return int(await self.session.scalar(count_query(stmt)) or 0)
+
+    @staticmethod
+    def _filtered(stmt, status: str | None, requester_id: int | None):
         if status:
             stmt = stmt.where(PurchaseRequest.status == status)
         if requester_id:
             stmt = stmt.where(PurchaseRequest.requester_id == requester_id)
-        stmt = stmt.order_by(PurchaseRequest.id.desc()).offset(skip).limit(limit)
-        result = await self.session.execute(stmt)
-        return list(result.scalars().all())
+        return stmt
 
     async def get_request(self, request_id: int) -> PurchaseRequest | None:
         stmt = (

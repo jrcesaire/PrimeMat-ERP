@@ -102,9 +102,9 @@ export function ProductSearchAdd({ onAdd, categoryId }: Props) {
         placeholder="Tapez le nom du produit (ex. ciment, fer à béton…)"
       />
       {open && (
-        <div className="absolute z-20 mt-1 w-full rounded-md border border-line bg-surface shadow-lg">
+        <div className="absolute z-20 mt-1 w-full rounded-control border border-line bg-surface shadow-lg">
           {results.length === 0 && (
-            <p className="px-3 py-2 text-sm text-muted">Aucun produit trouvé.</p>
+            <p className="px-3 py-2 text-body text-muted">Aucun produit trouvé.</p>
           )}
           {results.map((p, i) => (
             <button
@@ -112,15 +112,15 @@ export function ProductSearchAdd({ onAdd, categoryId }: Props) {
               type="button"
               onClick={() => add(p)}
               onMouseEnter={() => setHighlight(i)}
-              className={`flex w-full items-center justify-between px-3 py-2 text-left text-sm ${
+              className={`flex w-full items-center justify-between px-3 py-2 text-left text-body ${
                 i === highlight ? "bg-info-soft" : "hover:bg-subtle"
               }`}
             >
               <span className="font-medium text-ink">
                 {p.name}
-                <span className="ml-2 text-xs text-faint">{p.reference}</span>
+                <span className="ml-2 text-small text-faint">{p.reference}</span>
               </span>
-              <span className="text-xs text-muted">
+              <span className="text-small text-muted">
                 {p.sell_by_length
                   ? `${formatCurrency(p.price_per_meter ?? 0)}/ml`
                   : formatCurrency(p.selling_price ?? 0)}

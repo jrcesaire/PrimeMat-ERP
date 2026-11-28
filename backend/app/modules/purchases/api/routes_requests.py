@@ -12,9 +12,12 @@ API Routes Demandes d'Achat (DA).
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.api.deps import SessionDep
+from app.shared.pagination import set_total_count
 from app.core.dependencies.auth import get_current_active_user
 from app.core.models.user import User
 from app.core.dependencies.permissions import require_permission
@@ -39,16 +42,30 @@ require_delete = require_permission("purchase_request", "delete")
 @router.get("/requests", response_model=list[PurchaseRequestRead])
 async def list_requests(
     session: SessionDep,
+    response: Response,
     skip: int = 0,
     limit: int = 100,
     status: str | None = None,
     requester_id: int | None = None,
+    sort: Literal["number", "request_date", "priority", "status"] | None = None,
+    order: Literal["asc", "desc"] = "desc",
     _: None = Depends(require_view),
 ):
+    """Demandes d'achat (total dans ``X-Total-Count``), triables (lot L1)."""
     service = RequestService(session)
-    return await service.list_requests(
-        skip=skip, limit=limit, status=status, requester_id=requester_id
+    requests = await service.list_requests(
+        skip=skip,
+        limit=limit,
+        status=status,
+        requester_id=requester_id,
+        sort=sort,
+        order=order,
     )
+    set_total_count(
+        response,
+        await service.count_requests(status=status, requester_id=requester_id),
+    )
+    return requests
 
 
 @router.get("/requests/{request_id}", response_model=PurchaseRequestRead)

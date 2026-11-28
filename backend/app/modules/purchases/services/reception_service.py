@@ -25,6 +25,7 @@ from app.modules.purchases.models import (
 from app.modules.purchases.schemas import PurchaseReceptionCreate
 from app.modules.stock.services.stock_service import StockService
 from app.shared.enums import PurchaseOrderStatus, PurchaseReceptionStatus
+from app.shared.query import apply_sort, count_query
 
 logger = logging.getLogger(__name__)
 
@@ -45,19 +46,45 @@ class ReceptionService:
         limit: int = 100,
         order_id: int | None = None,
         status: str | None = None,
+        sort: str | None = None,
+        order: str = "desc",
     ) -> list[PurchaseReception]:
         stmt = select(PurchaseReception).options(
             selectinload(PurchaseReception.lines),
             selectinload(PurchaseReception.order),
             selectinload(PurchaseReception.warehouse),
         )
+        stmt = self._filtered(stmt, order_id, status)
+        if sort:
+            stmt = apply_sort(
+                stmt,
+                {
+                    "number": PurchaseReception.number,
+                    "reception_date": PurchaseReception.reception_date,
+                    "status": PurchaseReception.status,
+                },
+                sort,
+                order,
+            )
+        else:
+            stmt = stmt.order_by(PurchaseReception.id.desc())
+        result = await self.session.execute(stmt.offset(skip).limit(limit))
+        return list(result.scalars().all())
+
+    async def count_receptions(
+        self, order_id: int | None = None, status: str | None = None
+    ) -> int:
+        """Nombre total de bons de réception (mêmes filtres que `list_receptions`)."""
+        stmt = self._filtered(select(PurchaseReception.id), order_id, status)
+        return int(await self.session.scalar(count_query(stmt)) or 0)
+
+    @staticmethod
+    def _filtered(stmt, order_id: int | None, status: str | None):
         if order_id:
             stmt = stmt.where(PurchaseReception.order_id == order_id)
         if status:
             stmt = stmt.where(PurchaseReception.status == status)
-        stmt = stmt.order_by(PurchaseReception.id.desc()).offset(skip).limit(limit)
-        result = await self.session.execute(stmt)
-        return list(result.scalars().all())
+        return stmt
 
     async def get_reception(self, reception_id: int) -> PurchaseReception | None:
         stmt = (

@@ -16,7 +16,7 @@ import { printCnpsReturn, printItsReturn } from "@/lib/api/pdf";
 import { formatCurrency } from "@/lib/utils";
 
 const inputCls =
-  "rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none";
+  "rounded-control border border-line px-3 py-2 text-body focus:border-line focus:outline-none";
 
 export default function DeclarationsPage() {
   const { data: periods = [] } = usePayrollPeriods();
@@ -33,7 +33,7 @@ export default function DeclarationsPage() {
 
       <Card className="flex flex-wrap items-end gap-3 p-5">
         <div>
-          <label className="mb-1 block text-xs text-slate-500">Période de paie</label>
+          <label className="mb-1 block text-small text-muted">Période de paie</label>
           <select
             className={inputCls}
             value={periodId ?? ""}
@@ -63,15 +63,15 @@ export default function DeclarationsPage() {
 
       {cnps && (
         <Card className="p-0">
-          <div className="border-b border-slate-100 px-5 py-3">
+          <div className="border-b border-line px-5 py-3">
             <h3 className="font-semibold">Bordereau CNPS</h3>
-            <p className="text-xs text-slate-500">
+            <p className="text-small text-muted">
               Base cotisable : {formatCurrency(cnps.base)} — effectif :{" "}
               {cnps.employee_count} salarié(s).
             </p>
           </div>
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+          <table className="w-full text-body">
+            <thead className="bg-subtle text-left text-micro uppercase tracking-[0.06em] text-muted">
               <tr>
                 <th className="px-4 py-2">Organisme</th>
                 <th className="px-4 py-2 text-right">Part salariale</th>
@@ -81,14 +81,14 @@ export default function DeclarationsPage() {
             </thead>
             <tbody>
               {cnps.registers.map((reg) => (
-                <tr key={reg.code} className="border-t border-slate-100">
-                  <td className="px-4 py-2">{reg.name} <span className="text-slate-400">({reg.code})</span></td>
+                <tr key={reg.code} className="border-t border-line">
+                  <td className="px-4 py-2">{reg.name} <span className="text-faint">({reg.code})</span></td>
                   <td className="px-4 py-2 text-right">{formatCurrency(reg.employee)}</td>
                   <td className="px-4 py-2 text-right">{formatCurrency(reg.employer)}</td>
                   <td className="px-4 py-2 text-right font-semibold">{formatCurrency(reg.total)}</td>
                 </tr>
               ))}
-              <tr className="border-t border-slate-200 bg-slate-900 text-white">
+              <tr className="border-t border-line bg-ink text-white">
                 <td className="px-4 py-2 font-semibold">TOTAL À VERSER</td>
                 <td className="px-4 py-2 text-right">{formatCurrency(cnps.employee_total)}</td>
                 <td className="px-4 py-2 text-right">{formatCurrency(cnps.employer_total)}</td>
@@ -101,14 +101,14 @@ export default function DeclarationsPage() {
 
       {its && (
         <Card className="p-0">
-          <div className="border-b border-slate-100 px-5 py-3">
+          <div className="border-b border-line px-5 py-3">
             <h3 className="font-semibold">État ITS</h3>
-            <p className="text-xs text-slate-500">
+            <p className="text-small text-muted">
               Total retenu : {formatCurrency(its.total_its)} sur {its.employee_count} salarié(s).
             </p>
           </div>
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+          <table className="w-full text-body">
+            <thead className="bg-subtle text-left text-micro uppercase tracking-[0.06em] text-muted">
               <tr>
                 <th className="px-4 py-2">Salarié</th>
                 <th className="px-4 py-2 text-right">Parts</th>
@@ -118,7 +118,7 @@ export default function DeclarationsPage() {
             </thead>
             <tbody>
               {its.lines.map((line) => (
-                <tr key={line.employee_id} className="border-t border-slate-100">
+                <tr key={line.employee_id} className="border-t border-line">
                   <td className="px-4 py-2">{line.employee}</td>
                   <td className="px-4 py-2 text-right">{line.parts}</td>
                   <td className="px-4 py-2 text-right">{formatCurrency(line.gross)}</td>
@@ -131,7 +131,7 @@ export default function DeclarationsPage() {
       )}
 
       {!periodId && (
-        <p className="text-sm text-slate-400">
+        <p className="text-body text-faint">
           Sélectionnez une période pour afficher les déclarations.
         </p>
       )}

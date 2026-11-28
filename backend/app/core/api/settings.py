@@ -387,6 +387,26 @@ async def set_watermark_saturation(
     return {"status": "ok", "saturation": body.value}
 
 
+@router.get("/invoice-templates")
+async def list_invoice_templates(
+    _: User = Depends(get_current_active_user),
+):
+    """Modèles de facture disponibles (clé stable + libellé affiché).
+
+    Déclaré **avant** ``/{key}`` : sinon « invoice-templates » serait capturé
+    comme une clé de paramètre.
+    """
+    from app.core.documents.templates import (
+        DEFAULT_INVOICE_TEMPLATE,
+        invoice_template_options,
+    )
+
+    return {
+        "default": DEFAULT_INVOICE_TEMPLATE,
+        "templates": invoice_template_options(),
+    }
+
+
 @router.get("/{key}")
 async def get_setting(
     session: SessionDep,

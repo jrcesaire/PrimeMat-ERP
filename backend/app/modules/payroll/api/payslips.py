@@ -4,8 +4,9 @@ from __future__ import annotations
 import asyncio
 import io
 from datetime import date
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
@@ -14,6 +15,7 @@ from app.core.dependencies.permissions import require_permission
 from app.core.models.user import User
 from app.modules.payroll.schemas import InputCreate, PayslipRead, WorkedDayCreate
 from app.modules.payroll.services.payslip_service import PayslipService
+from app.shared.pagination import set_total_count
 
 router = APIRouter()
 
@@ -28,15 +30,28 @@ class PayslipCreate(BaseModel):
 @router.get("/payslips", response_model=list[PayslipRead])
 async def list_payslips(
     session: SessionDep,
+    response: Response,
     skip: int = 0,
     limit: int = 100,
     run_id: int | None = None,
     employee_id: int | None = None,
+    sort: Literal["number", "date_from", "gross", "net_wage", "state"] | None = None,
+    order: Literal["asc", "desc"] = "desc",
     _: User = Depends(require_permission("payslip", "view")),
 ):
-    return await PayslipService(session).list_payslips(
-        skip=skip, limit=limit, run_id=run_id, employee_id=employee_id
+    service = PayslipService(session)
+    payslips = await service.list_payslips(
+        skip=skip,
+        limit=limit,
+        run_id=run_id,
+        employee_id=employee_id,
+        sort=sort,
+        order=order,
     )
+    set_total_count(
+        response, await service.count_payslips(run_id=run_id, employee_id=employee_id)
+    )
+    return payslips
 
 
 @router.post(

@@ -34,6 +34,11 @@ class StockLevelRead(BaseModel):
     quantity_reserved: float
     quantity_incoming: float
     available: float
+    # Enrichissements de liste (lot L1) — évitent au frontend de reconstituer
+    # les libellés à partir d'un catalogue tronqué.
+    product_name: str | None = None
+    product_reference: str | None = None
+    warehouse_name: str | None = None
 
 
 class MovementCreate(BaseModel):

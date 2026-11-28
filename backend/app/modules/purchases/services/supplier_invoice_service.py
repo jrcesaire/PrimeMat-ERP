@@ -39,6 +39,7 @@ from app.modules.purchases.schemas import (
     SupplierInvoiceUpdate,
 )
 from app.shared.enums import SupplierInvoiceStatus
+from app.shared.query import apply_sort, count_query
 
 logger = logging.getLogger(__name__)
 
@@ -118,21 +119,49 @@ class SupplierInvoiceService:
         limit: int = 100,
         status: str | None = None,
         supplier_id: int | None = None,
+        sort: str | None = None,
+        order: str = "desc",
     ) -> list[SupplierInvoice]:
         stmt = select(SupplierInvoice).options(
             selectinload(SupplierInvoice.lines),
             selectinload(SupplierInvoice.supplier),
         )
-        if status:
-            stmt = stmt.where(SupplierInvoice.status == status)
-        if supplier_id:
-            stmt = stmt.where(SupplierInvoice.supplier_id == supplier_id)
-        stmt = stmt.order_by(SupplierInvoice.id.desc()).offset(skip).limit(limit)
-        result = await self.session.execute(stmt)
+        stmt = self._filtered(stmt, status, supplier_id)
+        if sort:
+            stmt = apply_sort(
+                stmt,
+                {
+                    "reference": SupplierInvoice.reference,
+                    "invoice_date": SupplierInvoice.invoice_date,
+                    "due_date": SupplierInvoice.due_date,
+                    "amount_total": SupplierInvoice.amount_total,
+                    "status": SupplierInvoice.status,
+                },
+                sort,
+                order,
+            )
+        else:
+            stmt = stmt.order_by(SupplierInvoice.id.desc())
+        result = await self.session.execute(stmt.offset(skip).limit(limit))
         invoices = list(result.scalars().all())
         for inv in invoices:
             await self.attach_tva_warning(inv)
         return invoices
+
+    async def count_invoices(
+        self, status: str | None = None, supplier_id: int | None = None
+    ) -> int:
+        """Nombre total de factures fournisseur (mêmes filtres que `list_invoices`)."""
+        stmt = self._filtered(select(SupplierInvoice.id), status, supplier_id)
+        return int(await self.session.scalar(count_query(stmt)) or 0)
+
+    @staticmethod
+    def _filtered(stmt, status: str | None, supplier_id: int | None):
+        if status:
+            stmt = stmt.where(SupplierInvoice.status == status)
+        if supplier_id:
+            stmt = stmt.where(SupplierInvoice.supplier_id == supplier_id)
+        return stmt
 
     async def get_invoice(self, invoice_id: int) -> SupplierInvoice | None:
         stmt = (

@@ -194,16 +194,16 @@ interface PayOverlayProps {
 function PayOverlay(p: PayOverlayProps) {
   return (
     <div
-      className="w-full max-w-md space-y-4 rounded-lg bg-surface p-6 shadow-xl"
+      className="w-full max-w-md space-y-4 rounded-card bg-surface p-6 shadow-xl"
       onClick={(e) => e.stopPropagation()}
       role="dialog"
       aria-label="Enregistrer un paiement"
     >
-      <h2 className="flex items-center gap-2 text-lg font-semibold text-ink">
-        <Banknote className="h-5 w-5 text-green-600" />
+      <h2 className="flex items-center gap-2 text-title font-semibold text-ink">
+        <Banknote className="h-5 w-5 text-success" />
         Enregistrer un paiement
       </h2>
-      <p className="text-sm text-muted">
+      <p className="text-body text-muted">
         Reste dû :{" "}
         <span className="font-semibold text-ink">
           {p.remaining} {p.currency}
@@ -211,13 +211,13 @@ function PayOverlay(p: PayOverlayProps) {
       </p>
 
       {p.error && (
-        <div className="rounded-md bg-red-50 p-3 text-sm text-red-600">
+        <div className="rounded-control bg-danger-soft p-3 text-body text-danger">
           {p.error}
         </div>
       )}
 
       {p.justPaidId ? (
-        <div className="space-y-3 rounded-md bg-green-50 p-4 text-sm text-green-800">
+        <div className="space-y-3 rounded-control bg-success-soft p-4 text-body text-success">
           <p className="font-medium">Paiement enregistré avec succès.</p>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={() => printReceipt(p.justPaidId as number)}>
@@ -230,8 +230,8 @@ function PayOverlay(p: PayOverlayProps) {
         </div>
       ) : (
         <>
-          <fieldset className="text-sm">
-            <legend className="mb-1 text-xs font-medium text-muted">
+          <fieldset className="text-body">
+            <legend className="mb-1 text-small font-medium text-muted">
               Type de paiement
             </legend>
             <div className="flex gap-4">
@@ -258,18 +258,18 @@ function PayOverlay(p: PayOverlayProps) {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-muted">
+              <label className="block text-small font-medium text-muted">
                 Date
               </label>
               <input
                 type="date"
                 value={p.payDate}
                 onChange={(e) => p.onPayDateChange(e.target.value)}
-                className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-control border border-line px-3 py-2 text-body"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-muted">
+              <label className="block text-small font-medium text-muted">
                 Montant
               </label>
               <NumberInput
@@ -279,19 +279,19 @@ function PayOverlay(p: PayOverlayProps) {
                 readOnly={p.mode === "full"}
                 onChange={(v, raw) => p.onAmountChange(raw === "" ? "" : String(v))}
                 placeholder={String(p.remaining)}
-                className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm disabled:bg-subtle"
+                className="mt-1 w-full rounded-control border border-line px-3 py-2 text-body disabled:bg-subtle"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-muted">
+            <label className="block text-small font-medium text-muted">
               Méthode
             </label>
             <select
               value={p.method}
               onChange={(e) => p.onMethodChange(e.target.value)}
-              className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+              className="mt-1 w-full rounded-control border border-line px-3 py-2 text-body"
             >
               {METHODS.map((m) => (
                 <option key={m.value} value={m.value}>
@@ -302,7 +302,7 @@ function PayOverlay(p: PayOverlayProps) {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-muted">
+            <label className="block text-small font-medium text-muted">
               Journal comptable
             </label>
             {p.journals.length > 0 ? (
@@ -310,7 +310,7 @@ function PayOverlay(p: PayOverlayProps) {
                 <select
                   value={p.journalCode}
                   onChange={(e) => p.onJournalChange(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-line px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-control border border-line px-3 py-2 text-body"
                 >
                   {p.journals.map((j) => (
                     <option key={j.code} value={j.code}>
@@ -318,12 +318,12 @@ function PayOverlay(p: PayOverlayProps) {
                     </option>
                   ))}
                 </select>
-                <p className="mt-1 text-xs text-muted">
+                <p className="mt-1 text-small text-muted">
                   Registre où le paiement sera comptabilisé (caisse, banque…).
                 </p>
               </>
             ) : (
-              <p className="mt-1 text-xs text-muted">
+              <p className="mt-1 text-small text-muted">
                 Journal déduit automatiquement du mode de paiement
                 (comptabilisation automatique).
               </p>
@@ -337,7 +337,7 @@ function PayOverlay(p: PayOverlayProps) {
             <Button
               onClick={p.onSubmit}
               disabled={p.pending}
-              className="bg-green-600 hover:bg-green-700"
+              className="bg-[var(--btn-success-bg)] hover:bg-[var(--btn-success-hover)]"
             >
               {p.pending ? "Enregistrement…" : "Encaisser"}
             </Button>

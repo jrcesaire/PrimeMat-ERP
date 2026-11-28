@@ -156,10 +156,12 @@ SEMANTIC_ACCOUNTS: dict[str, dict[str, str]] = {
 #: Mode de règlement → nature de trésorerie (clé de ``SEMANTIC_ACCOUNTS``).
 TREASURY_KINDS: dict[str, str] = {
     "cash": "cash",
+    "bank": "bank",
     "bank_transfer": "bank",
     "check": "bank",
     "card": "bank",
     "mobile_money": "bank",
+    "fintech": "bank",
     "other": "bank",
 }
 

@@ -89,9 +89,9 @@ export function PosPartnerDialog({ open, onOpenChange, onCreated }: Props) {
           <div className="space-y-1.5">
             <label
               htmlFor="pos-partner-name"
-              className="text-sm font-medium text-muted"
+              className="text-body font-medium text-muted"
             >
-              Nom du client <span className="text-red-600">*</span>
+              Nom du client <span className="text-danger">*</span>
             </label>
             <Input
               id="pos-partner-name"
@@ -106,7 +106,7 @@ export function PosPartnerDialog({ open, onOpenChange, onCreated }: Props) {
             <div className="space-y-1.5">
               <label
                 htmlFor="pos-partner-phone"
-                className="text-sm font-medium text-muted"
+                className="text-body font-medium text-muted"
               >
                 Téléphone
               </label>
@@ -120,7 +120,7 @@ export function PosPartnerDialog({ open, onOpenChange, onCreated }: Props) {
             <div className="space-y-1.5">
               <label
                 htmlFor="pos-partner-email"
-                className="text-sm font-medium text-muted"
+                className="text-body font-medium text-muted"
               >
                 Email
               </label>
@@ -135,7 +135,7 @@ export function PosPartnerDialog({ open, onOpenChange, onCreated }: Props) {
           </div>
 
           {error && (
-            <div className="rounded-md bg-red-50 p-3 text-sm text-red-600">
+            <div className="rounded-control bg-danger-soft p-3 text-body text-danger">
               {error}
             </div>
           )}
@@ -149,7 +149,7 @@ export function PosPartnerDialog({ open, onOpenChange, onCreated }: Props) {
             <Button
               type="submit"
               disabled={createPartner.isPending}
-              className="bg-green-600 text-white hover:bg-green-700"
+              className="bg-[var(--btn-success-bg)] text-white hover:bg-[var(--btn-success-hover)]"
             >
               {createPartner.isPending ? "Création…" : "Créer et sélectionner"}
             </Button>

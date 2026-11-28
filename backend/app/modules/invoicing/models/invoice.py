@@ -34,6 +34,11 @@ class Invoice(Base, TenantMixin):
         ForeignKey("partners.id"), nullable=False, index=True
     )
 
+    # Adresses imprimées sur la facture : instantanés modifiables tant que la
+    # facture est en brouillon (à défaut, l'adresse du client est utilisée).
+    billing_address: Mapped[str | None] = MappedColumn(String(500))
+    delivery_address: Mapped[str | None] = MappedColumn(String(500))
+
     status: Mapped[str] = MappedColumn(
         String(20), default=InvoiceStatus.DRAFT.value, index=True
     )
@@ -48,6 +53,9 @@ class Invoice(Base, TenantMixin):
     )
 
     amount_untaxed: Mapped[float] = MappedColumn(Numeric(14, 4), default=0)
+    # Taux de TVA appliqué (hérité de la commande, éditable en brouillon) : il
+    # permet de recalculer la taxe quand les lignes sont modifiées.
+    tax_percent: Mapped[float] = MappedColumn(Numeric(6, 2), default=0, nullable=False)
     tax_amount: Mapped[float] = MappedColumn(Numeric(14, 4), default=0)
     amount_total: Mapped[float] = MappedColumn(Numeric(14, 4), default=0)
     paid_amount: Mapped[float] = MappedColumn(Numeric(14, 4), default=0)
@@ -111,6 +119,29 @@ class InvoiceLine(Base, TenantMixin):
         "InvoiceLineCut", back_populates="line",
         cascade="all, delete-orphan", lazy="selectin",
     )
+
+    def compute_totals(self) -> None:
+        """Calcule les totaux de la ligne (standard ou BAC multi-longueurs).
+
+        Même formule que la ligne de devis : c'est ce calcul qui permet de
+        recalculer une facture brouillon après édition de ses lignes.
+        """
+        price = float(self.unit_price or 0)
+        if self.sell_by_length and self.cuts:
+            total_len = sum(float(c.quantity) * float(c.length) for c in self.cuts)
+            self.total_length = total_len
+            self.subtotal = sum(
+                float(c.quantity) * float(c.length) * float(c.unit_price or price)
+                for c in self.cuts
+            )
+        else:
+            qty = float(self.quantity or 0)
+            self.total_length = qty
+            self.subtotal = qty * price
+        if self.discount_percent:
+            self.subtotal = float(self.subtotal) * (
+                1 - float(self.discount_percent) / 100
+            )
 
 
 class InvoiceLineCut(Base):

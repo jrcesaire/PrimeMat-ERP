@@ -56,7 +56,7 @@ export function NavSubmenu({ items, open, pathname }: NavSubmenuProps) {
         {items.map((child) =>
           isNavGroup(child) ? (
             <div key={child.label} className="pt-2">
-              <p className="px-3 pl-9 text-[9px] font-semibold uppercase tracking-[0.08em] text-faint">
+              <p className="px-3 pl-9 text-micro font-semibold uppercase tracking-[0.08em] text-faint">
                 {child.label}
               </p>
               <div className="mt-0.5 space-y-0.5">
@@ -100,7 +100,7 @@ function SubmenuLink({
     <Link
       href={href}
       className={cn(
-        "flex items-center rounded-chip py-1.5 pl-9 pr-3 text-[11px] transition-colors",
+        "flex items-center rounded-chip py-1.5 pl-9 pr-3 text-tiny transition-colors",
         active
           ? "bg-primary-soft font-medium text-primary"
           : "text-muted hover:bg-subtle hover:text-ink",

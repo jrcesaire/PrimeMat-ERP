@@ -47,23 +47,23 @@ export default function HomePage() {
             <img
               src={company.logo}
               alt={`Logo ${company.name}`}
-              className="h-10 w-10 shrink-0 rounded-[9px] object-contain"
+              className="h-10 w-10 shrink-0 rounded-card object-contain"
             />
             <div className="min-w-0">
-              <h1 className="truncate text-[17px] font-bold tracking-tight text-ink">
+              <h1 className="truncate text-title font-bold tracking-tight text-ink">
                 {company.name}
               </h1>
-              <p className="truncate text-[12px] text-muted">
+              <p className="truncate text-small text-muted">
                 Bienvenue — choisissez une application
               </p>
             </div>
           </div>
         ) : (
           <div className="shrink-0">
-            <h1 className="text-[17px] font-bold tracking-tight text-ink">
+            <h1 className="text-title font-bold tracking-tight text-ink">
               Applications
             </h1>
-            <p className="text-[12px] text-muted">Choisissez une application</p>
+            <p className="text-small text-muted">Choisissez une application</p>
           </div>
         )}
         <AppLauncher />

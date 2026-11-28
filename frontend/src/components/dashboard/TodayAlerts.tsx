@@ -36,11 +36,11 @@ function AlertRow({ alert }: { alert: Alert }) {
         <Icon className="h-4 w-4" />
       </div>
       <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-semibold text-ink">{alert.title}</p>
-        <p className="mt-0.5 text-[12px] text-muted">{alert.detail}</p>
+        <p className="text-body font-semibold text-ink">{alert.title}</p>
+        <p className="mt-0.5 text-small text-muted">{alert.detail}</p>
         <Link
           href={alert.href}
-          className="mt-1 inline-block text-[12px] font-medium text-primary hover:underline"
+          className="mt-1 inline-block text-small font-medium text-primary hover:underline"
         >
           {alert.action} →
         </Link>
@@ -101,18 +101,18 @@ export function TodayAlerts() {
   return (
     <Card className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-[17px] font-semibold text-ink">
+        <h2 className="text-title font-semibold text-ink">
           À suivre aujourd&apos;hui
         </h2>
         {alerts.length > 0 && (
-          <span className="rounded-chip bg-warning-soft px-2 py-0.5 text-[11px] font-medium text-warning">
+          <span className="rounded-chip bg-warning-soft px-2 py-0.5 text-tiny font-medium text-warning">
             {alerts.length}
           </span>
         )}
       </div>
 
       {alerts.length === 0 ? (
-        <p className="py-6 text-center text-[13px] text-muted">
+        <p className="py-6 text-center text-body text-muted">
           Rien à signaler — tout est à jour.
         </p>
       ) : (

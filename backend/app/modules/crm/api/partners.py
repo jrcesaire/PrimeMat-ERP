@@ -3,7 +3,9 @@ Endpoints API du module CRM — partenaires, contacts, adresses, chantiers.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile, status
 from sqlalchemy import select
 
 from app.api.deps import SessionDep
@@ -24,6 +26,7 @@ from app.modules.crm.services.export_service import CrmExportService
 from app.modules.crm.services.import_service import CrmImportService
 from app.shared.file_export import export_response
 from app.shared.file_import import read_rows_from_bytes
+from app.shared.pagination import set_total_count
 
 router = APIRouter()
 
@@ -31,16 +34,24 @@ router = APIRouter()
 @router.get("/partners", response_model=list[PartnerRead])
 async def list_partners(
     session: SessionDep,
+    response: Response,
     skip: int = 0,
     limit: int = 100,
     role: str | None = None,
     search: str | None = None,
+    sort: Literal["name", "code", "role"] | None = None,
+    order: Literal["asc", "desc"] = "asc",
     _: User = Depends(require_permission("partner", "view")),
 ):
+    """Partenaires paginés (total dans ``X-Total-Count``), triables (lot L7)."""
     service = CrmService(session)
-    return await service.list_partners(
-        skip=skip, limit=limit, role=role, search=search
+    partners = await service.list_partners(
+        skip=skip, limit=limit, role=role, search=search, sort=sort, order=order
     )
+    set_total_count(
+        response, await service.count_partners(role=role, search=search)
+    )
+    return partners
 
 
 # Déclaré AVANT /partners/{partner_id} : sinon « export » serait capturé

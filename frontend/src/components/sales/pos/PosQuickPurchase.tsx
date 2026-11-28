@@ -46,7 +46,7 @@ function todayIso(): string {
 
 /** Style des listes déroulantes, aligné sur le composant Input. */
 const SELECT_CLASS =
-  "flex h-10 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:opacity-50";
+  "flex h-10 w-full rounded-control border border-line bg-surface px-3 py-2 text-body focus:border-primary focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:opacity-50";
 
 /** Formate un montant dans la devise de la facture. */
 function formatAmount(amount: number, currency = "XOF"): string {
@@ -166,10 +166,10 @@ export function PosQuickPurchase() {
         <div className="flex items-center gap-2 text-muted">
           <ShoppingBag className="h-5 w-5" />
           <div className="text-right leading-tight">
-            <div className="text-sm font-semibold text-ink">
+            <div className="text-body font-semibold text-ink">
               Achats de quincaillerie
             </div>
-            <div className="text-xs text-muted">Achat comptoir</div>
+            <div className="text-small text-muted">Achat comptoir</div>
           </div>
         </div>
       </header>
@@ -178,8 +178,8 @@ export function PosQuickPurchase() {
         {!canCreate ? (
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <PackagePlus className="h-5 w-5 text-amber-600" /> Accès réservé
+              <CardTitle className="flex items-center gap-2 text-body">
+                <PackagePlus className="h-5 w-5 text-warning" /> Accès réservé
               </CardTitle>
               <CardDescription>
                 La saisie d&apos;un achat comptoir nécessite la permission
@@ -192,7 +192,7 @@ export function PosQuickPurchase() {
             {created && (
               <Card className="border-success/30 bg-success-soft">
                 <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-base text-success">
+                  <CardTitle className="flex items-center gap-2 text-body text-success">
                     <Check className="h-5 w-5" /> Achat {created.reference}{" "}
                     enregistré
                   </CardTitle>
@@ -225,7 +225,7 @@ export function PosQuickPurchase() {
 
             <Card>
               <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
+                <CardTitle className="flex items-center gap-2 text-body">
                   <ShoppingBag className="h-5 w-5" /> Nouvel achat comptoir
                 </CardTitle>
                 <CardDescription>
@@ -311,7 +311,7 @@ export function PosQuickPurchase() {
                 </div>
 
                 {preview && (
-                  <p className="rounded-md bg-subtle px-3 py-2 text-xs text-muted">
+                  <p className="rounded-control bg-subtle px-3 py-2 text-small text-muted">
                     Base HT&nbsp;: {formatAmount(preview.untaxed)} · TVA&nbsp;:{" "}
                     {formatAmount(preview.tax)} · Total&nbsp;:{" "}
                     {formatAmount(preview.total)}
@@ -342,7 +342,7 @@ export function PosQuickPurchase() {
                   </div>
                 </div>
 
-                <label className="flex items-center gap-2 text-sm text-muted">
+                <label className="flex items-center gap-2 text-body text-muted">
                   <input
                     type="checkbox"
                     className="h-4 w-4 rounded border-line"
@@ -380,7 +380,7 @@ export function PosQuickPurchase() {
                 )}
 
                 {error && (
-                  <p className="text-sm text-red-600" role="alert">
+                  <p className="text-body text-danger" role="alert">
                     {error}
                   </p>
                 )}

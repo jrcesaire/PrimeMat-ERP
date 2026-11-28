@@ -35,15 +35,108 @@ class ProductBase(BaseModel):
     status: str = "draft"
     attributes: dict[str, Any] = Field(default_factory=dict)
 
+    # Onglets du formulaire produit
+    product_type: str = "goods"
+    billing_policy: str = "ordered"
+    track_inventory: bool = False
+    enable_sales: bool = True
+    enable_pos: bool = False
+    enable_subscriptions: bool = False
+    enable_purchases: bool = True
+    is_shared: bool = True
+    internal_notes: str | None = None
+    quote_description: str | None = None
+    ecommerce_description: str | None = None
+    purchase_description: str | None = None
+    receipt_description: str | None = None
+    delivery_description: str | None = None
+    packaging: str | None = None
+    tags: list[str] = Field(default_factory=list)
+    ecommerce_category_ids: list[int] = Field(default_factory=list)
+    is_published: bool = False
+    website_sequence: int | None = None
+    ribbon: str | None = None
+    purchase_control_policy: str = "received"
+    weight: float | None = None
+    volume: float | None = None
+    customer_lead_time_days: int | None = None
+    production_warehouse_id: int | None = None
+    inventory_warehouse_id: int | None = None
+    inventory_responsible_id: int | None = None
+
+
+class ProductAttributeInput(BaseModel):
+    """Attribut déclaré à la création ou à l'édition d'un produit.
+
+    - ``property_id`` cible une propriété existante de la bibliothèque ;
+    - à défaut, ``name`` est résolu sans accents ni casse : la propriété est
+      réutilisée si elle existe, créée sinon ;
+    - ``values`` enrichit la propriété de façon idempotente (une valeur déjà
+      présente n'est pas dupliquée).
+
+    La propriété est une donnée **d'entreprise** : la déclarer sur un produit
+    ne l'applique jamais aux autres.
+    """
+
+    property_id: int | None = None
+    name: str | None = None
+    values: list[str] = Field(default_factory=list)
+
+
+class ProductTaxInput(BaseModel):
+    """Taxe appliquée au produit (vente ou achat)."""
+
+    tax_id: int
+    tax_type: str = "sale"
+
+
+class ProductRelatedInput(BaseModel):
+    """Produit lié (optionnel, accessoire ou alternative)."""
+
+    related_product_id: int
+    relation_type: str = "optional"
+
+
+class ProductPriceLineInput(BaseModel):
+    """Ligne de liste de prix du produit."""
+
+    label: str = ""
+    price: float = 0
+    min_quantity: float = 1
+
+
+class ProductSupplierInput(BaseModel):
+    """Fournisseur du produit (quantité, unité, prix, délai)."""
+
+    supplier_id: int
+    quantity: float | None = None
+    unit_id: int | None = None
+    purchase_price: float | None = None
+    lead_time_days: int | None = None
+    is_primary: bool = False
+
 
 class ProductCreate(ProductBase):
-    """Création de produit — référence auto-générée si absente."""
+    """Création de produit — référence auto-générée si absente.
+
+    ``product_attributes`` évite un second appel : les axes déclarés sont
+    créés/rattachés dans la même transaction que le produit.
+    """
 
     reference: str | None = None  # type: ignore[assignment]
+    product_attributes: list[ProductAttributeInput] = Field(default_factory=list)
+    taxes: list[ProductTaxInput] = Field(default_factory=list)
+    related: list[ProductRelatedInput] = Field(default_factory=list)
+    price_lines: list[ProductPriceLineInput] = Field(default_factory=list)
+    suppliers: list[ProductSupplierInput] = Field(default_factory=list)
 
 
 class ProductUpdate(BaseModel):
-    """Mise à jour partielle d'un produit."""
+    """Mise à jour partielle d'un produit.
+
+    Les champs de prix sont résolus avec le mode de vente de la catégorie : un
+    produit « au mètre » ne peut pas recevoir un prix à l'unité, et inversement.
+    """
 
     reference: str | None = None
     barcode: str | None = None
@@ -54,7 +147,49 @@ class ProductUpdate(BaseModel):
     storage_type: str | None = None
     selling_price: float | None = None
     purchase_price: float | None = None
-    is_active: bool | None = None
+    price_per_meter: float | None = None
+    unit_length: float | None = None
+    purchase_unit_id: int | None = None
+    sale_unit_id: int | None = None
+    conversion_factor: float | None = None
+    tax_id: int | None = None
+    lead_time_days: int | None = None
+    reorder_point: float | None = None
+    #: Remplace les attributs déclarés quand le champ est fourni.
+    product_attributes: list[ProductAttributeInput] | None = None
+
+    product_type: str | None = None
+    billing_policy: str | None = None
+    track_inventory: bool | None = None
+    enable_sales: bool | None = None
+    enable_pos: bool | None = None
+    enable_subscriptions: bool | None = None
+    enable_purchases: bool | None = None
+    is_shared: bool | None = None
+    internal_notes: str | None = None
+    quote_description: str | None = None
+    ecommerce_description: str | None = None
+    purchase_description: str | None = None
+    receipt_description: str | None = None
+    delivery_description: str | None = None
+    packaging: str | None = None
+    tags: list[str] | None = None
+    ecommerce_category_ids: list[int] | None = None
+    is_published: bool | None = None
+    website_sequence: int | None = None
+    ribbon: str | None = None
+    purchase_control_policy: str | None = None
+    weight: float | None = None
+    volume: float | None = None
+    customer_lead_time_days: int | None = None
+    production_warehouse_id: int | None = None
+    inventory_warehouse_id: int | None = None
+    inventory_responsible_id: int | None = None
+
+    taxes: list[ProductTaxInput] | None = None
+    related: list[ProductRelatedInput] | None = None
+    price_lines: list[ProductPriceLineInput] | None = None
+    suppliers: list[ProductSupplierInput] | None = None
 
 
 class ProductRead(ProductBase):
@@ -65,6 +200,9 @@ class ProductRead(ProductBase):
     sale_mode: str = "unit"      # mode effectif résolu depuis la catégorie
     is_bac_sheet: bool = False   # vrai si vendu au mètre linéaire
     variants_count: int = 0
+    #: Clé de stockage de l'image principale (None si le produit n'en a pas).
+    image_key: str | None = None
+    image_content_type: str | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -193,6 +331,10 @@ class PropertyValueRead(BaseModel):
     id: int
     value: str
     position: int = 0
+    #: Ecarts de prix appliques au produit de base (lot variantes).
+    price_delta: float = 0
+    price_per_meter_delta: float = 0
+    purchase_price_delta: float = 0
 
 
 class PropertyCreate(BaseModel):
@@ -282,6 +424,10 @@ class PropertyValueRead(BaseModel):
     id: int
     value: str
     position: int = 0
+    #: Ecarts de prix appliques au produit de base (lot variantes).
+    price_delta: float = 0
+    price_per_meter_delta: float = 0
+    purchase_price_delta: float = 0
 
 
 class PropertyCreate(BaseModel):
@@ -356,3 +502,118 @@ class VariantUpdate(BaseModel):
     price_per_meter: float | None = None
     is_active: bool | None = None
     is_default: bool | None = None
+
+
+# ------------------------------------------------------------------ #
+# Attributs déclarés d'un produit — axes de variation et écarts de prix
+# ------------------------------------------------------------------ #
+class AttributeValueRead(BaseModel):
+    """Valeur d'attribut avec son impact tarifaire."""
+
+    id: int
+    value: str
+    price_delta: float = 0
+    price_per_meter_delta: float = 0
+    purchase_price_delta: float = 0
+
+
+class AttributeRead(BaseModel):
+    """Attribut déclaré sur un produit (ex. Épaisseur) et ses valeurs."""
+
+    property_id: int
+    name: str
+    position: int = 0
+    values: list[AttributeValueRead] = Field(default_factory=list)
+
+
+class ProductAttributesUpdate(BaseModel):
+    """Déclaration des attributs d'un produit (remplace la sélection).
+
+    - ``property_ids`` : sélection de propriétés existantes (rétro-compatible) ;
+    - ``attributes``  : forme enrichie (propriété existante ou nom à créer,
+      avec valeurs) utilisée par le formulaire produit.
+    """
+
+    property_ids: list[int] = Field(default_factory=list)
+    attributes: list[ProductAttributeInput] | None = None
+
+
+class PropertyValueUpdate(BaseModel):
+    """Mise à jour d'une valeur : libellé et/ou écarts de prix."""
+
+    value: str | None = None
+    price_delta: float | None = None
+    price_per_meter_delta: float | None = None
+    purchase_price_delta: float | None = None
+
+
+# ------------------------------------------------------------------ #
+# Réglages du catalogue — propriétés et unités de mesure
+# ------------------------------------------------------------------ #
+class PropertyUpdate(BaseModel):
+    """Mise à jour d'une propriété (bibliothèque d'entreprise)."""
+
+    name: str | None = None
+    position: int | None = None
+    is_active: bool | None = None
+
+
+class ProductUnitUpdate(BaseModel):
+    """Mise à jour d'une unité de mesure."""
+
+    name: str | None = None
+    code: str | None = None
+    symbol: str | None = None
+    is_active: bool | None = None
+
+
+# ------------------------------------------------------------------ #
+# Onglets du formulaire produit — lectures dédiées
+# ------------------------------------------------------------------ #
+class ProductTaxRead(BaseModel):
+    """Taxe liée à un produit."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    tax_id: int
+    tax_type: str
+
+
+class ProductRelatedRead(BaseModel):
+    """Produit lié."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    related_product_id: int
+    related_name: str | None = None
+    relation_type: str
+
+
+class ProductPriceLineRead(BaseModel):
+    """Ligne de liste de prix du produit."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    label: str
+    price: float
+    min_quantity: float
+    position: int = 0
+
+
+class ProductSupplierRead(BaseModel):
+    """Fournisseur du produit."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    supplier_id: int
+    quantity: float | None = None
+    unit_id: int | None = None
+    purchase_price: float | None = None
+    lead_time_days: int | None = None
+    is_primary: bool = False
+    is_active: bool = True
+

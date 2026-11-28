@@ -2,13 +2,17 @@
 from app.modules.catalogue.models.product import (
     Product,
     ProductCategory,
-    ProductUnit,
+    ProductPriceLine,
+    ProductRelatedLink,
     ProductSupplier,
+    ProductTaxLink,
+    ProductUnit,
     UnitConversion,
 )
 from app.modules.catalogue.models.bac import BACSheet, BACCut
 from app.modules.catalogue.models.variant import (
     ProductProperty,
+    ProductPropertyLink,
     ProductPropertyValue,
     ProductVariant,
     ProductVariantProperty,
@@ -19,10 +23,14 @@ __all__ = [
     "ProductCategory",
     "ProductUnit",
     "ProductSupplier",
+    "ProductTaxLink",
+    "ProductRelatedLink",
+    "ProductPriceLine",
     "UnitConversion",
     "BACSheet",
     "BACCut",
     "ProductProperty",
+    "ProductPropertyLink",
     "ProductPropertyValue",
     "ProductVariant",
     "ProductVariantProperty",

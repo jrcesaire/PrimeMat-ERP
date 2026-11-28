@@ -41,8 +41,8 @@ function errMsg(err: unknown, fallback: string): string {
 
 const STATUS_LABELS: Record<string, { label: string; className: string }> = {
   draft: { label: "Brouillon", className: "bg-subtle text-muted" },
-  submitted: { label: "Soumise", className: "bg-blue-100 text-blue-800" },
-  paid: { label: "Réglée", className: "bg-green-100 text-green-800" },
+  submitted: { label: "Soumise", className: "bg-info-soft text-info" },
+  paid: { label: "Réglée", className: "bg-success-soft text-success" },
 };
 
 const KIND_LABELS: Record<string, string> = {
@@ -173,8 +173,8 @@ export default function VATPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-[28px] font-semibold leading-tight text-ink">Déclaration de TVA</h1>
-        <p className="text-sm text-muted">
+        <h1 className="text-page font-semibold leading-tight text-ink">Déclaration de TVA</h1>
+        <p className="text-body text-muted">
           TVA collectée / déductible d&apos;une période, liquidation et
           règlement (SYSCOHADA)
         </p>
@@ -183,7 +183,7 @@ export default function VATPage() {
       {error && (
         <div
           role="alert"
-          className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          className="rounded-control border border-danger/35 bg-danger-soft px-4 py-3 text-body text-danger"
         >
           {error}
         </div>
@@ -191,7 +191,7 @@ export default function VATPage() {
       {notice && (
         <div
           role="status"
-          className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800"
+          className="rounded-control border border-success/35 bg-success-soft px-4 py-3 text-body text-success"
         >
           {notice}
         </div>
@@ -203,14 +203,14 @@ export default function VATPage() {
             <h2 className="font-semibold text-ink">
               Période à déclarer
             </h2>
-            <p className="text-xs text-muted">
+            <p className="text-small text-muted">
               Les montants sont calculés sur les écritures publiées de la
               période (bornes incluses).
             </p>
           </div>
           <div className="flex flex-wrap items-end gap-2">
             <div>
-              <label className="mb-1 block text-xs text-muted">Du</label>
+              <label className="mb-1 block text-small text-muted">Du</label>
               <Input
                 type="date"
                 value={periodStart}
@@ -219,7 +219,7 @@ export default function VATPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-muted">Au</label>
+              <label className="mb-1 block text-small text-muted">Au</label>
               <Input
                 type="date"
                 value={periodEnd}
@@ -235,7 +235,7 @@ export default function VATPage() {
                 !preview ||
                 preview.lines.length === 0
               }
-              className="bg-gray-900 text-white hover:bg-gray-700"
+              className="bg-[var(--btn-primary-bg)] text-white hover:bg-[var(--btn-primary-hover)]"
             >
               {createReturn.isPending
                 ? "Création…"
@@ -247,46 +247,46 @@ export default function VATPage() {
         <div className="grid gap-6 pt-4 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <CardDescription>TVA collectée</CardDescription>
-            <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-ink">
+            <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-ink">
               {preview ? formatCurrency(preview.collected_amount) : "—"}
             </p>
-            <p className="mt-1 text-xs text-muted">
+            <p className="mt-1 text-small text-muted">
               Comptes 443x (TVA facturée)
             </p>
           </div>
           <div>
             <CardDescription>TVA déductible</CardDescription>
-            <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-ink">
+            <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-ink">
               {preview ? formatCurrency(preview.deductible_amount) : "—"}
             </p>
-            <p className="mt-1 text-xs text-muted">
+            <p className="mt-1 text-small text-muted">
               Comptes 442x / 445x (TVA récupérable)
             </p>
           </div>
           <div>
             <CardDescription>TVA à payer</CardDescription>
-            <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-amber-600">
+            <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-warning">
               {preview ? formatCurrency(preview.net_due) : "—"}
             </p>
-            <p className="mt-1 text-xs text-muted">
+            <p className="mt-1 text-small text-muted">
               {preview?.label ?? "Période sélectionnée"}
             </p>
           </div>
           <div>
             <CardDescription>Crédit reportable</CardDescription>
-            <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-blue-600">
+            <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-info">
               {preview ? formatCurrency(preview.credit_carry) : "—"}
             </p>
-            <p className="mt-1 text-xs text-muted">
+            <p className="mt-1 text-small text-muted">
               Reporté sur la période suivante
             </p>
           </div>
         </div>
 
         <div className="mt-6 overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full text-body">
             <thead>
-              <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
+              <tr className="border-b border-line text-left text-micro font-semibold uppercase tracking-[0.06em] text-muted [&_th]:font-semibold">
                 <th className="px-2 py-2">Compte</th>
                 <th className="px-3 py-2">Libellé</th>
                 <th className="px-3 py-2">Nature</th>
@@ -294,7 +294,7 @@ export default function VATPage() {
                 <th className="px-3 py-2 text-right">Montant</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-50">
+            <tbody className="divide-y divide-line">
               {previewQuery.isLoading && (
                 <tr>
                   <td colSpan={5} className="px-3 py-8 text-center text-faint">
@@ -312,16 +312,16 @@ export default function VATPage() {
               )}
               {preview?.lines.map((l) => (
                 <tr key={l.account_code} className="hover:bg-subtle">
-                  <td className="px-2 py-2 font-mono text-xs font-semibold text-muted">
+                  <td className="px-2 py-2 font-mono text-small font-semibold text-muted">
                     {l.account_code}
                   </td>
                   <td className="px-3 py-2 text-ink">{l.account_name}</td>
                   <td className="px-3 py-2">
                     <span
-                      className={`rounded px-2 py-0.5 text-xs font-medium ${
+                      className={`rounded px-2 py-0.5 text-small font-medium ${
                         l.kind === "collected"
-                          ? "bg-amber-100 text-amber-800"
-                          : "bg-blue-100 text-blue-800"
+                          ? "bg-warning-soft text-warning"
+                          : "bg-info-soft text-info"
                       }`}
                     >
                       {KIND_LABELS[l.kind] ?? l.kind}
@@ -345,14 +345,14 @@ export default function VATPage() {
           <h2 className="font-semibold text-ink">
             Historique des déclarations
           </h2>
-          <p className="text-xs text-muted">
+          <p className="text-small text-muted">
             Brouillon (recalculable) → Soumise (liquidation comptabilisée) →
             Réglée (décaissement enregistré).
           </p>
         </div>
-        <table className="w-full text-sm">
+        <table className="w-full text-body">
           <thead>
-            <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
+            <tr className="border-b border-line text-left text-micro font-semibold uppercase tracking-[0.06em] text-muted [&_th]:font-semibold">
               <th className="px-4 py-2">Référence</th>
               <th className="px-3 py-2">Période</th>
               <th className="px-3 py-2 text-right">Collectée</th>
@@ -363,7 +363,7 @@ export default function VATPage() {
               <th className="px-4 py-2 text-right">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-50">
+          <tbody className="divide-y divide-line">
             {isLoading && (
               <tr>
                 <td colSpan={8} className="px-4 py-10 text-center text-faint">
@@ -387,12 +387,12 @@ export default function VATPage() {
               return (
                 <Fragment key={v.id}>
                   <tr className="hover:bg-subtle">
-                    <td className="px-4 py-2 font-mono text-xs font-semibold text-muted">
+                    <td className="px-4 py-2 font-mono text-small font-semibold text-muted">
                       {v.reference}
                     </td>
                     <td className="px-3 py-2">
                       <div className="font-medium text-ink">{v.label}</div>
-                      <div className="text-xs text-muted">
+                      <div className="text-small text-muted">
                         {formatDate(v.period_start)} → {formatDate(v.period_end)}
                       </div>
                     </td>
@@ -402,15 +402,15 @@ export default function VATPage() {
                     <td className="px-3 py-2 text-right tabular-nums text-muted">
                       {formatCurrency(v.deductible_amount)}
                     </td>
-                    <td className="px-3 py-2 text-right font-semibold tabular-nums text-amber-700">
+                    <td className="px-3 py-2 text-right font-semibold tabular-nums text-warning">
                       {formatCurrency(v.net_due)}
                     </td>
-                    <td className="px-3 py-2 text-right font-semibold tabular-nums text-blue-700">
+                    <td className="px-3 py-2 text-right font-semibold tabular-nums text-info">
                       {formatCurrency(v.credit_carry)}
                     </td>
                     <td className="px-3 py-2">
                       <span
-                        className={`rounded px-2 py-0.5 text-xs font-medium ${status.className}`}
+                        className={`rounded px-2 py-0.5 text-small font-medium ${status.className}`}
                       >
                         {status.label}
                       </span>
@@ -422,7 +422,7 @@ export default function VATPage() {
                           onClick={() =>
                             setExpandedId(expandedId === v.id ? null : v.id)
                           }
-                          className="text-sm text-muted hover:underline"
+                          className="text-body text-muted hover:underline"
                         >
                           {expandedId === v.id ? "Masquer" : "Détail"}
                         </button>
@@ -432,7 +432,7 @@ export default function VATPage() {
                               type="button"
                               onClick={() => handleRecompute(v.id)}
                               disabled={recomputeReturn.isPending}
-                              className="text-sm text-muted hover:underline disabled:opacity-50"
+                              className="text-body text-muted hover:underline disabled:opacity-50"
                             >
                               Recalculer
                             </button>
@@ -440,7 +440,7 @@ export default function VATPage() {
                               type="button"
                               onClick={() => handleSubmit(v.id, v.reference)}
                               disabled={submitReturn.isPending}
-                              className="text-sm font-medium text-primary hover:underline disabled:opacity-50"
+                              className="text-body font-medium text-primary hover:underline disabled:opacity-50"
                             >
                               Soumettre
                             </button>
@@ -448,7 +448,7 @@ export default function VATPage() {
                               type="button"
                               onClick={() => handleDelete(v.id, v.label)}
                               disabled={deleteReturn.isPending}
-                              className="text-sm text-red-600 hover:underline disabled:opacity-50"
+                              className="text-body text-danger hover:underline disabled:opacity-50"
                             >
                               Supprimer
                             </button>
@@ -459,7 +459,7 @@ export default function VATPage() {
                             type="button"
                             onClick={() => handlePay(v.id, v.reference)}
                             disabled={payReturn.isPending}
-                            className="text-sm font-medium text-primary hover:underline disabled:opacity-50"
+                            className="text-body font-medium text-primary hover:underline disabled:opacity-50"
                           >
                             Régler
                           </button>
@@ -470,7 +470,7 @@ export default function VATPage() {
                   {expandedId === v.id && (
                     <tr>
                       <td colSpan={8} className="bg-subtle px-4 py-3">
-                        <p className="mb-2 text-xs font-medium text-muted">
+                        <p className="mb-2 text-small font-medium text-muted">
                           Détail par compte —{" "}
                           {v.journal_entry_id
                             ? `liquidation : écriture #${v.journal_entry_id}`
@@ -479,7 +479,7 @@ export default function VATPage() {
                             ? ` · règlement : écriture #${v.payment_entry_id}`
                             : ""}
                         </p>
-                        <table className="w-full text-sm">
+                        <table className="w-full text-body">
                           <tbody className="divide-y divide-line">
                             {v.lines.length === 0 && (
                               <tr>
@@ -490,7 +490,7 @@ export default function VATPage() {
                             )}
                             {v.lines.map((l) => (
                               <tr key={l.id}>
-                                <td className="w-20 py-1 font-mono text-xs text-muted">
+                                <td className="w-20 py-1 font-mono text-small text-muted">
                                   {l.account_code}
                                 </td>
                                 <td className="py-1 text-muted">

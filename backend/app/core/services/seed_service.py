@@ -53,12 +53,12 @@ SYSTEM_PERMISSIONS: dict[str, list[str]] = {
     "unit": ["view", "create", "edit"],
     "partner": ["view", "create", "edit", "delete"],
     "site": ["view", "create", "edit"],
-    "quote": ["view", "create", "edit", "confirm", "delete"],
+    "quote": ["view", "create", "edit", "confirm", "delete", "send"],
     "order": ["view", "create", "edit", "confirm", "delete"],
     "warehouse": ["view", "create", "edit"],
     "stock_level": ["view", "edit"],
     "stock_movement": ["view", "create"],
-    "invoice": ["view", "create", "edit", "cancel", "delete"],
+    "invoice": ["view", "create", "edit", "cancel", "delete", "send"],
     "payment": ["view", "create", "edit", "cancel", "delete"],
     "purchase": ["view", "create", "edit", "delete", "confirm"],
     "purchase_request": ["view", "edit", "approve", "delete"],
@@ -97,11 +97,11 @@ ROLES: list[dict] = [
         "permissions": {
             "product": ["view", "create", "edit"],
             "partner": ["view", "create", "edit"],
-            "quote": ["view", "create", "edit", "confirm", "delete"],
+            "quote": ["view", "create", "edit", "confirm", "delete", "send"],
             "order": ["view", "create", "edit", "confirm"],
             "stock_level": ["view"],
             "stock_movement": ["view", "create"],
-            "invoice": ["view", "create", "delete"],
+            "invoice": ["view", "create", "delete", "send"],
             "payment": ["view", "create", "delete"],
             "purchase": ["view", "create", "edit", "delete"],
             "purchase_request": ["view", "edit", "approve", "delete"],
@@ -129,7 +129,7 @@ ROLES: list[dict] = [
         "permissions": {
             "product": ["view"],
             "partner": ["view", "create"],
-            "quote": ["view", "create", "edit"],
+            "quote": ["view", "create", "edit", "send"],
             "order": ["view", "create"],
             "stock_level": ["view"],
             "payment": ["view", "create"],
@@ -147,7 +147,7 @@ ROLES: list[dict] = [
             "partner": ["view"],
             "quote": ["view"],
             "order": ["view"],
-            "invoice": ["view", "create", "edit", "cancel"],
+            "invoice": ["view", "create", "edit", "cancel", "send"],
             "payment": ["view", "create", "edit"],
             "purchase": ["view"],
             "purchase_invoice": ["view", "edit", "post", "pay"],
@@ -419,6 +419,14 @@ async def bootstrap_defaults(
     if cat_created:
         created["categories"] = cat_created
 
+    # 7 bis. Unités de mesure usuelles — sans elles, le sélecteur « Unité » du
+    # formulaire produit serait vide à l'installation.
+    from app.modules.catalogue.services.unit_seed import seed_units
+
+    unit_created = await seed_units(session, company.id)
+    if unit_created:
+        created["units"] = unit_created
+
     # 8. Plan comptable OHADA + journaux standards
     from app.modules.accounting.services.account_service import AccountService
 
@@ -588,6 +596,45 @@ async def sync_payroll_defaults() -> int:
         if created:
             await session.commit()
             logger.info("Structures de paie créées pour %d entreprise(s)", created)
+    return created
+
+
+async def sync_catalogue_defaults() -> int:
+    """Garantit les unités de mesure par défaut pour chaque entreprise.
+
+    Le socle catalogue n'est semé qu'au **bootstrap** (base vide). Sur une base
+    existante, le sélecteur « Unité » du formulaire produit serait sans option :
+    cette synchronisation idempotente comble le manque, sans écraser une unité
+    renommée par l'utilisateur.
+
+    Retourne le nombre d'entreprises ayant reçu au moins une unité.
+    """
+    from app.core.database import AsyncSessionLocal
+    from app.core.models.company import Company
+    from app.modules.catalogue.services.unit_seed import seed_units
+
+    created = 0
+    async with AsyncSessionLocal() as session:
+        companies = (
+            await session.execute(
+                select(Company).execution_options(include_all_tenants=True)
+            )
+        ).scalars().all()
+        for company in companies:
+            try:
+                units = await seed_units(session, company.id)
+                if units:
+                    created += 1
+            except Exception:  # noqa: BLE001 — best effort (schéma Catalogue absent)
+                await session.rollback()
+                logger.exception(
+                    "Unités de mesure non créées pour l'entreprise %s", company.id
+                )
+        if created:
+            await session.commit()
+            logger.info(
+                "Unités de mesure créées pour %d entreprise(s)", created
+            )
     return created
 
 

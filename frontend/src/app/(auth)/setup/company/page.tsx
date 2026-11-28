@@ -87,9 +87,9 @@ const EMPTY_FORM: CompanyForm = {
 };
 
 const inputClass =
-  "w-full rounded-md border border-gray-300 bg-surface px-3 py-2.5 text-sm text-ink outline-none transition-colors placeholder:text-ghost focus:border-blue-600";
-const labelClass = "mb-1 block text-xs font-medium text-muted";
-const errorClass = "mt-1 text-xs text-danger";
+  "w-full rounded-control border border-line bg-surface px-3 py-2.5 text-body text-ink outline-none transition-colors placeholder:text-ghost focus:border-primary";
+const labelClass = "mb-1 block text-small font-medium text-muted";
+const errorClass = "mt-1 text-small text-danger";
 
 /** Le serveur plafonne la data URL du logo à 800 000 caractères. */
 const MAX_LOGO_CHARS = 800_000;
@@ -237,22 +237,22 @@ export default function SetupCompanyPage() {
   if (userLoading || statusLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
+        <Loader2 className="h-6 w-6 animate-spin text-faint" />
       </div>
     );
   }
 
   return (
     <div className="flex min-h-screen items-start justify-center bg-gradient-to-br from-[#0a2a6b] via-[#0d3a8f] to-[#061a45] p-6">
-      <div className="my-8 w-full max-w-2xl rounded-2xl bg-white p-8 shadow-2xl">
+      <div className="my-8 w-full max-w-2xl rounded-card bg-surface p-8 shadow-2xl">
         <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0a2a6b]">
-            <Building2 className="h-7 w-7 text-amber-400" />
+          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-card bg-[#0a2a6b]">
+            <Building2 className="h-7 w-7 text-warning" />
           </div>
-          <h1 className="text-xl font-bold text-gray-900">
+          <h1 className="text-heading font-bold text-ink">
             Informations de l&apos;entreprise
           </h1>
-          <p className="mt-1 text-sm text-gray-500">
+          <p className="mt-1 text-body text-muted">
             Elles figurent sur vos devis et vos factures. Les champs suivis
             d&apos;une étoile sont obligatoires ; le reste est recommandé et
             modifiable plus tard dans les Paramètres.
@@ -261,10 +261,10 @@ export default function SetupCompanyPage() {
 
         {notice && (
           <div
-            className={`mb-4 flex gap-2 rounded-md border px-3 py-2.5 text-sm ${
+            className={`mb-4 flex gap-2 rounded-control border px-3 py-2.5 text-body ${
               notice.kind === "ok"
-                ? "border-green-200 bg-green-50 text-green-800"
-                : "border-amber-200 bg-amber-50 text-amber-800"
+                ? "border-success/35 bg-success-soft text-success"
+                : "border-warning/35 bg-warning-soft text-warning"
             }`}
           >
             {notice.kind === "ok" ? (
@@ -277,7 +277,7 @@ export default function SetupCompanyPage() {
         )}
 
         {/* Logo — une miniature d'initiales prend le relais à défaut d'image. */}
-        <div className="mb-5 flex items-center gap-4 rounded-lg border border-gray-200 p-4">
+        <div className="mb-5 flex items-center gap-4 rounded-card border border-line p-4">
           {logo ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -288,16 +288,16 @@ export default function SetupCompanyPage() {
           ) : (
             <div
               aria-hidden
-              className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-[#0a2a6b] text-xl font-bold text-amber-400"
+              className="flex h-16 w-16 shrink-0 items-center justify-center rounded-card bg-[#0a2a6b] text-heading font-bold text-warning"
             >
               {initials}
             </div>
           )}
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-gray-800">
+            <p className="text-body font-medium text-ink">
               {logo ? "Logo de l'entreprise" : "Miniature de substitution"}
             </p>
-            <p className="mt-0.5 text-xs text-gray-500">
+            <p className="mt-0.5 text-small text-muted">
               {logo
                 ? "Il apparaîtra en tête de vos documents."
                 : "Le logo est facultatif : à défaut, ces initiales s'affichent sur les documents."}
@@ -306,7 +306,7 @@ export default function SetupCompanyPage() {
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 px-2.5 py-1.5 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50"
+                className="inline-flex items-center gap-1.5 rounded-control border border-line px-2.5 py-1.5 text-small font-medium text-ink transition-colors hover:bg-subtle"
               >
                 <ImagePlus className="h-3.5 w-3.5" />
                 {logo ? "Changer le logo" : "Ajouter un logo"}
@@ -315,7 +315,7 @@ export default function SetupCompanyPage() {
                 <button
                   type="button"
                   onClick={() => setLogo(null)}
-                  className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-gray-500 transition-colors hover:bg-gray-50"
+                  className="inline-flex items-center gap-1.5 rounded-control px-2.5 py-1.5 text-small font-medium text-muted transition-colors hover:bg-subtle"
                 >
                   <X className="h-3.5 w-3.5" />
                   Retirer
@@ -339,8 +339,8 @@ export default function SetupCompanyPage() {
           }}
           className="space-y-5"
         >
-          <fieldset className="space-y-3 rounded-lg border border-gray-200 p-4">
-            <legend className="px-1 text-xs font-semibold uppercase text-gray-500">
+          <fieldset className="space-y-3 rounded-card border border-line p-4">
+            <legend className="px-1 text-micro font-semibold uppercase text-muted">
               Informations obligatoires
             </legend>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -418,8 +418,8 @@ export default function SetupCompanyPage() {
             </div>
           </fieldset>
 
-          <fieldset className="space-y-3 rounded-lg border border-gray-200 p-4">
-            <legend className="px-1 text-xs font-semibold uppercase text-gray-500">
+          <fieldset className="space-y-3 rounded-card border border-line p-4">
+            <legend className="px-1 text-micro font-semibold uppercase text-muted">
               Coordonnées et identité
             </legend>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -460,8 +460,8 @@ export default function SetupCompanyPage() {
             </div>
           </fieldset>
 
-          <fieldset className="space-y-3 rounded-lg border border-gray-200 p-4">
-            <legend className="px-1 text-xs font-semibold uppercase text-gray-500">
+          <fieldset className="space-y-3 rounded-card border border-line p-4">
+            <legend className="px-1 text-micro font-semibold uppercase text-muted">
               Informations fiscales — recommandées
             </legend>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -492,11 +492,11 @@ export default function SetupCompanyPage() {
             </div>
           </fieldset>
 
-          <fieldset className="space-y-3 rounded-lg border border-gray-200 p-4">
-            <legend className="px-1 text-xs font-semibold uppercase text-gray-500">
+          <fieldset className="space-y-3 rounded-card border border-line p-4">
+            <legend className="px-1 text-micro font-semibold uppercase text-muted">
               Conditions générales de vente — facultatives
             </legend>
-            <p className="text-xs text-gray-500">
+            <p className="text-small text-muted">
               Ce texte s&apos;affiche en fin de devis et de facture.
             </p>
             <textarea
@@ -511,7 +511,7 @@ export default function SetupCompanyPage() {
             <button
               type="submit"
               disabled={busy}
-              className="flex w-full items-center justify-center gap-2 rounded-full bg-[#0a2a6b] px-4 py-3 text-base font-semibold text-white transition-colors hover:bg-[#0d3a8f] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+              className="flex w-full items-center justify-center gap-2 rounded-full bg-[#0a2a6b] px-4 py-3 text-body font-semibold text-white transition-colors hover:bg-[#0d3a8f] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
             >
               {setupCompany.isPending && (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -522,14 +522,14 @@ export default function SetupCompanyPage() {
               type="button"
               onClick={() => void onSkip()}
               disabled={busy}
-              className="w-full rounded-full border border-gray-300 px-4 py-3 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+              className="w-full rounded-full border border-line px-4 py-3 text-body font-medium text-muted transition-colors hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
             >
               {skipSetup.isPending ? "…" : "Plus tard"}
             </button>
           </div>
         </form>
 
-        <p className="mt-4 text-center text-xs text-gray-400">
+        <p className="mt-4 text-center text-small text-faint">
           Vous pouvez reporter cette étape. Elle reviendra à la première
           création d&apos;un devis ou d&apos;une facture, dont ces mentions sont
           indissociables.

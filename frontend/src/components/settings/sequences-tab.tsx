@@ -131,18 +131,18 @@ export function SequencesTab() {
 
   return (
     <Card className="p-6">
-      <h2 className="mb-1 flex items-center gap-2 text-lg font-semibold">
-        <Hash className="h-5 w-5 text-blue-600" />
+      <h2 className="mb-1 flex items-center gap-2 text-title font-semibold">
+        <Hash className="h-5 w-5 text-info" />
         Séquences en vigueur
       </h2>
-      <p className="mb-5 text-sm text-muted">
+      <p className="mb-5 text-body text-muted">
         Format : <span className="font-mono">PRÉFIXE-SERIE-SUFFIXE</span> — ex.{" "}
         <span className="font-mono">MAT-0001</span> (matricule d&apos;un salarié) ou{" "}
         <span className="font-mono">FAC-000123-2609</span>. Seules les séquences
         réellement utilisées par les modules <strong>activés</strong> sont listées.
       </p>
       {stateUnavailable && (
-        <p className="mb-5 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
+        <p className="mb-5 rounded-control bg-warning-soft px-3 py-2 text-small text-warning">
           L&apos;état des compteurs est indisponible : les séquences restent
           modifiables et la prochaine référence est estimée localement.
         </p>
@@ -152,7 +152,7 @@ export function SequencesTab() {
           <Loader2 className="h-4 w-4 animate-spin" /> Chargement…
         </p>
       ) : visible.length === 0 ? (
-        <p className="text-sm text-muted">
+        <p className="text-body text-muted">
           Aucune séquence en vigueur : activez les modules concernés ou définissez
           une nomenclature.
         </p>
@@ -163,27 +163,27 @@ export function SequencesTab() {
             const cfg = { ...DEFAULT_NOMENCLATURE, ...draft[key] };
             const label = DOC_MODEL_LABELS[key] ?? key;
             return (
-              <div key={key} className="rounded-lg border border-line p-4">
+              <div key={key} className="rounded-card border border-line p-4">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-medium text-ink">{label}</h3>
                   <div className="flex flex-wrap items-center gap-2">
                     {entry.inUse ? (
-                      <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700">
+                      <span className="rounded-control bg-success-soft px-2 py-0.5 text-small text-success">
                         Dernier n° émis : {entry.lastNumber}
                       </span>
                     ) : (
-                      <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+                      <span className="rounded-control bg-subtle px-2 py-0.5 text-small text-muted">
                         Prête — aucun numéro émis
                       </span>
                     )}
-                    <span className="rounded-md bg-blue-50 px-3 py-1 font-mono text-sm text-blue-700">
+                    <span className="rounded-control bg-info-soft px-3 py-1 font-mono text-body text-info">
                       Prochaine : {entry.next}
                     </span>
                   </div>
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-muted">
+                    <label className="mb-1 block text-small font-medium text-muted">
                       Préfixe
                     </label>
                     <Input
@@ -195,7 +195,7 @@ export function SequencesTab() {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-muted">
+                    <label className="mb-1 block text-small font-medium text-muted">
                       Longueur de la série
                     </label>
                     <NumberInput
@@ -206,11 +206,11 @@ export function SequencesTab() {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-muted">
+                    <label className="mb-1 block text-small font-medium text-muted">
                       Réinitialisation
                     </label>
                     <select
-                      className="w-full rounded-md border border-line px-3 py-2 text-sm"
+                      className="w-full rounded-control border border-line px-3 py-2 text-body"
                       value={cfg.reset}
                       onChange={(e) =>
                         update(key, {
@@ -226,11 +226,11 @@ export function SequencesTab() {
                     </select>
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-muted">
+                    <label className="mb-1 block text-small font-medium text-muted">
                       Suffixe
                     </label>
                     <select
-                      className="w-full rounded-md border border-line px-3 py-2 text-sm"
+                      className="w-full rounded-control border border-line px-3 py-2 text-body"
                       value={cfg.suffix_type}
                       onChange={(e) =>
                         update(key, {
@@ -249,7 +249,7 @@ export function SequencesTab() {
                 </div>
                 {cfg.suffix_type === "custom" && (
                   <div className="mt-3 max-w-xs">
-                    <label className="mb-1 block text-xs font-medium text-muted">
+                    <label className="mb-1 block text-small font-medium text-muted">
                       Suffixe personnalisé
                     </label>
                     <Input
@@ -270,7 +270,7 @@ export function SequencesTab() {
           {save.isPending ? "Enregistrement…" : "Enregistrer les séquences"}
         </Button>
         {saved && (
-          <span className="text-sm text-green-600">
+          <span className="text-body text-success">
             Séquences enregistrées ✓ — appliquées aux prochains numéros.
           </span>
         )}

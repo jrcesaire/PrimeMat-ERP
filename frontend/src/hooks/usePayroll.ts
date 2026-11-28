@@ -41,6 +41,55 @@ export function useEmployees(search?: string) {
   });
 }
 
+/**
+ * Salariés paginés (lot L1) : total dans `X-Total-Count`, recherche et tri
+ * délégués au serveur. `useEmployees()` reste utilisée par les écrans qui
+ * veulent toute la liste (sélecteurs de contrats, lots de paie).
+ */
+export function useEmployeesPage({
+  page = 1,
+  pageSize = 20,
+  search,
+  sort,
+  order = "asc",
+  enabled = true,
+}: {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  sort?: string | null;
+  order?: "asc" | "desc";
+  enabled?: boolean;
+} = {}) {
+  return useQuery({
+    queryKey: [
+      PAYROLL_KEYS.employees,
+      "page",
+      page,
+      pageSize,
+      search ?? "",
+      sort ?? "",
+      order,
+    ],
+    queryFn: async (): Promise<{ items: PayrollEmployee[]; total: number }> => {
+      const params: Record<string, string | number> = {
+        skip: (page - 1) * pageSize,
+        limit: pageSize,
+      };
+      if (search && search.trim().length >= 2) params.search = search.trim();
+      if (sort) {
+        params.sort = sort;
+        params.order = order;
+      }
+      const res = await apiClient.get("/payroll/employees", { params });
+      const items = res.data as PayrollEmployee[];
+      const raw = Number(res.headers["x-total-count"]);
+      return { items, total: Number.isFinite(raw) ? raw : items.length };
+    },
+    enabled,
+  });
+}
+
 export function useCreateEmployee() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -155,6 +204,54 @@ export function usePayslips(periodId?: number | null) {
       });
       return res.data;
     },
+  });
+}
+
+/**
+ * Bulletins paginés (lot L1) : total dans `X-Total-Count`, tri serveur.
+ * Sans tri explicite, le serveur renvoie les plus récents d'abord.
+ */
+export function usePayslipsPage({
+  page = 1,
+  pageSize = 20,
+  runId,
+  sort,
+  order = "desc",
+  enabled = true,
+}: {
+  page?: number;
+  pageSize?: number;
+  runId?: number | null;
+  sort?: string | null;
+  order?: "asc" | "desc";
+  enabled?: boolean;
+} = {}) {
+  return useQuery({
+    queryKey: [
+      PAYROLL_KEYS.payslips,
+      "page",
+      page,
+      pageSize,
+      runId ?? null,
+      sort ?? "",
+      order,
+    ],
+    queryFn: async (): Promise<{ items: PayrollPayslip[]; total: number }> => {
+      const params: Record<string, string | number> = {
+        skip: (page - 1) * pageSize,
+        limit: pageSize,
+      };
+      if (runId) params.run_id = runId;
+      if (sort) {
+        params.sort = sort;
+        params.order = order;
+      }
+      const res = await apiClient.get("/payroll/payslips", { params });
+      const items = res.data as PayrollPayslip[];
+      const raw = Number(res.headers["x-total-count"]);
+      return { items, total: Number.isFinite(raw) ? raw : items.length };
+    },
+    enabled,
   });
 }
 

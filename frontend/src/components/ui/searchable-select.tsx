@@ -156,24 +156,24 @@ export function SearchableSelect<TValue extends string | number>({
       )}
 
       {open && (
-        <div className="absolute z-20 mt-1 w-full rounded-md border border-line bg-surface shadow-lg max-h-60 overflow-y-auto">
-          {busy && <div className="px-3 py-2 text-xs text-faint">Recherche…</div>}
+        <div className="absolute z-20 mt-1 w-full rounded-control border border-line bg-surface shadow-lg max-h-60 overflow-y-auto">
+          {busy && <div className="px-3 py-2 text-small text-faint">Recherche…</div>}
           {results.length > 0 ? (
             results.map((opt) => (
               <button
                 key={String(opt.id)}
                 type="button"
                 onClick={() => select(opt)}
-                className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-subtle"
+                className="flex w-full items-center justify-between px-3 py-2 text-left text-body hover:bg-subtle"
               >
                 <span className="font-medium text-ink">{opt.label}</span>
                 {opt.subLabel && (
-                  <span className="text-xs text-muted">{opt.subLabel}</span>
+                  <span className="text-small text-muted">{opt.subLabel}</span>
                 )}
               </button>
             ))
           ) : (
-            <div className="px-3 py-2 text-xs text-faint">
+            <div className="px-3 py-2 text-small text-faint">
               Aucun résultat
             </div>
           )}

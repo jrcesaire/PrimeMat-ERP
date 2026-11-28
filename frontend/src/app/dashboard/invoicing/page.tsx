@@ -2,21 +2,24 @@
  * Page Facturation — factures, facturation depuis commande, impression.
  */
 "use client";
-import { RowsSkeleton } from "@/components/ui/skeleton";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Printer } from "lucide-react";
+import { CheckCircle2, Eye, Printer, Trash2, Wallet } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { EntityTable, type EntityColumn } from "@/components/ui/entity-table";
+import { RowActions } from "@/components/shared/row-actions";
 import { ExportButton } from "@/components/shared/export-button";
 import { ViewSwitcher } from "@/components/shared/view-switcher";
 import {
-  useInvoices,
+  useInvoicesPage,
+  useInvoiceSummary,
   useBillableOrders,
   useCreateInvoiceFromOrder,
   usePostInvoice,
   useDeleteInvoice,
+  type Invoice,
 } from "@/hooks/useOperations";
 import { usePermission } from "@/hooks/useAuth";
 import { useConfirm } from "@/components/ui/confirm";
@@ -25,6 +28,8 @@ import {
   confirmPostOptions,
 } from "@/components/ui/confirm";
 import { printInvoice } from "@/lib/api/pdf";
+import { paymentLinkForInvoice } from "@/lib/payment-prefill";
+import { NO_SORT, pageCountOf, type SortState } from "@/lib/table";
 import { cn, formatCurrency, formatDate, lastRouteSegment, STATUS_LABELS, StatusBadge } from "@/lib/utils";
 
 /** Vue du module Facturation (sous-routes « Créer » / « Liste »). */
@@ -38,7 +43,35 @@ function viewFromPath(pathname: string | null): InvoicingView {
 export default function InvoicingPage() {
   const router = useRouter();
   const pathname = usePathname();
-  const { data: invoices = [], isLoading } = useInvoices();
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [sort, setSort] = useState<SortState>(NO_SORT);
+
+  // Recherche différée (300 ms) + retour à la première page (lot L7)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [sort.key, sort.direction]);
+
+  const { data: invoicesPage, isLoading: isLoadingPage } = useInvoicesPage({
+    page,
+    pageSize,
+    q: debouncedSearch,
+    sort: sort.key,
+    order: sort.direction,
+  });
+  const invoices = invoicesPage?.items ?? [];
+  const total = invoicesPage?.total ?? 0;
+  const { data: summary } = useInvoiceSummary();
   const {
     data: billable = [],
     isLoading: loadingBillable,
@@ -50,18 +83,14 @@ export default function InvoicingPage() {
   const can = usePermission();
   const canPostInvoice = can("invoice:edit");
   const canDeleteInvoice = can("invoice:delete");
+  const canCollectPayment = can("payment:create");
   const confirm = useConfirm();
 
   const [orderId, setOrderId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<InvoicingView>(viewFromPath(pathname));
 
-  const handleDeleteInvoice = async (
-    e: React.MouseEvent,
-    reference: string,
-    invoiceId: number
-  ) => {
-    e.stopPropagation();
+  const handleDeleteInvoice = async (reference: string, invoiceId: number) => {
     const { confirmed } = await confirm(
       confirmDeleteOptions(
         `la facture ${reference} — Seules les factures en brouillon et sans paiement peuvent être supprimées.`,
@@ -79,12 +108,7 @@ export default function InvoicingPage() {
     }
   };
 
-  const handlePostInvoice = async (
-    e: React.MouseEvent,
-    reference: string,
-    invoiceId: number
-  ) => {
-    e.stopPropagation();
+  const handlePostInvoice = async (reference: string, invoiceId: number) => {
     const { confirmed } = await confirm(
       confirmPostOptions(
         `la facture ${reference} — Elle sera comptabilisée et ne pourra plus être modifiée.`,
@@ -116,12 +140,60 @@ export default function InvoicingPage() {
     }
   };
 
+  /**
+   * Colonnes de la liste (lot L1) : déclaratives. Le composant `EntityTable`
+   * gère le rendu du tableau, la pagination et le menu d'actions.
+   */
+  const invoiceColumns: EntityColumn<Invoice>[] = [
+    {
+      key: "reference",
+      header: "Référence",
+      sortable: true,
+      render: (inv) => <span className="font-medium text-ink">{inv.reference}</span>,
+    },
+    {
+      key: "invoice_date",
+      header: "Date",
+      sortable: true,
+      render: (inv) => <span className="text-muted">{formatDate(inv.invoice_date)}</span>,
+    },
+    {
+      key: "status",
+      header: "Statut",
+      sortable: true,
+      render: (inv) => <StatusBadge status={inv.status} />,
+    },
+    {
+      key: "amount_total",
+      header: "Total",
+      sortable: true,
+      align: "right",
+      render: (inv) => <span className="font-semibold">{formatCurrency(inv.amount_total)}</span>,
+    },
+    {
+      key: "paid_amount",
+      header: "Payé",
+      align: "right",
+      render: (inv) => <span className="text-muted">{formatCurrency(inv.paid_amount)}</span>,
+    },
+    {
+      key: "due",
+      header: "Reste",
+      align: "right",
+      render: (inv) => (
+        <span className="font-semibold text-danger">
+          {formatCurrency(Math.max(inv.amount_total - inv.paid_amount, 0))}
+        </span>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-8">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-[28px] font-semibold leading-tight text-ink">Facturation</h1>
-          <p className="text-sm text-muted">Factures clients</p>
+          <h1 className="text-page font-semibold leading-tight text-ink">Facturation</h1>
+          <p className="text-body text-muted">Factures clients</p>
         </div>
         <ExportButton
           endpoint="/invoicing/invoices/export"
@@ -142,15 +214,15 @@ export default function InvoicingPage() {
       <Card className={cn("space-y-3 p-4", view !== "new" && "hidden")}>
         <div>
           <h2 className="font-semibold text-ink">Facturer une commande</h2>
-          <p className="text-xs text-muted">
+          <p className="text-small text-muted">
             Commandes restant à facturer — le statut est rappelé quand la commande
             n&apos;est pas encore confirmée.
           </p>
         </div>
-        {error && <div className="rounded-md bg-red-50 p-3 text-sm text-red-600">{error}</div>}
+        {error && <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>}
         <div className="flex flex-wrap items-center gap-2">
           <select
-            className="min-w-64 rounded-md border border-line px-3 py-2 text-sm"
+            className="min-w-64 rounded-control border border-line px-3 py-2 text-body"
             value={orderId ?? ""}
             disabled={loadingBillable}
             onChange={(e) => setOrderId(e.target.value ? Number(e.target.value) : null)}
@@ -174,12 +246,12 @@ export default function InvoicingPage() {
             {createInvoice.isPending ? "Création…" : "Créer la facture"}
           </Button>
           {billableError && (
-            <p className="text-xs text-red-600">
+            <p className="text-small text-danger">
               Impossible de charger les commandes facturables.
             </p>
           )}
           {!loadingBillable && !billableError && billable.length === 0 && (
-            <p className="text-xs text-faint">
+            <p className="text-small text-faint">
               Aucune commande en attente de facturation : elles sont déjà
               facturées, annulées, ou issues d&apos;une vente comptoir.
             </p>
@@ -187,88 +259,91 @@ export default function InvoicingPage() {
         </div>
       </Card>
 
-      {/* Liste des factures */}
+      {/* Liste des factures — tableau unifié (lot L1) */}
       <Card className={cn("overflow-hidden p-0", view !== "list" && "hidden")}>
-        {isLoading ? (
-          <RowsSkeleton />
-        ) : invoices.length === 0 ? (
-          <p className="p-10 text-center text-sm text-muted">Aucune facture.</p>
-        ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-line text-left text-xs uppercase text-muted">
-                <th className="px-4 py-3">Référence</th>
-                <th className="px-4 py-3">Date</th>
-                <th className="px-4 py-3">Statut</th>
-                <th className="px-4 py-3 text-right">Total</th>
-                <th className="px-4 py-3 text-right">Payé</th>
-                <th className="px-4 py-3 text-right">Reste</th>
-                <th className="px-4 py-3"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {invoices.map((inv) => (
-                <tr
-                  key={inv.id}
-                  onClick={() => router.push(`/dashboard/invoicing/${inv.id}`)}
-                  className="cursor-pointer border-b border-line hover:bg-subtle"
-                >
-                  <td className="px-4 py-3 font-medium text-ink hover:text-primary hover:underline">
-                    {inv.reference}
-                  </td>
-                  <td className="px-4 py-3 text-muted">{formatDate(inv.invoice_date)}</td>
-                  <td className="px-4 py-3"><StatusBadge status={inv.status} /></td>
-                  <td className="px-4 py-3 text-right font-semibold">{formatCurrency(inv.amount_total)}</td>
-                  <td className="px-4 py-3 text-right text-muted">{formatCurrency(inv.paid_amount)}</td>
-                  <td className="px-4 py-3 text-right font-semibold text-red-600">
-                    {formatCurrency(Math.max(inv.amount_total - inv.paid_amount, 0))}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <div className="flex items-center justify-end gap-1">
-                      {inv.status === "draft" && canPostInvoice && (
-                        <button
-                          title={`Confirmer la facture ${inv.reference}`}
-                          aria-label={`Confirmer la facture ${inv.reference}`}
-                          disabled={postInvoice.isPending}
-                          onClick={(e) =>
-                            handlePostInvoice(e, inv.reference, inv.id)
-                          }
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-green-600 hover:bg-green-50 disabled:opacity-50"
-                        >
-                          ✓
-                        </button>
-                      )}
-                      {inv.status === "draft" && canDeleteInvoice && (
-                        <button
-                          title={`Supprimer la facture ${inv.reference}`}
-                          aria-label={`Supprimer la facture ${inv.reference}`}
-                          disabled={deleteInvoice.isPending}
-                          onClick={(e) =>
-                            handleDeleteInvoice(e, inv.reference, inv.id)
-                          }
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-red-600 hover:bg-red-50 disabled:opacity-50"
-                        >
-                          🗑
-                        </button>
-                      )}
-                      <button
-                        title={`Imprimer la facture ${inv.reference}`}
-                        aria-label={`Imprimer la facture ${inv.reference}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          printInvoice(inv.id).catch(() => alert("Impossible de générer le PDF."));
-                        }}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted hover:bg-subtle"
-                      >
-                        <Printer className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+        <div className="p-4">
+          <EntityTable<Invoice>
+            columns={invoiceColumns}
+            rows={invoices}
+            rowKey={(inv) => inv.id}
+            loading={isLoadingPage}
+            emptyLabel="Aucune facture."
+            onRowClick={(inv) => router.push(`/dashboard/invoicing/${inv.id}`)}
+            search={search}
+            onSearchChange={setSearch}
+            searchPlaceholder="Rechercher une référence…"
+            sort={sort}
+            onSortChange={setSort}
+            page={page}
+            pageCount={pageCountOf(total, pageSize)}
+            total={total}
+            onPageChange={setPage}
+            toolbar={
+              <div className="flex items-center gap-3">
+                <span className="text-small text-faint">
+                  {total} facture{total > 1 ? "s" : ""}
+                </span>
+                {summary && summary.overdue_count > 0 && (
+                  <span
+                    className="rounded-chip bg-danger-soft px-2 py-0.5 text-tiny font-medium text-danger"
+                    title={`${summary.overdue_count} facture(s) échue(s)`}
+                  >
+                    {summary.overdue_count} échue{summary.overdue_count > 1 ? "s" : ""} ·{" "}
+                    {formatCurrency(summary.overdue_amount)}
+                  </span>
+                )}
+              </div>
+            }
+            rowActions={(inv) => {
+              const due = Math.max(inv.amount_total - inv.paid_amount, 0);
+              return (
+                <RowActions
+                  label={`Actions pour la facture ${inv.reference}`}
+                  actions={[
+                    {
+                      key: "open",
+                      label: "Voir la facture",
+                      icon: <Eye className="h-4 w-4" />,
+                      onSelect: () => router.push(`/dashboard/invoicing/${inv.id}`),
+                    },
+                    {
+                      key: "post",
+                      label: "Confirmer",
+                      icon: <CheckCircle2 className="h-4 w-4" />,
+                      hidden: !(inv.status === "draft" && canPostInvoice),
+                      onSelect: () => handlePostInvoice(inv.reference, inv.id),
+                    },
+                    {
+                      key: "collect",
+                      label: "Encaisser",
+                      icon: <Wallet className="h-4 w-4" />,
+                      hidden: !(inv.status === "posted" && canCollectPayment && due > 0),
+                      onSelect: () => router.push(paymentLinkForInvoice(inv.id)),
+                    },
+                    {
+                      key: "print",
+                      label: "Imprimer / PDF",
+                      icon: <Printer className="h-4 w-4" />,
+                      onSelect: () =>
+                        printInvoice(inv.id).catch(() =>
+                          alert("Impossible de générer le PDF."),
+                        ),
+                    },
+                    {
+                      key: "delete",
+                      label: "Supprimer",
+                      icon: <Trash2 className="h-4 w-4" />,
+                      danger: true,
+                      separatorBefore: true,
+                      hidden: !(inv.status === "draft" && canDeleteInvoice),
+                      onSelect: () => handleDeleteInvoice(inv.reference, inv.id),
+                    },
+                  ]}
+                />
+              );
+            }}
+          />
+        </div>
       </Card>
     </div>
   );

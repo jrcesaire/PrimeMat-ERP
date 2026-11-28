@@ -12,7 +12,7 @@ export const Alert = forwardRef<HTMLDivElement, AlertProps>(
       ref={ref}
       role="alert"
       className={cn(
-        "relative w-full rounded-lg border border-line px-4 py-3 text-sm",
+        "relative w-full rounded-card border border-line px-4 py-3 text-body",
         className,
       )}
       {...props}
@@ -36,6 +36,6 @@ export const AlertDescription = forwardRef<
   HTMLParagraphElement,
   HTMLAttributes<HTMLParagraphElement>
 >(({ className, ...props }, ref) => (
-  <div ref={ref} className={cn("text-sm opacity-90", className)} {...props} />
+  <div ref={ref} className={cn("text-body opacity-90", className)} {...props} />
 ));
 AlertDescription.displayName = "AlertDescription";

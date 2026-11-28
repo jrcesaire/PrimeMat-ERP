@@ -7,14 +7,18 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Trash2, X, Check, Loader2, Layers } from "lucide-react";
+import { Plus, Trash2, X, Check, Loader2, Layers, Tag } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NumberInput } from "@/components/ui/number-input";
 import { formatCurrency } from "@/lib/utils";
 import { useConfirm, confirmDeleteOptions } from "@/components/ui/confirm";
 import {
   useProperties,
+  useProductAttributes,
+  useSetProductAttributes,
+  useUpdatePropertyValue,
   useVariants,
   useCreateProperty,
   useDeleteProperty,
@@ -35,6 +39,9 @@ export function VariantsSection({ productId, productPrice }: VariantsSectionProp
   const { data: properties = [], isLoading } = useProperties();
   const { data: variants = [] } = useVariants(productId);
   const confirm = useConfirm();
+  const { data: attributes = [] } = useProductAttributes(productId);
+  const setAttributes = useSetProductAttributes();
+  const updateValue = useUpdatePropertyValue();
 
   const createProperty = useCreateProperty();
   const deleteProperty = useDeleteProperty();
@@ -52,6 +59,15 @@ export function VariantsSection({ productId, productPrice }: VariantsSectionProp
   const totalCombos = chosenCount.length
     ? chosenCount.reduce((acc, [, ids]) => acc * ids.length, 1)
     : 0;
+
+  // Attributs déclarés : seuls ceux-là sont proposés au devis.
+  const declaredIds = attributes.map((attribute) => attribute.property_id);
+  const toggleDeclared = (propertyId: number) => {
+    const next = declaredIds.includes(propertyId)
+      ? declaredIds.filter((id) => id !== propertyId)
+      : [...declaredIds, propertyId];
+    setAttributes.mutate({ productId, propertyIds: next });
+  };
 
   const toggleValue = (propId: number, valueId: number) => {
     setSelected((prev) => {
@@ -92,10 +108,10 @@ export function VariantsSection({ productId, productPrice }: VariantsSectionProp
       <Card className="p-4">
         <div className="mb-3 flex items-center justify-between">
           <div>
-            <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
+            <h3 className="flex items-center gap-2 text-body font-semibold text-ink">
               <Layers className="h-4 w-4" /> Propriétés du produit
             </h3>
-            <p className="text-xs text-muted">
+            <p className="text-small text-muted">
               Ex. « Couleur » avec les valeurs Rouge, Vert, Gris foncé…
             </p>
           </div>
@@ -119,19 +135,19 @@ export function VariantsSection({ productId, productPrice }: VariantsSectionProp
         </div>
 
         {isLoading ? (
-          <p className="text-sm text-muted">Chargement…</p>
+          <p className="text-body text-muted">Chargement…</p>
         ) : properties.length === 0 ? (
-          <p className="text-sm text-muted">
+          <p className="text-body text-muted">
             Aucune propriété — créez-en une pour définir les variantes.
           </p>
         ) : (
           <div className="space-y-3">
             {properties.map((prop) => (
-              <div key={prop.id} className="rounded-lg border border-line p-3">
+              <div key={prop.id} className="rounded-card border border-line p-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium text-ink">{prop.name}</span>
+                  <span className="text-body font-medium text-ink">{prop.name}</span>
                   <button
-                    className="text-xs text-faint hover:text-red-600"
+                    className="text-small text-faint hover:text-danger"
                     onClick={async () => {
                       const { confirmed } = await confirm({
                         title: `Supprimer la propriété « ${prop.name} » ?`,
@@ -151,11 +167,11 @@ export function VariantsSection({ productId, productPrice }: VariantsSectionProp
                   {prop.values.map((v) => (
                     <span
                       key={v.id}
-                      className="inline-flex items-center gap-1 rounded-full bg-subtle px-2.5 py-0.5 text-xs text-muted"
+                      className="inline-flex items-center gap-1 rounded-full bg-subtle px-2.5 py-0.5 text-small text-muted"
                     >
                       {v.value}
                       <button
-                        className="text-faint hover:text-red-600"
+                        className="text-faint hover:text-danger"
                         onClick={() => deleteValue.mutate({ propertyId: prop.id, valueId: v.id })}
                         aria-label={`Supprimer ${v.value}`}
                       >
@@ -176,8 +192,80 @@ export function VariantsSection({ productId, productPrice }: VariantsSectionProp
                       }
                     }}
                     placeholder="Ajouter une valeur + Entrée"
-                    className="h-7 w-44 text-xs"
+                    className="h-7 w-44 text-small"
                   />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      {/* ---------------- Attributs déclarés ---------------- */}
+      <Card className="p-4">
+        <h3 className="flex items-center gap-2 text-body font-semibold text-ink">
+          <Tag className="h-4 w-4" /> Attributs de ce produit
+        </h3>
+        <p className="text-small text-muted">
+          Le produit ne propose au devis que les attributs cochés ici. Sans
+          attribut coché, aucune case n&apos;apparaît sur la ligne de devis.
+        </p>
+        {properties.length === 0 ? (
+          <p className="mt-2 text-body text-muted">
+            Créez d&apos;abord une propriété pour pouvoir la déclarer ici.
+          </p>
+        ) : (
+          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
+            {properties.map((prop) => (
+              <label key={prop.id} className="flex cursor-pointer items-center gap-2 text-body text-ink">
+                <Input
+                  type="checkbox"
+                  className="h-4 w-4 accent-primary"
+                  checked={declaredIds.includes(prop.id)}
+                  onChange={() => toggleDeclared(prop.id)}
+                />
+                {prop.name}
+              </label>
+            ))}
+          </div>
+        )}
+
+        {attributes.length > 0 && (
+          <div className="mt-4 space-y-2">
+            <p className="text-tiny font-medium uppercase tracking-wide text-muted">
+              Écart de prix par valeur (ajouté au prix du produit)
+            </p>
+            {attributes.map((attribute) => (
+              <div key={attribute.property_id} className="rounded-card border border-line p-2.5">
+                <p className="text-small font-semibold text-ink">{attribute.name}</p>
+                <div className="mt-2 flex flex-wrap gap-3">
+                  {attribute.values.map((value) => (
+                    <label key={value.id} className="flex items-center gap-1.5 text-small text-muted">
+                      <span className="min-w-16">{value.value}</span>
+                      <span className="text-micro text-faint">unit.</span>
+                      <NumberInput
+                        className="h-7 w-24"
+                        value={Number(value.price_delta)}
+                        onChange={(next) =>
+                          updateValue.mutate({
+                            valueId: value.id,
+                            data: { price_delta: next },
+                          })
+                        }
+                      />
+                      <span className="text-micro text-faint">/ml</span>
+                      <NumberInput
+                        className="h-7 w-24"
+                        value={Number(value.price_per_meter_delta)}
+                        onChange={(next) =>
+                          updateValue.mutate({
+                            valueId: value.id,
+                            data: { price_per_meter_delta: next },
+                          })
+                        }
+                      />
+                    </label>
+                  ))}
                 </div>
               </div>
             ))}
@@ -187,17 +275,17 @@ export function VariantsSection({ productId, productPrice }: VariantsSectionProp
 
       {/* ---------------- Génération ---------------- */}
       <Card className="p-4">
-        <h3 className="text-sm font-semibold text-ink">Générer les variantes</h3>
-        <p className="text-xs text-muted">
+        <h3 className="text-body font-semibold text-ink">Générer les variantes</h3>
+        <p className="text-small text-muted">
           Cochez les valeurs à combiner — chaque combinaison crée une variante.
         </p>
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {properties.map((prop) => (
-            <div key={prop.id} className="rounded-lg border border-line p-3">
-              <p className="text-xs font-semibold uppercase text-muted">{prop.name}</p>
+            <div key={prop.id} className="rounded-card border border-line p-3">
+              <p className="text-micro font-semibold uppercase text-muted">{prop.name}</p>
               <div className="mt-2 space-y-1.5">
                 {prop.values.map((v) => (
-                  <label key={v.id} className="flex cursor-pointer items-center gap-2 text-sm text-muted">
+                  <label key={v.id} className="flex cursor-pointer items-center gap-2 text-body text-muted">
                     <input
                       type="checkbox"
                       checked={(selected[prop.id] ?? []).includes(v.id)}
@@ -224,7 +312,7 @@ export function VariantsSection({ productId, productPrice }: VariantsSectionProp
             )}
             Générer {totalCombos > 0 ? `${totalCombos} variante${totalCombos > 1 ? "s" : ""}` : ""}
           </Button>
-          <span className="text-xs text-muted">
+          <span className="text-small text-muted">
             Les combinaisons existantes sont ignorées (aucun doublon).
           </span>
         </div>
@@ -233,18 +321,18 @@ export function VariantsSection({ productId, productPrice }: VariantsSectionProp
       {/* ---------------- Tableau des variantes ---------------- */}
       <Card className="overflow-hidden p-0">
         <div className="border-b border-line px-4 py-3">
-          <h3 className="text-sm font-semibold text-ink">
+          <h3 className="text-body font-semibold text-ink">
             Variantes ({variants.length})
           </h3>
         </div>
         {variants.length === 0 ? (
-          <p className="p-6 text-center text-sm text-muted">
+          <p className="p-6 text-center text-body text-muted">
             Aucune variante — générez-en depuis les propriétés ci-dessus.
           </p>
         ) : (
-          <table className="w-full text-sm">
+          <table className="w-full text-body">
             <thead>
-              <tr className="border-b border-line text-left text-xs uppercase text-muted">
+              <tr className="border-b border-line text-left text-micro uppercase tracking-[0.06em] text-muted">
                 <th className="px-4 py-2">Réf.</th>
                 <th className="px-4 py-2">Combinaison</th>
                 <th className="px-4 py-2">Caractéristiques</th>
@@ -257,9 +345,9 @@ export function VariantsSection({ productId, productPrice }: VariantsSectionProp
             <tbody>
               {variants.map((v: ProductVariant) => (
                 <tr key={v.id} className="border-b border-line">
-                  <td className="px-4 py-2 text-xs text-muted">{v.reference ?? "—"}</td>
+                  <td className="px-4 py-2 text-small text-muted">{v.reference ?? "—"}</td>
                   <td className="px-4 py-2 font-medium text-ink">{v.name_suffix}</td>
-                  <td className="px-4 py-2 text-xs text-muted">
+                  <td className="px-4 py-2 text-small text-muted">
                     {v.properties.map((pp) => `${pp.property_name}: ${pp.value}`).join(" · ")}
                   </td>
                   <td className="px-4 py-2 text-right">
@@ -290,7 +378,7 @@ export function VariantsSection({ productId, productPrice }: VariantsSectionProp
                   </td>
                   <td className="px-4 py-2 text-right">
                     <button
-                      className="text-faint hover:text-red-600"
+                      className="text-faint hover:text-danger"
                       onClick={async () => {
                       const { confirmed } = await confirm(
                         confirmDeleteOptions(`la variante ${v.name_suffix}`),
@@ -341,7 +429,7 @@ function PriceCell({
               setEditing(false);
             }
           }}
-          className="h-8 w-24 text-right text-sm"
+          className="h-8 w-24 text-right text-body"
         />
         <button
           onClick={() => {
@@ -349,7 +437,7 @@ function PriceCell({
             onSave(isNaN(n) ? null : n);
             setEditing(false);
           }}
-          className="text-green-600 hover:text-green-700"
+          className="text-success hover:text-success"
           aria-label="Enregistrer"
         >
           <Check className="h-4 w-4" />
@@ -367,7 +455,7 @@ function PriceCell({
 
   return (
     <button
-      className="text-sm text-ink hover:text-primary hover:underline"
+      className="text-body text-ink hover:text-primary hover:underline"
       onClick={() => {
         setDraft(value != null ? String(value) : "");
         setEditing(true);

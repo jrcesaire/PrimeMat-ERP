@@ -103,14 +103,14 @@ export default function FixedAssetDetailPage() {
       <div>
         <Link
           href="/dashboard/accounting/fixed-assets"
-          className="text-sm text-muted hover:text-ink"
+          className="text-body text-muted hover:text-ink"
         >
           ← Immobilisations
         </Link>
-        <h1 className="mt-2 text-[28px] font-semibold leading-tight text-ink">
+        <h1 className="mt-2 text-page font-semibold leading-tight text-ink">
           {asset ? asset.name : `Immobilisation #${assetId ?? "?"}`}
         </h1>
-        <p className="text-sm text-muted">
+        <p className="text-body text-muted">
           {asset
             ? `${asset.code} · ${
                 CATEGORY_LABELS[asset.category] ?? asset.category
@@ -120,7 +120,7 @@ export default function FixedAssetDetailPage() {
             : "Chargement…"}
         </p>
         {asset && (
-          <p className="mt-1 font-mono text-xs text-muted">
+          <p className="mt-1 font-mono text-small text-muted">
             Comptes {asset.asset_account} (immobilisation) /{" "}
             {asset.depreciation_account} (amortissements) /{" "}
             {asset.expense_account} (dotation) · journal {asset.journal_code} ·
@@ -132,7 +132,7 @@ export default function FixedAssetDetailPage() {
       {error && (
         <div
           role="alert"
-          className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          className="rounded-control border border-danger/35 bg-danger-soft px-4 py-3 text-body text-danger"
         >
           {error}
         </div>
@@ -140,7 +140,7 @@ export default function FixedAssetDetailPage() {
       {notice && (
         <div
           role="status"
-          className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800"
+          className="rounded-control border border-success/35 bg-success-soft px-4 py-3 text-body text-success"
         >
           {notice}
         </div>
@@ -149,20 +149,20 @@ export default function FixedAssetDetailPage() {
       <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardDescription>Valeur d&apos;acquisition</CardDescription>
-          <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-ink">
+          <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-ink">
             {summary ? formatCurrency(summary.acquisition_cost) : "—"}
           </p>
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 text-small text-muted">
             Base amortissable :{" "}
             {summary ? formatCurrency(summary.depreciable_base) : "—"}
           </p>
         </Card>
         <Card>
           <CardDescription>Amortissements cumulés</CardDescription>
-          <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-ink">
+          <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-ink">
             {summary ? formatCurrency(summary.accumulated) : "—"}
           </p>
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 text-small text-muted">
             {summary
               ? `${summary.posted_count}/${summary.periods_count} échéance(s) comptabilisée(s)`
               : "Chargement…"}
@@ -170,22 +170,22 @@ export default function FixedAssetDetailPage() {
         </Card>
         <Card>
           <CardDescription>Valeur nette comptable</CardDescription>
-          <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-ink">
+          <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-ink">
             {summary ? formatCurrency(summary.net_value) : "—"}
           </p>
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 text-small text-muted">
             Reste à comptabiliser :{" "}
             {summary ? formatCurrency(summary.remaining_to_post) : "—"}
           </p>
         </Card>
         <Card>
           <CardDescription>Prochaine dotation</CardDescription>
-          <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-ink">
+          <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-ink">
             {summary?.next_amount != null
               ? formatCurrency(summary.next_amount)
               : "—"}
           </p>
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 text-small text-muted">
             {summary?.next_period_date
               ? `Échéance du ${formatDate(summary.next_period_date)}`
               : "Plan entièrement comptabilisé"}
@@ -200,7 +200,7 @@ export default function FixedAssetDetailPage() {
               <h2 className="font-semibold text-ink">
                 Comptabiliser les dotations échues
               </h2>
-              <p className="text-xs text-muted">
+              <p className="text-small text-muted">
                 Génère une écriture par échéance arrivée à terme (D{" "}
                 {asset.expense_account} / C {asset.depreciation_account}) —
                 opération idempotente, les dotations déjà comptabilisées sont
@@ -209,7 +209,7 @@ export default function FixedAssetDetailPage() {
             </div>
             <div className="flex flex-wrap items-end gap-2">
               <div>
-                <label className="mb-1 block text-xs text-muted">
+                <label className="mb-1 block text-small text-muted">
                   Échues jusqu&apos;au
                 </label>
                 <Input
@@ -222,7 +222,7 @@ export default function FixedAssetDetailPage() {
               <Button
                 onClick={handleGenerate}
                 disabled={generate.isPending || pending.length === 0}
-                className="bg-gray-900 text-white hover:bg-gray-700"
+                className="bg-[var(--btn-primary-bg)] text-white hover:bg-[var(--btn-primary-hover)]"
               >
                 {generate.isPending ? "Comptabilisation…" : "Comptabiliser"}
               </Button>
@@ -244,16 +244,16 @@ export default function FixedAssetDetailPage() {
             <h2 className="font-semibold text-ink">
               Plan d&apos;amortissement
             </h2>
-            <p className="text-xs text-muted">
+            <p className="text-small text-muted">
               {asset.method === "declining"
                 ? "Taux dégressif SYSCOHADA appliqué à la valeur nette comptable, puis basculement en linéaire sur la durée restante."
                 : "Dotation constante sur la base amortissable."}{" "}
               La dernière échéance absorbe l&apos;écart d&apos;arrondi.
             </p>
           </div>
-          <table className="w-full text-sm">
+          <table className="w-full text-body">
             <thead>
-              <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
+              <tr className="border-b border-line text-left text-micro font-semibold uppercase tracking-[0.06em] text-muted [&_th]:font-semibold">
                 <th className="px-4 py-2">#</th>
                 <th className="px-3 py-2">Échéance</th>
                 <th className="px-3 py-2 text-right">VNC début</th>
@@ -264,7 +264,7 @@ export default function FixedAssetDetailPage() {
                 <th className="px-4 py-2">Écriture</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-50">
+            <tbody className="divide-y divide-line">
               {assetQuery.isLoading && (
                 <tr>
                   <td
@@ -289,7 +289,7 @@ export default function FixedAssetDetailPage() {
                 <tr
                   key={d.id}
                   className={
-                    d.status === "posted" ? "bg-green-50/40" : "hover:bg-subtle"
+                    d.status === "posted" ? "bg-success-soft/40" : "hover:bg-subtle"
                   }
                 >
                   <td className="px-4 py-2 tabular-nums text-muted">
@@ -312,16 +312,16 @@ export default function FixedAssetDetailPage() {
                   </td>
                   <td className="px-3 py-2">
                     <span
-                      className={`rounded px-2 py-0.5 text-xs font-medium ${
+                      className={`rounded px-2 py-0.5 text-small font-medium ${
                         d.status === "posted"
-                          ? "bg-green-100 text-green-700"
-                          : "bg-amber-100 text-amber-800"
+                          ? "bg-success-soft text-success"
+                          : "bg-warning-soft text-warning"
                       }`}
                     >
                       {d.status === "posted" ? "comptabilisée" : "à comptabiliser"}
                     </span>
                   </td>
-                  <td className="px-4 py-2 font-mono text-xs text-muted">
+                  <td className="px-4 py-2 font-mono text-small text-muted">
                     {d.journal_entry_id ? `écriture #${d.journal_entry_id}` : "—"}
                   </td>
                 </tr>

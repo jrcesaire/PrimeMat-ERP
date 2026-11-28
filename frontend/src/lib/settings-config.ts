@@ -18,6 +18,7 @@ import {
   FileText,
   FolderTree,
   Hash,
+  MessageSquare,
   Plug,
   Settings as SettingsIcon,
   Store,
@@ -77,6 +78,14 @@ export const SETTINGS_APP_GROUP: SettingsGroup = {
       description: "Filigrane et conditions de vente des documents",
       href: "/dashboard/settings/documents",
       icon: FileText,
+    },
+    {
+      key: "communications",
+      label: "Communications",
+      description: "WhatsApp (Cloud API), e-mail SMTP et webhook de suivi",
+      href: "/dashboard/settings/communications",
+      icon: MessageSquare,
+      permissions: ["setting:view"],
     },
     {
       key: "categories",

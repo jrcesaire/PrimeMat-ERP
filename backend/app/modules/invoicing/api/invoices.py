@@ -2,23 +2,39 @@
 from __future__ import annotations
 
 import io
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+from sqlalchemy import select
 
 from app.api.deps import SessionDep
+from app.core.config import settings
 from app.core.dependencies.auth import get_current_active_user
 from app.core.dependencies.company import require_company_profile
 from app.core.dependencies.permissions import require_permission
 from app.core.models.company import Company
+from app.core.models.document_delivery import DocumentDelivery
 from app.core.models.user import User
+from app.core.notifications.dispatcher import DocumentDispatcher
+from app.core.notifications.queue import enqueue_delivery
+from app.modules.invoicing.models.invoice import Invoice
+from app.shared.pagination import set_total_count
 from app.modules.invoicing.schemas import (
     BillableOrderRead,
+    DunningCandidateRead,
+    DunningEventRead,
+    DunningMarkRequest,
+    DunningSettingsRead,
     InvoiceFromOrder,
     InvoiceRead,
+    InvoiceUpdate,
 )
 # noqa: F401  (import enregistre les modèles)
 from app.modules.invoicing.services.export_service import InvoiceExportService
+from app.modules.invoicing.services.dunning_rules import days_overdue, level_for
+from app.modules.invoicing.services.dunning_service import DunningService
 from app.modules.invoicing.services.invoice_service import InvoiceService
 from app.shared.file_export import export_response
 
@@ -28,18 +44,41 @@ router = APIRouter()
 @router.get("/invoices", response_model=list[InvoiceRead])
 async def list_invoices(
     session: SessionDep,
+    response: Response,
     skip: int = 0,
     limit: int = 100,
     order_id: int | None = None,
     include_pos: bool = False,
+    q: str | None = None,
+    sort: Literal[
+        "reference", "invoice_date", "amount_total", "paid_amount", "status"
+    ]
+    | None = None,
+    order: Literal["asc", "desc"] = "desc",
     _: User = Depends(require_permission("invoice", "view")),
 ):
-    """Factures (ventes comptoir exclues par défaut)."""
+    """Factures (ventes comptoir exclues par défaut).
+
+    Le total est publié dans l'en-tête ``X-Total-Count`` : le corps reste un
+    tableau JSON, donc les clients existants ne sont pas impactés (lot L1).
+    ``q`` recherche sur la référence, ``sort`` trie sur une colonne autorisée
+    (lot L7).
+    """
     service = InvoiceService(session)
+    invoices = await service.list_invoices(
+        skip=skip,
+        limit=limit,
+        include_pos=include_pos,
+        q=q,
+        sort=sort,
+        order=order,
+    )
     if order_id is not None:
-        invoices = await service.list_invoices(skip=skip, limit=limit, include_pos=include_pos)
-        return [i for i in invoices if i.order_id == order_id]
-    return await service.list_invoices(skip=skip, limit=limit, include_pos=include_pos)
+        invoices = [invoice for invoice in invoices if invoice.order_id == order_id]
+        set_total_count(response, len(invoices))
+        return invoices
+    set_total_count(response, await service.count_invoices(include_pos=include_pos, q=q))
+    return invoices
 
 
 # Déclaré AVANT /invoices/{invoice_id} : sinon « export » serait capturé
@@ -74,6 +113,108 @@ async def list_billable_orders(
     interprété comme un identifiant et renverrait 422.
     """
     return await InvoiceService(session).list_billable_orders(limit=limit)
+
+
+@router.get("/invoices/summary")
+async def invoice_summary(
+    session: SessionDep,
+    include_pos: bool = False,
+    _: User = Depends(require_permission("invoice", "view")),
+):
+    """Encours : total dû, montant échu et répartition par statut (lot L7).
+
+    Déclaré AVANT ``/invoices/{invoice_id}`` : sinon « summary » serait
+    interprété comme un identifiant et renverrait 422.
+    """
+    return await InvoiceService(session).summary(include_pos=include_pos)
+
+
+# --------------------------------------------------------------------------- #
+# Relances impayés (lot L5)
+# --------------------------------------------------------------------------- #
+
+@router.get("/dunning/queue", response_model=list[DunningCandidateRead])
+async def dunning_queue(
+    session: SessionDep,
+    _: User = Depends(require_permission("invoice", "view")),
+):
+    """Factures échues à relancer.
+
+    Une entrée par palier **non encore notifié** : une facture relancée à J+3
+    n'apparaît plus pour ce palier, mais réapparaît à J+7.
+    """
+    return await DunningService(session).queue()
+
+
+@router.get("/dunning/settings", response_model=DunningSettingsRead)
+async def dunning_settings(
+    session: SessionDep,
+    _: User = Depends(require_permission("invoice", "view")),
+):
+    """Configuration effective des relances (paliers, canal)."""
+    config = await DunningService(session).settings()
+    return DunningSettingsRead(
+        enabled=config.enabled,
+        levels=list(config.levels),
+        channel=config.channel,
+        template=config.template,
+    )
+
+
+@router.post(
+    "/dunning/{invoice_id}/mark-contacted",
+    response_model=DunningEventRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def mark_dunning_contacted(
+    invoice_id: int,
+    session: SessionDep,
+    body: DunningMarkRequest | None = None,
+    user: User = Depends(require_permission("invoice", "send")),
+):
+    """Marque une facture comme relancée (mode « file d'actions »).
+
+    Le palier est déduit du retard réel si l'appelant ne le précise pas : la
+    décision reste celle du serveur, jamais celle du navigateur.
+    """
+    invoice = await session.get(Invoice, invoice_id)
+    if invoice is None:
+        raise HTTPException(status_code=404, detail="Facture introuvable.")
+
+    service = DunningService(session)
+    config = await service.settings()
+    level = (body.level if body else None) or level_for(
+        days_overdue(invoice.due_date), config.levels
+    )
+    if level is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Facture non échue : aucun palier de relance atteint.",
+        )
+
+    event = await service.record(
+        invoice_id,
+        level,
+        channel="queue",
+        note=body.note if body else None,
+        user_id=user.id,
+    )
+    if event is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Relance déjà enregistrée pour ce palier aujourd'hui.",
+        )
+    return event
+
+
+@router.get("/invoices/{invoice_id}/dunning", response_model=list[DunningEventRead])
+async def invoice_dunning_history(
+    invoice_id: int,
+    session: SessionDep,
+    _: User = Depends(require_permission("invoice", "view")),
+):
+    """Relances déjà adressées pour une facture (encart de la fiche)."""
+    return await DunningService(session).history(invoice_id)
 
 
 @router.get("/invoices/{invoice_id}", response_model=InvoiceRead)
@@ -112,6 +253,30 @@ async def create_invoice_from_order(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.put("/invoices/{invoice_id}", response_model=InvoiceRead)
+async def update_invoice(
+    invoice_id: int,
+    body: InvoiceUpdate,
+    session: SessionDep,
+    _: User = Depends(require_permission("invoice", "edit")),
+):
+    """Édite une facture **brouillon** (lignes, remise, expédition, adresses).
+
+    Une facture confirmée est figée : ``POST /invoices/{id}/reset-to-draft``
+    la rouvre (sans paiement rattaché) avant toute modification.
+    """
+    service = InvoiceService(session)
+    try:
+        return await service.update_invoice(invoice_id, body)
+    except ValueError as exc:
+        code = (
+            status.HTTP_404_NOT_FOUND
+            if "introuvable" in str(exc)
+            else status.HTTP_400_BAD_REQUEST
+        )
+        raise HTTPException(status_code=code, detail=str(exc))
 
 
 @router.post("/invoices/{invoice_id}/post", response_model=InvoiceRead)
@@ -203,3 +368,99 @@ async def print_invoice(
             )
         },
     )
+
+
+# --------------------------------------------------------------------------- #
+# Diffusion du document (WhatsApp / e-mail)
+#
+# Aucune de ces routes n'est bloquante : si le canal n'est pas configuré, la
+# réponse décrit le repli (`mode = "manual"`) et l'interface propose le
+# téléchargement du PDF. La configuration se fait dans les paramètres de
+# l'application (variables d'environnement pour les secrets).
+# --------------------------------------------------------------------------- #
+class SendInvoiceRequest(BaseModel):
+    """Corps de ``POST /invoices/{id}/send``."""
+
+    channel: Literal["email", "whatsapp"] = "whatsapp"
+    message: str | None = None
+
+
+def _delivery_payload(delivery) -> dict | None:
+    if delivery is None:
+        return None
+    return {
+        "id": delivery.id,
+        "channel": delivery.channel,
+        "mode": delivery.mode,
+        "status": delivery.status,
+        "recipient": delivery.recipient,
+        "provider_ref": delivery.provider_ref,
+        "error": delivery.error,
+        "created_at": delivery.created_at.isoformat() if delivery.created_at else None,
+    }
+
+
+@router.post("/invoices/{invoice_id}/send")
+async def send_invoice(
+    invoice_id: int,
+    body: SendInvoiceRequest,
+    session: SessionDep,
+    user: User = Depends(require_permission("invoice", "send")),
+):
+    """Envoie la facture par WhatsApp ou e-mail, ou indique le repli manuel."""
+    invoice = await InvoiceService(session).get_invoice(invoice_id)
+    if invoice is None:
+        raise HTTPException(status_code=404, detail="Facture introuvable")
+
+    try:
+        outcome = await DocumentDispatcher(session).send_invoice(
+            invoice,
+            channel=body.channel,
+            message=body.message,
+            user_id=getattr(user, "id", None),
+            send=not settings.document_send_async,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    await session.commit()
+
+    # Envoi différé : la ligne `queued` est commitée, la tâche prend le relais.
+    # Si le broker est indisponible, on envoie immédiatement (jamais de perte).
+    if settings.document_send_async and outcome.delivery is not None:
+        if not enqueue_delivery(outcome.delivery.id):
+            await DocumentDispatcher(session).send_delivery_by_id(outcome.delivery.id)
+            await session.commit()
+
+    return {
+        "mode": outcome.plan.mode,
+        "channel": outcome.plan.channel,
+        "reason": outcome.plan.reason,
+        "message": outcome.plan.message,
+        "recipient": outcome.recipient,
+        "whatsapp_mode": outcome.plan.whatsapp_mode,
+        "template": outcome.plan.template,
+        "delivery": _delivery_payload(outcome.delivery),
+        #: Toujours disponible : l'utilisateur peut télécharger et envoyer lui-même.
+        "pdf_url": f"/api/v1/invoicing/invoices/{invoice_id}/print",
+    }
+
+
+@router.get("/invoices/{invoice_id}/deliveries")
+async def list_invoice_deliveries(
+    invoice_id: int,
+    session: SessionDep,
+    _: User = Depends(require_permission("invoice", "view")),
+):
+    """Historique des envois (50 derniers) pour une facture."""
+    statement = (
+        select(DocumentDelivery)
+        .where(
+            DocumentDelivery.doc_type == "invoice",
+            DocumentDelivery.doc_id == invoice_id,
+        )
+        .order_by(DocumentDelivery.id.desc())
+        .limit(50)
+    )
+    rows = (await session.execute(statement)).scalars().all()
+    return [_delivery_payload(row) for row in rows]

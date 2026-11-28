@@ -9,8 +9,9 @@ import { use } from "react";
 import { ArrowLeft, Pencil } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { useProduct, useCategoryTree } from "@/hooks/useCatalogue";
+import { useProduct, useCategoryTree, useProductAttributes, useUnits } from "@/hooks/useCatalogue";
 import { VariantsSection } from "@/components/catalogue/variants-section";
+import { ProductThumb } from "@/components/catalogue/product-thumb";
 import { formatCurrency } from "@/lib/utils";
 
 interface FlatCategory {
@@ -44,14 +45,14 @@ function flattenTree(
 
 const MODE_LABELS: Record<string, { label: string; cls: string }> = {
   unit: { label: "À l'unité", cls: "bg-subtle text-muted" },
-  length: { label: "Au mètre (BAC)", cls: "bg-blue-100 text-blue-700" },
-  dual: { label: "Unité + mètre", cls: "bg-purple-100 text-purple-700" },
+  length: { label: "Au mètre (BAC)", cls: "bg-info-soft text-info" },
+  dual: { label: "Unité + mètre", cls: "bg-primary-soft text-primary" },
 };
 
 const STORAGE_TYPE_BADGES: Record<string, { label: string; cls: string }> = {
-  stockable: { label: "En stock", cls: "bg-emerald-100 text-emerald-700" },
-  on_demand: { label: "Production", cls: "bg-orange-100 text-orange-700" },
-  hybrid: { label: "Stock + Production", cls: "bg-violet-100 text-violet-700" },
+  stockable: { label: "En stock", cls: "bg-success-soft text-success" },
+  on_demand: { label: "Production", cls: "bg-warning-soft text-warning" },
+  hybrid: { label: "Stock + Production", cls: "bg-primary-soft text-primary" },
   service: { label: "Service", cls: "bg-subtle text-muted" },
 };
 
@@ -64,12 +65,14 @@ export default function ProductDetailPage({
   const id = Number(idParam) || 0;
   const { data: product, isLoading } = useProduct(id);
   const { data: tree = [] } = useCategoryTree();
+  const { data: attributes = [] } = useProductAttributes(id);
+  const { data: units = [] } = useUnits();
 
   if (isLoading)
     return <RowsSkeleton />;
   if (!product)
     return (
-      <p className="p-6 text-sm text-muted">
+      <p className="p-6 text-body text-muted">
         Produit introuvable (ou accès refusé).
       </p>
     );
@@ -77,19 +80,29 @@ export default function ProductDetailPage({
   const cats = flattenTree(tree as never as { id: number; name: string; children?: unknown[] }[]);
   const category = cats.find((c) => c.id === product.category_id);
   const mode = MODE_LABELS[product.sale_mode] ?? MODE_LABELS.unit;
+  const saleUnit = units.find((unit) => unit.id === product.sale_unit_id);
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex items-start gap-4">
+          <ProductThumb
+            productId={product.id}
+            imageKey={product.image_key}
+            alt={product.name}
+            className="h-24 w-24 rounded-card border border-line bg-subtle sm:h-28 sm:w-28"
+            iconClassName="h-8 w-8"
+          />
         <div>
-          <Link href="/dashboard/catalogue" className="text-sm text-muted hover:text-primary">
+          <Link href="/dashboard/catalogue" className="text-body text-muted hover:text-primary">
             <ArrowLeft className="mr-1 inline h-4 w-4" /> Retour au catalogue
           </Link>
-          <h1 className="mt-1 text-[28px] font-semibold leading-tight text-ink">{product.name}</h1>
-          <p className="text-sm text-muted">
+          <h1 className="mt-1 text-page font-semibold leading-tight text-ink">{product.name}</h1>
+          <p className="text-body text-muted">
             {product.reference}
             {category ? ` · ${category.name}` : ""}
           </p>
+        </div>
         </div>
         <Link href={`/dashboard/catalogue/new?id=${product.id}`}>
           <Button variant="outline" className="flex items-center gap-2">
@@ -100,31 +113,31 @@ export default function ProductDetailPage({
 
       <Card className="grid grid-cols-2 gap-6 p-4 sm:grid-cols-3">
         <div>
-          <p className="text-xs text-muted">Mode de vente</p>
-          <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${mode.cls}`}>
+          <p className="text-small text-muted">Mode de vente</p>
+          <span className={`inline-flex rounded-full px-2.5 py-0.5 text-small font-medium ${mode.cls}`}>
             {mode.label}
           </span>
         </div>
         <div>
-          <p className="text-xs text-muted">Type</p>
+          <p className="text-small text-muted">Type</p>
           {(() => {
             const b = STORAGE_TYPE_BADGES[product.storage_type] ?? STORAGE_TYPE_BADGES.stockable;
             return (
-              <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${b.cls}`}>
+              <span className={`inline-flex rounded-full px-2.5 py-0.5 text-small font-medium ${b.cls}`}>
                 {b.label}
               </span>
             );
           })()}
         </div>
         <div>
-          <p className="text-xs text-muted">Statut</p>
-          <p className="text-sm font-medium text-ink">
+          <p className="text-small text-muted">Statut</p>
+          <p className="text-body font-medium text-ink">
             {product.status === "active" ? "Actif" : product.status}
           </p>
         </div>
         <div>
-          <p className="text-xs text-muted">Code-barres</p>
-          <p className="text-sm font-medium text-ink">
+          <p className="text-small text-muted">Code-barres</p>
+          <p className="text-body font-medium text-ink">
             {product.barcode ?? "—"}
           </p>
         </div>
@@ -132,30 +145,57 @@ export default function ProductDetailPage({
 
       <Card className="grid grid-cols-1 gap-6 p-4 sm:grid-cols-3">
         <div>
-          <p className="text-xs text-muted">Prix de vente unitaire</p>
-          <p className="text-lg font-bold text-ink">
+          <p className="text-small text-muted">
+            Prix de vente unitaire{saleUnit ? ` (par ${saleUnit.name.toLowerCase()})` : ""}
+          </p>
+          <p className="text-title font-bold text-ink">
             {product.selling_price != null && product.selling_price > 0
               ? formatCurrency(product.selling_price)
               : "—"}
           </p>
         </div>
         <div>
-          <p className="text-xs text-muted">Prix au mètre linéaire</p>
-          <p className="text-lg font-bold text-ink">
+          <p className="text-small text-muted">Prix au mètre linéaire</p>
+          <p className="text-title font-bold text-ink">
             {product.price_per_meter != null && product.price_per_meter > 0
               ? formatCurrency(product.price_per_meter)
               : "—"}
           </p>
         </div>
         <div>
-          <p className="text-xs text-muted">
+          <p className="text-small text-muted">
             {product.sale_mode === "dual" ? "Longueur standard pièce" : "Longueur standard"}
           </p>
-          <p className="text-lg font-bold text-ink">
+          <p className="text-title font-bold text-ink">
             {product.unit_length != null ? `${product.unit_length} m` : "—"}
           </p>
         </div>
       </Card>
+
+      {attributes.length > 0 && (
+        <Card className="p-4">
+          <p className="text-small text-muted">Attributs déclarés</p>
+          <div className="mt-2 space-y-2">
+            {attributes.map((attribute) => (
+              <div key={attribute.property_id} className="flex flex-wrap items-center gap-2">
+                <span className="text-body font-medium text-ink">{attribute.name}</span>
+                {attribute.values.length === 0 ? (
+                  <span className="text-small text-faint">Aucune valeur</span>
+                ) : (
+                  attribute.values.map((value) => (
+                    <span
+                      key={value.id}
+                      className="rounded-chip bg-subtle px-2 py-0.5 text-small text-ink"
+                    >
+                      {value.value}
+                    </span>
+                  ))
+                )}
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       <VariantsSection
         productId={product.id}
@@ -164,8 +204,8 @@ export default function ProductDetailPage({
 
       {product.description && (
         <Card className="p-4">
-          <p className="text-xs text-muted">Description</p>
-          <p className="mt-1 text-sm text-muted">{product.description}</p>
+          <p className="text-small text-muted">Description</p>
+          <p className="mt-1 text-body text-muted">{product.description}</p>
         </Card>
       )}
     </div>

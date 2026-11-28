@@ -231,13 +231,13 @@ export function ProductPicker({
             e.stopPropagation();
             setOpen(true);
           }}
-          className="flex h-8 w-full items-center gap-2 rounded-md border border-line bg-surface px-2 text-left text-sm hover:border-primary focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:bg-subtle disabled:text-faint"
+          className="flex h-8 w-full items-center gap-2 rounded-control border border-line bg-surface px-2 text-left text-body hover:border-primary focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:bg-subtle disabled:text-faint"
         >
           <span className="min-w-0 flex-1 truncate">
             {selected ? (
               <>
                 <span className="text-ink">{selected.name}</span>
-                <span className="ml-1.5 text-xs text-faint">
+                <span className="ml-1.5 text-small text-faint">
                   {selected.reference}
                 </span>
               </>
@@ -251,7 +251,7 @@ export function ProductPicker({
               tabIndex={-1}
               title="Retirer le produit"
               onClick={clear}
-              className="shrink-0 text-faint hover:text-red-600"
+              className="shrink-0 text-faint hover:text-danger"
             >
               <X className="h-3.5 w-3.5" />
             </span>
@@ -272,10 +272,10 @@ export function ProductPicker({
               left: pos?.left ?? -9999,
               visibility: pos ? "visible" : "hidden",
             }}
-            className="picker-panel fixed z-[9999] overflow-y-auto overscroll-contain rounded-md border shadow-lg"
+            className="picker-panel fixed z-[9999] overflow-y-auto overscroll-contain rounded-control border shadow-lg"
           >
             {results.length === 0 && (
-              <p className="picker-empty px-3 py-2 text-sm">
+              <p className="picker-empty px-3 py-2 text-body">
                 Aucun produit trouvé.
               </p>
             )}
@@ -286,16 +286,16 @@ export function ProductPicker({
                 data-active={i === highlight}
                 onClick={() => pick(p)}
                 onMouseEnter={() => setHighlight(i)}
-                className="picker-item flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm"
+                className="picker-item flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-body"
               >
                 <span className="min-w-0">
                   <span className="block truncate font-medium">{p.name}</span>
-                  <span className="picker-ref text-xs">
+                  <span className="picker-ref text-small">
                     {p.reference}
                     {saleModeSuffix(p)}
                   </span>
                 </span>
-                <span className="picker-price shrink-0 text-xs">
+                <span className="picker-price shrink-0 text-small">
                   {priceLabel(p)}
                 </span>
               </button>

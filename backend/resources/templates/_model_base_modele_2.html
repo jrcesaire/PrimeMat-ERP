@@ -1,0 +1,169 @@
+/*__OPEN_SANS_FACES__*/
+/* ==========================================================================
+   Socle « Modèle 2 » — identité épurée, appliquée à TOUS les documents
+   (devis, commande, bon de livraison, reçu, bon de commande).
+
+   Même contrat de classes que ``_model_base.html`` : le moteur substitue ce
+   fichier au nom logique ``_model_base.html`` quand le modèle 2 est actif,
+   sans qu'aucun gabarit n'ait à être modifié.
+
+   Palette (reprise de la facture type « TAX INVOICE ») :
+   accent indigo #4b2a86 (titres, filets forts, total),
+   encre #1f2430, gris #6b7280, filets #d9d9e3, fonds doux #f5f4f9.
+
+   Géométrie A4 identique au modèle 1 : marges @page, bande basse de 12 mm
+   réservée à la pagination estampillée par le moteur, pied de page ancré.
+   ========================================================================== */
+@page { size: A4 portrait; margin: 16mm 0 12mm 0; }
+@page :first { margin-top: 0; }
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 0 0 14mm;
+  font-family: 'Open Sans', Helvetica, Arial, sans-serif; color: #1f2430;
+  font-size: 13px; background: #fff;
+  display: flex; flex-direction: column; min-height: 285mm;
+}
+
+/* ---- En-tête : filet indigo, émetteur à gauche, document à droite ---- */
+.model-head { padding: 0 8mm 6mm; border-top: 3.2px solid #4b2a86; }
+.model-head-top {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 4mm 0 3mm; margin-bottom: 4mm;
+  border-bottom: 1px solid #d9d9e3;
+}
+.model-brand { display: flex; align-items: center; gap: 3mm; font-size: 14px; font-weight: 700; color: #1f2430; letter-spacing: -0.1px; }
+.model-brand img { height: 16mm; }
+.model-brand .mark {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 16mm; height: 16mm; border-radius: 1mm;
+  background: #4b2a86; color: #fff; font-size: 16px; font-weight: 700; letter-spacing: 0.5px;
+}
+.model-dots { display: flex; gap: 1.6mm; }
+.model-dots span { width: 2.2mm; height: 2.2mm; border-radius: 50%; background: #4b2a86; opacity: 0.35; display: inline-block; }
+.model-head-main { display: flex; justify-content: space-between; gap: 8mm; }
+.model-title {
+  font-size: 21px; line-height: 1.15; font-weight: 700; color: #4b2a86;
+  margin: 0; text-transform: uppercase; letter-spacing: 2.4px;
+}
+.model-ref { margin-top: 2mm; font-size: 13px; color: #1f2430; }
+.model-ref b { font-weight: 700; color: #6b7280; text-transform: uppercase; font-size: 10px; letter-spacing: 1px; }
+.model-meta { font-size: 12px; line-height: 1.55; min-width: 62mm; }
+.model-meta .lbl {
+  color: #6b7280; font-weight: 700; margin: 2mm 0 0;
+  font-size: 9.5px; text-transform: uppercase; letter-spacing: 1px;
+}
+.model-meta .val { color: #1f2430; margin: 0; }
+
+/* Contact commercial — encadré discret sous la référence du document. */
+.model-salesperson {
+  margin-top: 3mm; padding: 2.5mm 3.5mm; background: #f5f4f9;
+  border-left: 2.4px solid #4b2a86; font-size: 12px; line-height: 1.5;
+  color: #1f2430; max-width: 84mm;
+}
+.model-salesperson .sp-label { font-size: 9.5px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.9px; }
+.model-salesperson .sp-name { font-size: 13px; font-weight: 700; color: #1f2430; }
+.model-salesperson .sp-contact { font-size: 11.5px; color: #6b7280; }
+
+/* Dates du document : colonnes fixes, titres au-dessus des valeurs. */
+.model-dates { display: flex; gap: 5mm; }
+.model-dates .model-date { flex: 0 0 auto; }
+.model-dates .model-date:first-child { width: 31mm; }
+.model-dates .model-date:last-child { width: 24mm; }
+.model-dates .lbl { white-space: nowrap; }
+
+/* ---- Carte de contenu : bordée, sans chevauchement ---- */
+.model-card {
+  background: #fff; border: 1px solid #d9d9e3; border-radius: 1.2mm;
+  margin: 0 6mm; padding: 5mm 6mm 6mm;
+  flex: 1 0 auto; display: flex; flex-direction: column;
+}
+.model-section-title {
+  margin: 0 0 3mm; font-size: 10px; font-weight: 700; color: #4b2a86;
+  text-transform: uppercase; letter-spacing: 1.4px;
+}
+
+/* ---- Tableau : en-tête gris clair bordé, lignes à filets ---- */
+table.model-items { width: 100%; border-collapse: collapse; }
+table.model-items thead { display: table-header-group; }
+table.model-items thead td {
+  padding: 5px 8px; background: #f3f2f6; color: #6b7280;
+  border-top: 1px solid #4b2a86; border-bottom: 1px solid #d9d9e3;
+  font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px;
+}
+table.model-items tbody td {
+  padding: 6px 8px; font-size: 12.5px; vertical-align: top;
+  border-bottom: 1px solid #eceaf2;
+}
+table.model-items tbody tr.alt td { background: #faf9fc; }
+table.model-items tbody tr { page-break-inside: avoid; }
+table.model-items td.num, table.model-items thead td.num { text-align: right; }
+table.model-items td.ctr, table.model-items thead td.ctr { text-align: center; }
+.qty-val { font-weight: 700; white-space: nowrap; }
+.qty-unit { font-size: 10.5px; color: #6b7280; font-weight: 600; white-space: nowrap; }
+.product-name { font-weight: 700; margin: 0; font-size: 12.5px; }
+.product-desc { margin: 0; color: #6b7280; font-size: 11px; line-height: 1.3; }
+
+/* Variante du produit (ex. « Rouleau 25 m »). */
+.variant-tag {
+  display: inline-block; margin-left: 6px; padding: 1px 6px;
+  background: #f5f4f9; border: 1px solid #ded9ec; border-radius: 2px;
+  color: #4b2a86; font-size: 10px; font-weight: 600;
+}
+
+/* ---- Double bloc : infos de règlement + totaux ---- */
+.model-pay-total { display: flex; justify-content: space-between; gap: 8mm; margin-top: 6mm; }
+.model-pay { flex: 1; font-size: 12px; color: #6b7280; line-height: 1.75; }
+.model-pay .k { color: #4b2a86; font-weight: 700; }
+.model-totals { width: 70mm; font-size: 12px; }
+.model-totals .row {
+  display: flex; justify-content: space-between;
+  padding: 2.4px 0; color: #6b7280; border-bottom: 1px solid #eceaf2;
+}
+.model-totals .row b { color: #1f2430; }
+.model-totals .grand {
+  display: flex; justify-content: space-between; align-items: center;
+  background: #4b2a86; border-radius: 1mm; padding: 2.6mm 3mm;
+  margin-top: 2.5mm; font-size: 14.5px; font-weight: 700; color: #fff;
+}
+.model-totals .grand span, .model-totals .grand span:last-child { color: #fff; }
+.amount-words {
+  margin-top: 4mm; padding-top: 2.5mm; border-top: 1px solid #eceaf2;
+  color: #6b7280; font-size: 11px; line-height: 1.5; text-align: left;
+}
+.amount-words b { color: #1f2430; }
+
+/* ---- Notes ---- */
+.model-note { margin-top: 5mm; padding: 3mm 4mm; background: #f5f4f9; border-left: 2.4px solid #4b2a86; }
+.model-note-title { margin-bottom: 1.5mm; font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: #4b2a86; }
+.model-note-content { color: #1f2430; font-size: 11.5px; line-height: 1.6; }
+
+/* ---- CGV + signature ---- */
+.model-terms {
+  display: flex; align-items: stretch; gap: 6mm;
+  border-top: 1px solid #d9d9e3; margin: 6mm 0 0; padding-top: 4mm;
+  page-break-inside: avoid;
+}
+.model-terms-cgv { flex: 1.2; font-size: 11px; color: #6b7280; line-height: 1.6; }
+.model-terms-cgv .model-section-title { color: #4b2a86; }
+.model-terms-cgv ol { margin: 1.5mm 0 0; padding-left: 5mm; }
+.model-terms-sign {
+  flex: 1; border-left: 1px solid #eceaf2; padding-left: 6mm;
+  display: flex; flex-direction: column; justify-content: space-between;
+  text-align: center; font-size: 11.5px; color: #1f2430; min-height: 40mm;
+}
+.model-terms-sign img { max-height: 14mm; }
+
+/* ---- Signatures seules ---- */
+.model-sign-only { margin-top: 8mm; font-size: 11px; color: #6b7280; page-break-inside: avoid; }
+.model-sign-only .sig-title { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: #4b2a86; margin-bottom: 12mm; }
+.model-sign-only .sig-line { border-top: 1px solid #d9d9e3; padding-top: 2px; }
+
+/* ---- Pied de page : ancré en bas de page (répété sur chaque page) ---- */
+.model-footer {
+  position: fixed; bottom: 0; left: 0; right: 0; margin: 0 7mm;
+  padding-top: 2.5mm; border-top: 1px solid #d9d9e3;
+  font-size: 10.5px; color: #6b7280; background: #fff;
+  display: flex; justify-content: space-between; gap: 4mm;
+}
+.model-footer .contact { white-space: nowrap; }
+.model-footer .legal { text-align: right; color: #9aa0ad; font-size: 10px; line-height: 1.55; }

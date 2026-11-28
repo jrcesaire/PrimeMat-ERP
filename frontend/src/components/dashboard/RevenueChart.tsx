@@ -36,14 +36,14 @@ export function RevenueChart() {
     <Card>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="text-[17px] font-semibold text-ink">
+          <h2 className="text-title font-semibold text-ink">
             Évolution du chiffre d&apos;affaires
           </h2>
-          <p className="mt-0.5 text-[13px] text-muted">
+          <p className="mt-0.5 text-body text-muted">
             Facturé et encaissé sur les 12 derniers mois
           </p>
         </div>
-        <div className="flex items-center gap-4 text-[11px] text-muted">
+        <div className="flex items-center gap-4 text-tiny text-muted">
           <span className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full" style={{ background: SERIES.invoiced }} />
             Facturé

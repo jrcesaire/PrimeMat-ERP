@@ -12,6 +12,9 @@ RUN npm run build
 FROM node:20-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
+# `next start` est fourni par node_modules : sans ce dossier, le conteneur
+# démarre puis s'arrête aussitôt (« next: not found »).
+COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/.next ./.next
 COPY --from=builder /app/package.json ./package.json

@@ -33,10 +33,10 @@ export function SalesChannels() {
 
   return (
     <Card>
-      <h2 className="text-[17px] font-semibold text-ink">
+      <h2 className="text-title font-semibold text-ink">
         Encaissements par mode
       </h2>
-      <p className="mt-0.5 text-[13px] text-muted">
+      <p className="mt-0.5 text-body text-muted">
         {formatCurrency(total)} encaissés au total
       </p>
 

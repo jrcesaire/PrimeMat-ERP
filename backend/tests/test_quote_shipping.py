@@ -63,3 +63,48 @@ def test_expedition_conservee_quand_seuls_la_remise_ou_la_tva_changent() -> None
 
     assert float(quote.shipping_amount) == 2500
     assert float(quote.amount_total) == 1000 - 100 + 90 + 2500
+
+
+def test_expedition_incluse_ne_ajoute_rien_au_total() -> None:
+    """Port offert : le montant est forcé à 0, le total reste HT − remise + TVA."""
+    service = QuoteService(session=None)  # type: ignore[arg-type]
+    quote = _quote(subtotal=1000)
+
+    service._recompute_totals(
+        quote,
+        tax_percent=10,
+        global_discount=100,
+        shipping=2500,
+        shipping_included=True,
+    )
+
+    assert quote.shipping_included is True
+    assert float(quote.shipping_amount) == 0
+    assert float(quote.amount_total) == 1000 - 100 + 90
+
+
+def test_expedition_incluse_efface_un_montant_deja_enregistre() -> None:
+    """Passer à « Incluse » ne doit jamais laisser un ancien forfait dans le total."""
+    service = QuoteService(session=None)  # type: ignore[arg-type]
+    quote = _quote(subtotal=500)
+    service._recompute_totals(quote, shipping=7500)
+    assert float(quote.amount_total) == 8000
+
+    service._recompute_totals(quote, shipping_included=True)
+
+    assert quote.shipping_included is True
+    assert float(quote.shipping_amount) == 0
+    assert float(quote.amount_total) == 500
+
+
+def test_expedition_incluse_conservee_quand_seule_la_remise_change() -> None:
+    """Le drapeau porté par le devis s'applique si l'appel ne le repasse pas."""
+    service = QuoteService(session=None)  # type: ignore[arg-type]
+    quote = _quote(subtotal=1000)
+    service._recompute_totals(quote, shipping_included=True)
+
+    service._recompute_totals(quote, tax_percent=10, global_discount=100)
+
+    assert quote.shipping_included is True
+    assert float(quote.shipping_amount) == 0
+    assert float(quote.amount_total) == 900 + 90

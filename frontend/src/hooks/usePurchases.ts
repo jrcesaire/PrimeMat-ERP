@@ -25,6 +25,7 @@ import {
   MatchingResult,
   PosPurchaseCreate,
 } from "@/lib/types";
+import { usePagedList } from "@/hooks/usePagedList";
 
 export const PURCHASES_KEYS = {
   suppliers: "purchases-suppliers",
@@ -56,6 +57,95 @@ export function useSupplier(supplierId: number | null) {
       return res.data;
     },
     enabled: !!supplierId,
+  });
+}
+
+// --- Listes paginées (lot L1) --------------------------------------- #
+// Une signature par ressource ; la mécanique commune vit dans `usePagedList`.
+
+export function usePurchaseOrdersPage(options: {
+  page?: number;
+  pageSize?: number;
+  status?: string;
+  sort?: string | null;
+  order?: "asc" | "desc";
+  enabled?: boolean;
+} = {}) {
+  const { status, ...rest } = options;
+  return usePagedList<PurchaseOrder>({
+    queryKey: [PURCHASES_KEYS.orders],
+    endpoint: "/purchases/orders",
+    filters: status ? { status } : undefined,
+    order: "desc",
+    ...rest,
+  });
+}
+
+export function usePurchaseRequestsPage(options: {
+  page?: number;
+  pageSize?: number;
+  status?: string;
+  sort?: string | null;
+  order?: "asc" | "desc";
+  enabled?: boolean;
+} = {}) {
+  const { status, ...rest } = options;
+  return usePagedList<PurchaseRequest>({
+    queryKey: [PURCHASES_KEYS.requests],
+    endpoint: "/purchases/requests",
+    filters: status ? { status } : undefined,
+    order: "desc",
+    ...rest,
+  });
+}
+
+export function usePurchaseReceptionsPage(options: {
+  page?: number;
+  pageSize?: number;
+  sort?: string | null;
+  order?: "asc" | "desc";
+  enabled?: boolean;
+} = {}) {
+  return usePagedList<PurchaseReception>({
+    queryKey: [PURCHASES_KEYS.receptions],
+    endpoint: "/purchases/receptions",
+    order: "desc",
+    ...options,
+  });
+}
+
+export function useSupplierInvoicesPage(options: {
+  page?: number;
+  pageSize?: number;
+  status?: string;
+  sort?: string | null;
+  order?: "asc" | "desc";
+  enabled?: boolean;
+} = {}) {
+  const { status, ...rest } = options;
+  return usePagedList<SupplierInvoice>({
+    queryKey: [PURCHASES_KEYS.invoices],
+    endpoint: "/purchases/invoices",
+    filters: status ? { status } : undefined,
+    order: "desc",
+    ...rest,
+  });
+}
+
+export function useSuppliersPage(options: {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  sort?: string | null;
+  order?: "asc" | "desc";
+  enabled?: boolean;
+} = {}) {
+  return usePagedList<Supplier>({
+    queryKey: [PURCHASES_KEYS.suppliers],
+    endpoint: "/purchases/suppliers",
+    searchParam: "search",
+    order: "asc",
+    ...options,
   });
 }
 

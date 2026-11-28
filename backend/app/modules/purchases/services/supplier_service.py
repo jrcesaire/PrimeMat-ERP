@@ -21,6 +21,7 @@ from app.modules.purchases.schemas import (
     SupplierSuggest,
     SupplierUpdate,
 )
+from app.shared.query import apply_sort, count_query
 
 logger = logging.getLogger(__name__)
 
@@ -43,11 +44,37 @@ class SupplierService:
         search: str | None = None,
         category_id: int | None = None,
         is_active: bool | None = True,
+        sort: str | None = None,
+        order: str = "asc",
     ) -> list[Partner]:
         """Liste des fournisseurs, filtrable par recherche / catégorie."""
-        stmt = select(Partner).options(selectinload(Partner.category_links)).where(
-            Partner.role.in_(ROLES_WITH_SUPPLIER)
-        )
+        stmt = select(Partner).options(selectinload(Partner.category_links))
+        stmt = self._filtered(stmt, search, category_id, is_active)
+        if sort:
+            stmt = apply_sort(
+                stmt,
+                {"name": Partner.name, "code": Partner.code},
+                sort,
+                order,
+            )
+        else:
+            stmt = stmt.order_by(Partner.name)
+        result = await self.session.execute(stmt.offset(skip).limit(limit))
+        return list(result.scalars().all())
+
+    async def count_suppliers(
+        self,
+        search: str | None = None,
+        category_id: int | None = None,
+        is_active: bool | None = True,
+    ) -> int:
+        """Nombre total de fournisseurs (mêmes filtres que `list_suppliers`)."""
+        stmt = self._filtered(select(Partner.id), search, category_id, is_active)
+        return int(await self.session.scalar(count_query(stmt)) or 0)
+
+    @staticmethod
+    def _filtered(stmt, search: str | None, category_id: int | None, is_active: bool | None):
+        stmt = stmt.where(Partner.role.in_(ROLES_WITH_SUPPLIER))
         if search:
             like = f"%{search}%"
             stmt = stmt.where(Partner.name.ilike(like) | Partner.code.ilike(like))
@@ -61,9 +88,7 @@ class SupplierService:
                     )
                 )
             )
-        stmt = stmt.order_by(Partner.name).offset(skip).limit(limit)
-        result = await self.session.execute(stmt)
-        return list(result.scalars().all())
+        return stmt
 
     async def get_supplier(self, supplier_id: int) -> Partner | None:
         stmt = (

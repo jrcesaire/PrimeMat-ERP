@@ -57,12 +57,12 @@ export function PosCloseReport({ sessionId, onBack }: Props) {
           <Button variant="outline" size="sm" onClick={onBack}>
             <ArrowLeft className="h-4 w-4" /> Retour
           </Button>
-          <h1 className="text-[28px] font-semibold leading-tight text-ink">Rapport de clôture</h1>
+          <h1 className="text-page font-semibold leading-tight text-ink">Rapport de clôture</h1>
         </div>
         {isLoading ? (
           <RowsSkeleton className="mx-auto max-w-lg" />
         ) : (
-          <p className="p-10 text-center text-sm text-muted">
+          <p className="p-10 text-center text-body text-muted">
             Rapport de clôture introuvable pour cette session.
           </p>
         )}
@@ -74,9 +74,9 @@ export function PosCloseReport({ sessionId, onBack }: Props) {
     report.variance === null
       ? "text-muted"
       : report.variance < 0
-        ? "text-red-600 font-medium"
+        ? "text-danger font-medium"
         : report.variance > 0
-          ? "text-green-600 font-medium"
+          ? "text-success font-medium"
           : "text-muted font-medium";
 
   const handlePrint = async () => {
@@ -203,7 +203,7 @@ export function PosCloseReport({ sessionId, onBack }: Props) {
             Imprimer le rapport
           </Button>
         </div>
-        <h1 className="text-[28px] font-semibold leading-tight text-ink">Rapport de clôture</h1>
+        <h1 className="text-page font-semibold leading-tight text-ink">Rapport de clôture</h1>
         <Badge variant={statusVariant(report.status)}>{statusLabel(report.status)}</Badge>
       </div>
 
@@ -213,34 +213,34 @@ export function PosCloseReport({ sessionId, onBack }: Props) {
         </CardHeader>
         <CardContent className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div className="space-y-1">
-            <div className="text-xs uppercase text-muted">Solde initial</div>
-            <div className="text-lg font-medium">{formatCurrency(report.initial_balance)}</div>
+            <div className="text-micro uppercase tracking-[0.06em] text-muted">Solde initial</div>
+            <div className="text-title font-medium">{formatCurrency(report.initial_balance)}</div>
           </div>
           <div className="space-y-1">
-            <div className="text-xs uppercase text-muted">Total des ventes</div>
-            <div className="text-lg font-medium">{formatCurrency(report.sales_total)}</div>
+            <div className="text-micro uppercase tracking-[0.06em] text-muted">Total des ventes</div>
+            <div className="text-title font-medium">{formatCurrency(report.sales_total)}</div>
           </div>
           <div className="space-y-1">
-            <div className="text-xs uppercase text-muted">Mouvements de fonds</div>
-            <div className="text-lg font-medium">
+            <div className="text-micro uppercase tracking-[0.06em] text-muted">Mouvements de fonds</div>
+            <div className="text-title font-medium">
               {formatCurrency(report.fund_movements_total)}
             </div>
           </div>
           <div className="space-y-1">
-            <div className="text-xs uppercase text-muted">Nombre de ventes</div>
-            <div className="text-lg font-medium">{report.sales_count}</div>
+            <div className="text-micro uppercase tracking-[0.06em] text-muted">Nombre de ventes</div>
+            <div className="text-title font-medium">{report.sales_count}</div>
           </div>
           <div className="space-y-1">
-            <div className="text-xs uppercase text-muted">Solde théorique</div>
-            <div className="text-lg font-medium">{formatCurrency(report.theoretical_balance)}</div>
+            <div className="text-micro uppercase tracking-[0.06em] text-muted">Solde théorique</div>
+            <div className="text-title font-medium">{formatCurrency(report.theoretical_balance)}</div>
           </div>
           <div className="space-y-1 col-span-2 md:col-span-1">
-            <div className="text-xs uppercase text-muted">Solde constaté</div>
-            <div className="text-lg font-medium">{formatCurrency(report.closing_balance ?? 0)}</div>
+            <div className="text-micro uppercase tracking-[0.06em] text-muted">Solde constaté</div>
+            <div className="text-title font-medium">{formatCurrency(report.closing_balance ?? 0)}</div>
           </div>
           <div className="space-y-1 col-span-2 md:col-span-1">
-            <div className="text-xs uppercase text-muted">Écart de caisse</div>
-            <div className={`text-lg font-medium ${varianceClass}`}>
+            <div className="text-micro uppercase tracking-[0.06em] text-muted">Écart de caisse</div>
+            <div className={`text-title font-medium ${varianceClass}`}>
               {report.variance === null ? "—" : report.variance >= 0 ? `+${formatCurrency(report.variance)}` : formatCurrency(report.variance)}
             </div>
           </div>
@@ -256,14 +256,14 @@ export function PosCloseReport({ sessionId, onBack }: Props) {
         </CardHeader>
         <CardContent>
           {report.sales.length === 0 ? (
-            <p className="p-4 text-center text-sm text-muted">
+            <p className="p-4 text-center text-body text-muted">
               Aucune vente rattachée à cette session.
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-body">
                 <thead>
-                  <tr className="border-b border-line text-left text-xs uppercase text-muted">
+                  <tr className="border-b border-line text-left text-micro uppercase tracking-[0.06em] text-muted">
                     <th className="px-4 py-3">Référence</th>
                     <th className="px-4 py-3">Date</th>
                     <th className="px-4 py-3">Client</th>
@@ -302,10 +302,10 @@ export function PosCloseReport({ sessionId, onBack }: Props) {
         </CardContent>
       </Card>
 
-      <div className="text-xs text-muted text-center">
+      <div className="text-small text-muted text-center">
         Généré le {new Date().toLocaleString("fr-FR")} — ERP Point de Vente.
         {report.variance !== null && report.variance < 0 && (
-          <span className="text-red-600 font-medium ml-2">
+          <span className="text-danger font-medium ml-2">
             ⚠️ Écart négatif détecté — solde constaté inférieur au solde théorique.
           </span>
         )}

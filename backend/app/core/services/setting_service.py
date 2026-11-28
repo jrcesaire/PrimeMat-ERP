@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from typing import Any
 
 from sqlalchemy import select
@@ -118,6 +119,13 @@ DEFAULT_SETTINGS: dict[str, dict[str, Any]] = {
         "is_public": True,
         "description": "Heure-valeur de l'écriture comptable des ventes (POS), de 0 à 23",
     },
+    # Modèle d'impression des factures (clé stable : modele_1, modele_2, …)
+    "doc_invoice_template": {
+        "value": "modele_1",
+        "type": "string",
+        "is_public": False,
+        "description": "Modèle utilisé pour imprimer les factures",
+    },
     # Nomenclature des documents (préfixe / série / suffixe par type)
     "doc_nomenclature": {
         "value": {
@@ -211,9 +219,100 @@ DEFAULT_SETTINGS: dict[str, dict[str, Any]] = {
         "is_public": True,
         "description": "Nomenclature des documents : préfixe, longueur de série, période de réinitialisation et suffixe par type",
     },
+    # ------------------------------------------------------------------ #
+    # Communications — diffusion des documents (WhatsApp / e-mail)
+    #
+    # Ces paramètres sont éditables depuis Paramètres > Communications. Ils
+    # prennent le pas sur les variables d'environnement ; les secrets sont
+    # stockés ici mais **masqués** à la lecture (voir notifications/config.py).
+    # ------------------------------------------------------------------ #
+    "com_email_enabled": {
+        "value": False,
+        "type": "boolean",
+        "is_public": False,
+        "description": "Activer l'envoi des documents par e-mail",
+    },
+    "com_smtp_host": {"value": "", "type": "string", "is_public": False},
+    "com_smtp_port": {"value": "587", "type": "integer", "is_public": False},
+    "com_smtp_from": {"value": "", "type": "string", "is_public": False},
+    "com_smtp_from_name": {"value": "", "type": "string", "is_public": False},
+    "com_smtp_tls": {"value": True, "type": "boolean", "is_public": False},
+    "com_smtp_user": {"value": "", "type": "string", "is_public": False},
+    "com_smtp_password": {
+        "value": "",
+        "type": "string",
+        "is_public": False,
+        "description": "Mot de passe SMTP — masqué à la lecture",
+    },
+    "com_whatsapp_mode": {
+        "value": "disabled",
+        "type": "string",
+        "is_public": False,
+        "description": "disabled | cloud",
+    },
+    "com_wa_phone_number_id": {"value": "", "type": "string", "is_public": False},
+    "com_wa_business_account_id": {"value": "", "type": "string", "is_public": False},
+    "com_wa_template_invoice": {"value": "", "type": "string", "is_public": False},
+    "com_wa_template_lang": {"value": "fr", "type": "string", "is_public": False},
+    "com_wa_default_country": {"value": "+225", "type": "string", "is_public": False},
+    "com_wa_access_token": {
+        "value": "",
+        "type": "string",
+        "is_public": False,
+        "description": "Jeton Meta — masqué à la lecture",
+    },
+    "com_wa_app_secret": {
+        "value": "",
+        "type": "string",
+        "is_public": False,
+        "description": "Secret d'application Meta (signature du webhook) — masqué",
+    },
+    "com_wa_verify_token": {
+        "value": "",
+        "type": "string",
+        "is_public": False,
+        "description": "Jeton de vérification du webhook Meta — masqué",
+    },
+    "com_public_base_url": {
+        "value": "",
+        "type": "string",
+        "is_public": False,
+        "description": "URL HTTPS publique de l'ERP (webhook WhatsApp)",
+    },
+    # --- Relances impayés (lot L5) -------------------------------------- #
+    "dunning_enabled": {
+        "value": True,
+        "type": "boolean",
+        "is_public": True,
+        "description": "Activer les relances automatiques des factures échues",
+    },
+    "dunning_levels": {
+        "value": "3,7,15",
+        "type": "string",
+        "is_public": True,
+        "description": "Paliers de relance en jours après échéance (ex. 3,7,15)",
+    },
+    "dunning_channel": {
+        "value": "queue",
+        "type": "string",
+        "is_public": True,
+        "description": "Canal de relance : queue (file d'actions), email ou whatsapp_cloud",
+    },
+    "dunning_template": {
+        "value": "",
+        "type": "string",
+        "is_public": False,
+        "description": "Nom du modèle WhatsApp de relance (hors fenêtre 24 h)",
+    },
 }
 
-_CACHE: dict[tuple[int | None, str], Any] = {}
+_CACHE_TTL = 60.0
+_CACHE: dict[tuple[int | None, str], tuple[float, Any]] = {}
+
+
+def clear_cache() -> None:
+    """Vide le cache mémoire des paramètres (tests, changement d'environnement)."""
+    _CACHE.clear()
 
 
 class SettingService:
@@ -233,10 +332,16 @@ class SettingService:
 
         cid = get_current_company()
 
-        # 2) Cache par (entreprise, clé)
+        # 2) Cache par (entreprise, clé) — entrées expirées après ``_CACHE_TTL``
+        #    pour qu'une modification faite par un autre process (worker Celery,
+        #    second worker uvicorn) soit prise en compte sans redémarrage.
         cache_key = (cid, key)
-        if cache_key in _CACHE:
-            return _CACHE[cache_key]
+        cached = _CACHE.get(cache_key)
+        if cached is not None:
+            stored_at, stored_val = cached
+            if (time.monotonic() - stored_at) < _CACHE_TTL:
+                return stored_val
+            _CACHE.pop(cache_key, None)
 
         # 3) Lecture DB — filtrée par le listener multi-tenant
         result = await self.session.execute(
@@ -247,7 +352,7 @@ class SettingService:
         if setting is None:
             if key in DEFAULT_SETTINGS:
                 val = DEFAULT_SETTINGS[key]["value"]
-                _CACHE[cache_key] = val
+                _CACHE[cache_key] = (time.monotonic(), val)
                 return val
             return default
 
@@ -256,7 +361,7 @@ class SettingService:
             # Point unique de normalisation : les consommateurs reçoivent
             # toujours un dictionnaire, jamais une chaîne doublement encodée.
             val = as_mapping(val)
-        _CACHE[cache_key] = val
+        _CACHE[cache_key] = (time.monotonic(), val)
         return val
 
     async def update(

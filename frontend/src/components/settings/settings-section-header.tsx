@@ -14,8 +14,8 @@ export function SettingsSectionHeader({
 }) {
   return (
     <div>
-      <h1 className="text-[28px] font-semibold leading-tight text-ink">{title}</h1>
-      {description && <p className="mt-1 text-[13px] text-muted">{description}</p>}
+      <h1 className="text-page font-semibold leading-tight text-ink">{title}</h1>
+      {description && <p className="mt-1 text-body text-muted">{description}</p>}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head><meta charset="utf-8"><title>{{ doc_title }}</title><style>
-{% include "_model_base.html" %}
+{% include doc_socle|default("_model_base.html") %}
 </style></head>
 <body>
 <div class="model-head">

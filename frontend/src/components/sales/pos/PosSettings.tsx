@@ -40,7 +40,7 @@ function hourLabel(hour: number): string {
 
 /** Style des listes déroulantes, aligné sur le composant Input. */
 const SELECT_CLASS =
-  "flex h-10 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:opacity-50";
+  "flex h-10 w-full rounded-control border border-line bg-surface px-3 py-2 text-body focus:border-primary focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:opacity-50";
 
 export function PosSettings() {
   const router = useRouter();
@@ -110,10 +110,10 @@ export function PosSettings() {
           <ArrowLeft className="h-4 w-4" /> Retour
         </Button>
         <div className="text-right leading-tight">
-          <div className="text-sm font-semibold text-ink">
+          <div className="text-body font-semibold text-ink">
             Réglages du Point de Vente
           </div>
-          <div className="text-xs text-muted">Paramètres de la caisse</div>
+          <div className="text-small text-muted">Paramètres de la caisse</div>
         </div>
       </header>
 
@@ -121,8 +121,8 @@ export function PosSettings() {
         {!canEdit ? (
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <ShieldAlert className="h-5 w-5 text-amber-600" />
+              <CardTitle className="flex items-center gap-2 text-body">
+                <ShieldAlert className="h-5 w-5 text-warning" />
                 Accès réservé
               </CardTitle>
               <CardDescription>
@@ -194,7 +194,7 @@ function PosSettingsForm({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
+        <CardTitle className="flex items-center gap-2 text-body">
           <Clock className="h-5 w-5" /> Sessions de caisse
         </CardTitle>
         <CardDescription>
@@ -221,7 +221,7 @@ function PosSettingsForm({
                 </option>
               ))}
             </select>
-            <p className="text-xs text-muted">
+            <p className="text-small text-muted">
               Passé cette heure, la session de caisse encore ouverte est
               clôturée automatiquement (tâche planifiée horaire).
             </p>
@@ -244,7 +244,7 @@ function PosSettingsForm({
                 </option>
               ))}
             </select>
-            <p className="text-xs text-muted">
+            <p className="text-small text-muted">
               Heure-valeur retenue pour l&apos;écriture comptable des ventes
               comptoir.
             </p>
@@ -263,14 +263,14 @@ function PosSettingsForm({
             disabled={isLoading}
             onChange={(e) => onTicketUrlChange(e.target.value)}
           />
-          <p className="text-xs text-muted">
+          <p className="text-small text-muted">
             Adresse encodée dans le QR code imprimé au bas des tickets de caisse
             (site web, page de contact, avis client…).
           </p>
         </div>
 
         {error && (
-          <p className="text-sm text-red-600" role="alert">
+          <p className="text-body text-danger" role="alert">
             {error}
           </p>
         )}
@@ -281,7 +281,7 @@ function PosSettingsForm({
             {isSaving ? "Enregistrement…" : "Enregistrer"}
           </Button>
           {saved && !isDirty && (
-            <span className="flex items-center gap-1 text-sm text-green-700">
+            <span className="flex items-center gap-1 text-body text-success">
               <Check className="h-4 w-4" /> Réglages enregistrés
             </span>
           )}

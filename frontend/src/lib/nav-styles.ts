@@ -18,11 +18,11 @@ export const NAV_ENTRY_IDLE = "text-muted hover:bg-subtle hover:text-ink";
 
 /** Lien d'une entrée (occupe la ligne, icône + libellé). */
 export const NAV_ENTRY_LINK =
-  "flex flex-1 items-center gap-3 px-3 py-2 text-[11px] font-medium";
+  "flex flex-1 items-center gap-3 px-3 py-2 text-tiny font-medium";
 
 /** Icône d'une entrée. */
 export const NAV_ENTRY_ICON = "h-[18px] w-[18px] shrink-0";
 
 /** Intitulé de groupe (capitales discrètes). */
 export const NAV_GROUP_LABEL =
-  "px-3 pb-1 text-[9px] font-semibold uppercase tracking-[0.08em] text-faint";
+  "px-3 pb-1 text-micro font-semibold uppercase tracking-[0.08em] text-faint";

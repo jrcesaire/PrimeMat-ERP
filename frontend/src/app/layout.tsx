@@ -35,7 +35,7 @@ export default function RootLayout({
         <script
           id="theme-init"
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var m=localStorage.getItem("erp-theme-mode");if(m==="dark"||(!m&&window.matchMedia("(prefers-color-scheme: dark)").matches)){document.documentElement.classList.add("dark")}}catch(e){}})()`,
+            __html: `(function(){try{var r=document.documentElement;var m=localStorage.getItem("pm-color-mode");if(!m){var l=localStorage.getItem("erp-theme-mode");m=(l==="dark"||l==="light")?l:"system";localStorage.setItem("pm-color-mode",m)}var d=m==="dark"||(m==="system"&&window.matchMedia("(prefers-color-scheme: dark)").matches);r.classList.toggle("dark",d);var p=localStorage.getItem("pm-theme")||localStorage.getItem("erp-theme");if(p){var t=JSON.parse(p);if(t.primary)r.style.setProperty("--primary-hue",t.primary);if(t.secondary)r.style.setProperty("--secondary-hue",t.secondary);if(t.accent)r.style.setProperty("--accent-hue",t.accent)}}catch(e){}})()`,
           }}
         />
       </head>

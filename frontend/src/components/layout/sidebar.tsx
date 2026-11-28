@@ -193,15 +193,15 @@ export function Sidebar({ collapsed = false }: { collapsed?: boolean }) {
             <img
               src={company.logo}
               alt={`Logo ${company.name}`}
-              className="h-8 w-8 shrink-0 rounded-[9px] bg-surface object-contain"
+              className="h-8 w-8 shrink-0 rounded-card bg-surface object-contain"
             />
           ) : (
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-primary text-[12px] font-bold text-white">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-card bg-primary text-small font-bold text-white">
               {(company?.name ?? "GEA").slice(0, 2).toUpperCase()}
             </div>
           )}
           {!collapsed && (
-            <span className="truncate text-[17px] font-bold tracking-tight text-ink">
+            <span className="truncate text-title font-bold tracking-tight text-ink">
               {company?.name ?? "ERP Matériaux"}
             </span>
           )}
@@ -212,10 +212,10 @@ export function Sidebar({ collapsed = false }: { collapsed?: boolean }) {
           <div className="mt-4 flex items-center gap-3 rounded-card bg-subtle px-3 py-2.5">
             <Store className="h-[18px] w-[18px] shrink-0 text-muted" />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[11px] font-semibold text-ink">
+              <p className="truncate text-tiny font-semibold text-ink">
                 {company?.name ?? "Mon entreprise"}
               </p>
-              <p className="truncate text-[10px] text-muted">
+              <p className="truncate text-micro text-muted">
                 {company?.establishment ?? "Espace entreprise"}
               </p>
             </div>
@@ -248,7 +248,7 @@ export function Sidebar({ collapsed = false }: { collapsed?: boolean }) {
       </nav>
 
       {!collapsed && (
-        <div className="border-t border-line px-4 py-3 text-[9px] text-faint">
+        <div className="border-t border-line px-4 py-3 text-micro text-faint">
           {company?.name ?? "ERP"} · Gestion multimodulaire
         </div>
       )}

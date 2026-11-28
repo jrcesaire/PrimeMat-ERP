@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head><meta charset="utf-8"><title>{{ doc_title }}</title><style>
-{% include "_model_base.html" %}
+{% include doc_socle|default("_model_base.html") %}
 </style></head>
 <body>
 <div class="model-head">
@@ -45,8 +45,9 @@
       <tr class="{% if loop.index0 % 2 == 1 %}alt{% endif %}">
         <td class="ctr">{{ '%03d' % loop.index }}</td>
         <td>
-          <div class="product-name">{{ line.description or (line.product.name if line.product else 'Produit') }}{% if line.variant_name %} <span class="variant-tag">{{ line.variant_name }}</span>{% endif %}</div>
-          {% if line.cuts %}
+          <div class="product-name">{{ (line.product.name if line.product else line.description) or 'Produit' }}{% if line.variant_name %} <span class="variant-tag">{{ line.variant_name }}</span>{% endif %}</div>
+          {% if line.product and line.description %}<div class="product-desc">{{ line.description }}</div>{% endif %}
+{% if line.cuts %}
             {% for c in line.cuts %}<div class="product-desc">{{ cut_label(c) }}</div>{% endfor %}
           {% endif %}
         </td>

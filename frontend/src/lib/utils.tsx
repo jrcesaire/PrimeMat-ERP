@@ -1,6 +1,26 @@
 /** Utilitaires pour les classes CSS. */
 import { type ClassValue, clsx } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { extendTailwindMerge } from "tailwind-merge";
+
+/**
+ * `tailwind-merge` doit connaître nos tailles de police personnalisées.
+ *
+ * Sans cette déclaration, `text-body`, `text-micro`… sont classées comme des
+ * **couleurs** de texte : en présence de `text-ink` ou `text-muted`, la dernière
+ * l'emporte et la taille disparaît — le tableau retombait à 14 px au lieu de
+ * 10/13 px (vérifié dans le navigateur).
+ */
+const twMerge = extendTailwindMerge({
+  extend: {
+    classGroups: {
+      "font-size": [
+        {
+          text: ["micro", "tiny", "small", "body", "title", "heading", "page"],
+        },
+      ],
+    },
+  },
+});
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -107,7 +127,7 @@ export function StatusBadge({ status }: { status: string }) {
   };
   return (
     <span
-      className={`inline-flex items-center rounded-chip px-2.5 py-0.5 text-[11px] font-medium ${cfg.className}`}
+      className={`inline-flex items-center rounded-chip px-2.5 py-0.5 text-tiny font-medium ${cfg.className}`}
     >
       {cfg.label}
     </span>

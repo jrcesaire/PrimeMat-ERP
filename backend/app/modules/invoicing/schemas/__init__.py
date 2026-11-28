@@ -1,10 +1,66 @@
 """Schémas Facturation (Invoice)."""
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
+
+
+class DunningEventRead(BaseModel):
+    """Relance adressée (lot L5)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    invoice_id: int
+    level: int
+    sent_on: date
+    channel: str
+    delivery_id: int | None = None
+    note: str | None = None
+    created_at: datetime
+
+
+class DunningCandidateRead(BaseModel):
+    """Facture échue proposée à la relance.
+
+    ``level`` est le palier **à envoyer maintenant** (le plus haut atteint et
+    non encore notifié) ; ``sent_level`` rappelle le dernier palier déjà envoyé.
+    """
+
+    invoice_id: int
+    reference: str
+    partner_id: int
+    #: Nom, téléphone et e-mail : l'écran affiche le client et pré-remplit le
+    #: dialogue d'envoi (WhatsApp/e-mail) sans requête supplémentaire.
+    partner_name: str | None = None
+    partner_phone: str | None = None
+    partner_email: str | None = None
+    due_date: date
+    days_overdue: int
+    bucket: str
+    amount_total: float
+    amount_due: float
+    level: int
+    sent_level: int | None = None
+    last_sent_on: date | None = None
+
+
+class DunningSettingsRead(BaseModel):
+    """Configuration effective des relances."""
+
+    enabled: bool
+    levels: list[int]
+    channel: str
+    template: str
+
+
+class DunningMarkRequest(BaseModel):
+    """Marquage manuel d'une relance (mode file d'actions)."""
+
+    level: int | None = None
+    note: str | None = None
 
 
 class InvoiceCutRead(BaseModel):
@@ -31,7 +87,57 @@ class InvoiceLineRead(BaseModel):
     discount_percent: float
     total_length: float
     subtotal: float
+    #: Position de la ligne : >= 9998 = forfait de pied (remise, expédition).
+    position: int = 0
     cuts: list[InvoiceCutRead] = []
+
+
+class InvoiceCutCreate(BaseModel):
+    """Sous-ligne de coupe d'une facture (quantité × longueur)."""
+
+    quantity: float = 1
+    length: float
+    unit_price: float | None = None
+
+
+class InvoiceLineCreate(BaseModel):
+    """Ligne de facture saisie/éditée (brouillon).
+
+    Même anatomie que la ligne de devis : c'est ce qui permet de réutiliser la
+    validation produit/variante/prix du module Ventes.
+    """
+
+    product_id: int | None = None
+    variant_id: int | None = None
+    #: Valeurs d'attributs cochées (une par axe) — résolues côté serveur.
+    variant_value_ids: list[int] = []
+    description: str | None = None
+    quantity: float = 1
+    unit: str | None = None
+    sell_by_length: bool = False
+    unit_price: float = 0
+    discount_percent: float = 0
+    cuts: list[InvoiceCutCreate] = []
+
+
+class InvoiceUpdate(BaseModel):
+    """Édition d'une facture brouillon.
+
+    ``discount_amount`` et ``shipping_amount`` pilotent les deux lignes
+    forfaitaires de pied de facture (remise globale négative et expédition),
+    reconstruites par le service — comme sur le devis.
+    """
+
+    partner_id: int | None = None
+    invoice_date: date | None = None
+    due_date: date | None = None
+    notes: str | None = None
+    billing_address: str | None = None
+    delivery_address: str | None = None
+    tax_percent: float | None = None
+    discount_amount: float | None = None
+    shipping_amount: float | None = None
+    lines: list[InvoiceLineCreate] | None = None
 
 
 class InvoiceRead(BaseModel):
@@ -41,11 +147,14 @@ class InvoiceRead(BaseModel):
     reference: str
     order_id: int | None
     partner_id: int
+    billing_address: str | None = None
+    delivery_address: str | None = None
     status: str
     invoice_date: date
     due_date: date | None
     currency_code: str
     amount_untaxed: float
+    tax_percent: float = 0
     tax_amount: float
     amount_total: float
     paid_amount: float

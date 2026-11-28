@@ -251,6 +251,11 @@ export const NAV_ITEMS: NavItem[] = [
         href: "/dashboard/invoicing",
         permission: "invoice:view",
       },
+      {
+        label: "Relances impayés",
+        href: "/dashboard/invoicing/dunning",
+        permission: "invoice:view",
+      },
     ],
   },
   {

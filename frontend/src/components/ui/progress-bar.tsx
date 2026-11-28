@@ -31,12 +31,12 @@ export function ProgressBar({
   return (
     <div className={cn("space-y-1.5", className)}>
       <div className="flex items-baseline justify-between gap-3">
-        <span className="text-[13px] font-medium text-ink">{label}</span>
+        <span className="text-body font-medium text-ink">{label}</span>
         <span className="flex items-baseline gap-3">
-          <span className="text-[13px] font-semibold tabular-nums text-ink">
+          <span className="text-body font-semibold tabular-nums text-ink">
             {value}
           </span>
-          <span className="w-10 text-right text-[12px] tabular-nums text-faint">
+          <span className="w-10 text-right text-small tabular-nums text-faint">
             {Math.round(clamped)} %
           </span>
         </span>

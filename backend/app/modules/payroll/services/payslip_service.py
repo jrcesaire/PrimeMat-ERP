@@ -32,6 +32,7 @@ from app.modules.payroll.services.rule_engine import (
 )
 from app.modules.payroll.services.settings_service import PayrollSettingsService
 from app.shared.enums import ContractState, PayrollRunState, PayslipState
+from app.shared.query import apply_sort, count_query
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +61,8 @@ class PayslipService:
         run_id: int | None = None,
         employee_id: int | None = None,
         with_relations: bool = False,
+        sort: str | None = None,
+        order: str = "desc",
     ) -> list[Payslip]:
         """Bulletins (plus récents d'abord).
 
@@ -80,10 +83,35 @@ class PayslipService:
             stmt = stmt.where(Payslip.run_id == run_id)
         if employee_id is not None:
             stmt = stmt.where(Payslip.employee_id == employee_id)
-        result = await self.session.execute(
-            stmt.order_by(Payslip.id.desc()).offset(skip).limit(limit)
-        )
+        if sort:
+            stmt = apply_sort(
+                stmt,
+                {
+                    "number": Payslip.number,
+                    "date_from": Payslip.date_from,
+                    "gross": Payslip.gross,
+                    "net_wage": Payslip.net_wage,
+                    "state": Payslip.state,
+                },
+                sort,
+                order,
+            )
+        else:
+            # Sans tri explicite, on garde « les plus récents d'abord ».
+            stmt = stmt.order_by(Payslip.id.desc())
+        result = await self.session.execute(stmt.offset(skip).limit(limit))
         return list(result.scalars().all())
+
+    async def count_payslips(
+        self, run_id: int | None = None, employee_id: int | None = None
+    ) -> int:
+        """Nombre total de bulletins (mêmes filtres que `list_payslips`)."""
+        stmt = select(Payslip.id)
+        if run_id is not None:
+            stmt = stmt.where(Payslip.run_id == run_id)
+        if employee_id is not None:
+            stmt = stmt.where(Payslip.employee_id == employee_id)
+        return int(await self.session.scalar(count_query(stmt)) or 0)
 
     async def get(self, payslip_id: int) -> Payslip | None:
         return await self.session.get(Payslip, payslip_id)

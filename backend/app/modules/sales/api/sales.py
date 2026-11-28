@@ -3,14 +3,22 @@ Endpoints API du module Ventes — devis et commandes.
 """
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
+from pydantic import BaseModel
+from sqlalchemy import select
 
 from app.api.deps import SessionDep
+from app.core.config import settings
 from app.core.dependencies.auth import get_current_active_user
 from app.core.dependencies.company import require_company_profile
 from app.core.dependencies.permissions import require_permission
 from app.core.models.company import Company
+from app.core.models.document_delivery import DocumentDelivery
 from app.core.models.user import User
+from app.core.notifications.dispatcher import DocumentDispatcher
+from app.core.notifications.queue import enqueue_delivery
 from app.modules.sales.schemas import (
     PosSaleCreate,
     QuoteCreate,
@@ -621,3 +629,98 @@ async def print_pos_ticket(
         },
 
 )
+
+
+# --------------------------------------------------------------------------- #
+# Diffusion du devis (WhatsApp / e-mail)
+#
+# Même contrat que la facture : aucune impasse. Si le canal n'est pas
+# configuré, la réponse décrit le repli (`mode = "manual"`) et l'interface
+# propose le téléchargement du PDF.
+# --------------------------------------------------------------------------- #
+class SendQuoteRequest(BaseModel):
+    """Corps de ``POST /quotes/{id}/send``."""
+
+    channel: Literal["email", "whatsapp"] = "whatsapp"
+    message: str | None = None
+
+
+def _quote_delivery_payload(delivery) -> dict | None:
+    if delivery is None:
+        return None
+    return {
+        "id": delivery.id,
+        "channel": delivery.channel,
+        "mode": delivery.mode,
+        "status": delivery.status,
+        "recipient": delivery.recipient,
+        "provider_ref": delivery.provider_ref,
+        "error": delivery.error,
+        "created_at": delivery.created_at.isoformat() if delivery.created_at else None,
+    }
+
+
+@router.post("/quotes/{quote_id}/send")
+async def send_quote(
+    quote_id: int,
+    body: SendQuoteRequest,
+    session: SessionDep,
+    user: User = Depends(require_permission("quote", "send")),
+):
+    """Envoie le devis par WhatsApp ou e-mail, ou indique le repli manuel."""
+    from app.modules.sales.models.quote import Quote
+
+    quote = await session.get(Quote, quote_id)
+    if quote is None:
+        raise HTTPException(status_code=404, detail="Devis introuvable")
+
+    try:
+        outcome = await DocumentDispatcher(session).send_quote(
+            quote,
+            channel=body.channel,
+            message=body.message,
+            user_id=getattr(user, "id", None),
+            send=not settings.document_send_async,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    await session.commit()
+
+    if settings.document_send_async and outcome.delivery is not None:
+        if not enqueue_delivery(outcome.delivery.id):
+            await DocumentDispatcher(session).send_delivery_by_id(outcome.delivery.id)
+            await session.commit()
+
+    return {
+        "mode": outcome.plan.mode,
+        "channel": outcome.plan.channel,
+        "reason": outcome.plan.reason,
+        "message": outcome.plan.message,
+        "recipient": outcome.recipient,
+        "whatsapp_mode": outcome.plan.whatsapp_mode,
+        "template": outcome.plan.template,
+        "delivery": _quote_delivery_payload(outcome.delivery),
+        "pdf_url": f"/api/v1/sales/quotes/{quote_id}/print",
+    }
+
+
+@router.get("/quotes/{quote_id}/deliveries")
+async def list_quote_deliveries(
+    quote_id: int,
+    session: SessionDep,
+    _: User = Depends(require_permission("quote", "view")),
+):
+    """Historique des envois (50 derniers) pour un devis."""
+    statement = (
+        select(DocumentDelivery)
+        .where(
+            DocumentDelivery.doc_type == "quote",
+            DocumentDelivery.doc_id == quote_id,
+        )
+        .order_by(DocumentDelivery.id.desc())
+        .limit(50)
+    )
+    rows = (await session.execute(statement)).scalars().all()
+    return [_quote_delivery_payload(row) for row in rows]
+

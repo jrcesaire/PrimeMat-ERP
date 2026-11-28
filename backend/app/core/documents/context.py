@@ -69,6 +69,17 @@ class ContextBuilder:
             raise ValueError(f"Facture {invoice_id} introuvable")
 
         cgv = await ContextBuilder._load_cgv(session)
+        # Modèle d'impression choisi dans les paramètres (repli sur le modèle 1).
+        try:
+            from app.core.documents.templates import (
+                INVOICE_TEMPLATE_SETTING,
+                invoice_template_file,
+            )
+            from app.core.services.setting_service import SettingService
+
+            chosen = await SettingService(session).get(INVOICE_TEMPLATE_SETTING, None)
+        except Exception:  # noqa: BLE001 — un réglage absent ne bloque pas l'impression
+            chosen = None
         return {
             "invoice": invoice,
             "company": invoice.company,
@@ -77,6 +88,7 @@ class ContextBuilder:
             "lines": invoice.lines,
             "currency": getattr(invoice.company, "currency_code", "FCFA"),
             "document_type": "invoice",
+            "invoice_template": invoice_template_file(chosen),
             "cgv": cgv,
             **_naming("invoice", invoice.reference),
         }

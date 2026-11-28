@@ -39,7 +39,7 @@ export function Th({
   return (
     <th
       className={cn(
-        "px-4 py-3 text-left text-[10px] font-semibold uppercase tracking-[0.06em] text-muted",
+        "px-4 py-3 text-left text-micro font-semibold uppercase tracking-[0.06em] text-muted",
         className,
       )}
       {...props}
@@ -56,7 +56,7 @@ export function Td({
   ...props
 }: React.TdHTMLAttributes<HTMLTableCellElement>) {
   return (
-    <td className={cn("px-4 py-3 text-[13px] text-ink", className)} {...props}>
+    <td className={cn("px-4 py-3 text-body text-ink", className)} {...props}>
       {children}
     </td>
   );
@@ -125,7 +125,7 @@ export function TableFootBar({
   return (
     <div
       className={cn(
-        "flex items-center justify-between gap-3 border-t border-line px-4 py-3 text-[11px] text-muted",
+        "flex items-center justify-between gap-3 border-t border-line px-4 py-3 text-tiny text-muted",
         className,
       )}
     >

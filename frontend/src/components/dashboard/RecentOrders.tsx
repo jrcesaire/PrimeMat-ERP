@@ -32,10 +32,10 @@ export function RecentOrders() {
   return (
     <Card className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-[17px] font-semibold text-ink">Dernières commandes</h2>
+        <h2 className="text-title font-semibold text-ink">Dernières commandes</h2>
         <Link
           href="/dashboard/sales/orders"
-          className="text-[13px] font-medium text-primary hover:underline"
+          className="text-body font-medium text-primary hover:underline"
         >
           Voir toutes →
         </Link>

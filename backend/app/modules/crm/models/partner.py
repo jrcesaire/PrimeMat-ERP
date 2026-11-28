@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, Date, Float, ForeignKey, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
 from app.core.database import Base, TenantMixin
@@ -40,6 +40,14 @@ class Partner(Base, TenantMixin):
     phone: Mapped[str | None] = MappedColumn(String(50))
     email: Mapped[str | None] = MappedColumn(String(200))
     website: Mapped[str | None] = MappedColumn(String(200))
+
+    # --- Diffusion documentaire (lot L3) -------------------------------- #
+    #: Canal préféré pour l'envoi des documents : ``email`` ou ``whatsapp``.
+    preferred_channel: Mapped[str | None] = MappedColumn(String(20))
+    #: Horodatage du consentement WhatsApp (politique Meta : opt-in requis).
+    whatsapp_opt_in_at: Mapped[datetime | None] = MappedColumn(DateTime)
+    #: Dernier message **entrant** WhatsApp : détermine la fenêtre de 24 h.
+    last_inbound_at: Mapped[datetime | None] = MappedColumn(DateTime)
 
     # Informations fiscales
     tax_number: Mapped[str | None] = MappedColumn(String(50))

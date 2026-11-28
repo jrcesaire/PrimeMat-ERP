@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head><meta charset="utf-8"><title>{{ doc_title }}</title><style>
-{% include "_model_base.html" %}
+{% include doc_socle|default("_model_base.html") %}
 </style></head>
 <body>
 <div class="model-head">
@@ -32,9 +32,13 @@
       <p class="val">{{ invoice.due_date.strftime('%d/%m/%Y') if invoice.due_date else '—' }}</p>
       <p class="lbl">Facturé à :</p>
       <p class="val"><b>{{ invoice.partner.name if invoice.partner }}</b><br>
-      {% if invoice.partner and invoice.partner.address %}{{ fmt_addr(invoice.partner) }}<br>{% endif %}
+      {% if invoice.billing_address %}{{ invoice.billing_address }}<br>{% elif invoice.partner and invoice.partner.address %}{{ fmt_addr(invoice.partner) }}<br>{% endif %}
       {% if invoice.partner and invoice.partner.phone %}Tél. : {{ invoice.partner.phone }}<br>{% endif %}
       {% if invoice.partner and invoice.partner.email %}{{ invoice.partner.email }}{% endif %}</p>
+      {% if invoice.delivery_address %}
+      <p class="lbl">Livraison :</p>
+      <p class="val">{{ invoice.delivery_address }}</p>
+      {% endif %}
     </div>
   </div>
 </div>
@@ -54,8 +58,9 @@
       <tr class="{% if loop.index0 % 2 == 1 %}alt{% endif %}">
         <td class="ctr">{{ '%03d' % loop.index }}</td>
         <td>
-          <div class="product-name">{{ line.description or (line.product.name if line.product else 'Produit') }}{% if line.variant_name %} <span class="variant-tag">{{ line.variant_name }}</span>{% endif %}</div>
-          {% if line.cuts %}
+          <div class="product-name">{{ (line.product.name if line.product else line.description) or 'Produit' }}{% if line.variant_name %} <span class="variant-tag">{{ line.variant_name }}</span>{% endif %}</div>
+          {% if line.product and line.description %}<div class="product-desc">{{ line.description }}</div>{% endif %}
+{% if line.cuts %}
             {% for c in line.cuts %}<div class="product-desc">{{ cut_label(c) }}</div>{% endfor %}
           {% endif %}
         </td>

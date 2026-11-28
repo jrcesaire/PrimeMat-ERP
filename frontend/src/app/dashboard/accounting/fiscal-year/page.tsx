@@ -143,10 +143,10 @@ export default function FiscalYearClosingPage() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-[28px] font-semibold leading-tight text-ink">
+          <h1 className="text-page font-semibold leading-tight text-ink">
             Clôture d&apos;exercice
           </h1>
-          <p className="text-sm text-muted">
+          <p className="text-body text-muted">
             Soldage des charges et produits, report à nouveau automatique et
             verrouillage de l&apos;exercice
           </p>
@@ -165,7 +165,7 @@ export default function FiscalYearClosingPage() {
       {error && (
         <div
           role="alert"
-          className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          className="rounded-control border border-danger/35 bg-danger-soft px-4 py-3 text-body text-danger"
         >
           {error}
         </div>
@@ -173,7 +173,7 @@ export default function FiscalYearClosingPage() {
       {notice && (
         <div
           role="status"
-          className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800"
+          className="rounded-control border border-success/35 bg-success-soft px-4 py-3 text-body text-success"
         >
           {notice}
         </div>
@@ -189,7 +189,7 @@ export default function FiscalYearClosingPage() {
             className="grid grid-cols-1 gap-4 md:grid-cols-4"
           >
             <div className="md:col-span-2">
-              <label className="mb-1 block text-xs text-muted">
+              <label className="mb-1 block text-small text-muted">
                 Libellé *
               </label>
               <Input
@@ -200,7 +200,7 @@ export default function FiscalYearClosingPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-muted">Début *</label>
+              <label className="mb-1 block text-small text-muted">Début *</label>
               <Input
                 type="date"
                 value={form.start_date}
@@ -211,7 +211,7 @@ export default function FiscalYearClosingPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-muted">Fin *</label>
+              <label className="mb-1 block text-small text-muted">Fin *</label>
               <Input
                 type="date"
                 value={form.end_date}
@@ -243,17 +243,17 @@ export default function FiscalYearClosingPage() {
       <Card className="p-0">
         <div className="border-b border-line px-4 py-3">
           <h2 className="font-semibold text-ink">Exercices comptables</h2>
-          <p className="text-xs text-muted">
+          <p className="text-small text-muted">
             Sélectionnez l&apos;exercice à clôturer. Un exercice clôturé est
             verrouillé : ses écritures ne peuvent plus être saisies ni publiées.
           </p>
         </div>
         <div className="flex flex-wrap gap-2 px-4 py-3">
           {isLoading && (
-            <span className="text-sm text-faint">Chargement…</span>
+            <span className="text-body text-faint">Chargement…</span>
           )}
           {!isLoading && sortedYears.length === 0 && (
-            <span className="text-sm text-faint">
+            <span className="text-body text-faint">
               Aucun exercice comptable — créez-en un pour commencer.
             </span>
           )}
@@ -268,18 +268,18 @@ export default function FiscalYearClosingPage() {
                   setNotice(null);
                   setError(null);
                 }}
-                className={`flex flex-col items-start rounded-md border px-3 py-2 text-left text-sm transition-colors ${
+                className={`flex flex-col items-start rounded-control border px-3 py-2 text-left text-body transition-colors ${
                   active
                     ? "border-primary bg-primary/5"
                     : "border-line hover:bg-subtle"
                 }`}
               >
                 <span className="font-medium text-ink">{y.name}</span>
-                <span className="text-xs text-muted">
+                <span className="text-small text-muted">
                   {formatDate(y.start_date)} → {formatDate(y.end_date)}
                 </span>
                 <span
-                  className={`mt-1 rounded px-2 py-0.5 text-xs font-medium ${
+                  className={`mt-1 rounded px-2 py-0.5 text-small font-medium ${
                     y.status === "closed"
                       ? "bg-neutral-soft text-muted"
                       : "bg-success-soft text-success"
@@ -299,17 +299,17 @@ export default function FiscalYearClosingPage() {
             <Card>
               <CardDescription>Résultat de l&apos;exercice</CardDescription>
               <p
-                className={`mt-1 text-[28px] font-semibold leading-tight tabular-nums ${
+                className={`mt-1 text-page font-semibold leading-tight tabular-nums ${
                   preview?.result_type === "profit"
-                    ? "text-green-600"
+                    ? "text-success"
                     : preview?.result_type === "loss"
-                    ? "text-red-600"
+                    ? "text-danger"
                     : "text-ink"
                 }`}
               >
                 {preview ? formatCurrency(preview.result) : "—"}
               </p>
-              <p className="mt-1 text-xs text-muted">
+              <p className="mt-1 text-small text-muted">
                 {preview?.result_type === "profit"
                   ? `Bénéfice — comptabilisé au compte ${preview.result_account}`
                   : preview?.result_type === "loss"
@@ -319,33 +319,33 @@ export default function FiscalYearClosingPage() {
             </Card>
             <Card>
               <CardDescription>Comptes à solder</CardDescription>
-              <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-ink">
+              <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-ink">
                 {preview ? preview.lines.length : "—"}
               </p>
-              <p className="mt-1 text-xs text-muted">
+              <p className="mt-1 text-small text-muted">
                 Charges (classe 6) et produits (classes 7 et 8)
               </p>
             </Card>
             <Card>
               <CardDescription>Total du soldage</CardDescription>
-              <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-ink">
+              <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-ink">
                 {preview ? formatCurrency(preview.total_debit) : "—"}
               </p>
-              <p className="mt-1 text-xs text-muted">
+              <p className="mt-1 text-small text-muted">
                 Débit = crédit ={" "}
                 {preview ? formatCurrency(preview.total_credit) : "—"}
               </p>
             </Card>
             <Card>
               <CardDescription>Report à nouveau</CardDescription>
-              <p className="mt-1 text-lg font-bold text-ink">
+              <p className="mt-1 text-title font-bold text-ink">
                 {preview?.next_year
                   ? preview.next_year.name
                   : preview?.next_year_will_be_created
                   ? "Exercice suivant (créé par la clôture)"
                   : "—"}
               </p>
-              <p className="mt-1 text-xs text-muted">
+              <p className="mt-1 text-small text-muted">
                 {preview?.result_type === "profit"
                   ? "Bénéfice viré au compte 111 (report à nouveau créditeur)"
                   : preview?.result_type === "loss"
@@ -360,14 +360,14 @@ export default function FiscalYearClosingPage() {
               <h2 className="font-semibold text-ink">
                 Comptes de charges et de produits de {selectedYear.name}
               </h2>
-              <p className="text-xs text-muted">
+              <p className="text-small text-muted">
                 Chaque solde est annulé par une ligne de sens inverse ; la
                 contrepartie nette est le résultat de l&apos;exercice.
               </p>
             </div>
-            <table className="w-full text-sm">
+            <table className="w-full text-body">
               <thead>
-                <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
+                <tr className="border-b border-line text-left text-micro font-semibold uppercase tracking-[0.06em] text-muted [&_th]:font-semibold">
                   <th className="px-4 py-2">Compte</th>
                   <th className="px-3 py-2">Libellé</th>
                   <th className="px-3 py-2">Classe</th>
@@ -376,7 +376,7 @@ export default function FiscalYearClosingPage() {
                   <th className="px-4 py-2 text-right">Ligne crédit</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-50">
+              <tbody className="divide-y divide-line">
                 {previewQuery.isLoading && (
                   <tr>
                     <td
@@ -402,7 +402,7 @@ export default function FiscalYearClosingPage() {
                   )}
                 {preview?.lines.map((l) => (
                   <tr key={l.account_code} className="hover:bg-subtle">
-                    <td className="px-4 py-2 font-mono text-xs font-semibold text-muted">
+                    <td className="px-4 py-2 font-mono text-small font-semibold text-muted">
                       {l.account_code}
                     </td>
                     <td className="px-3 py-2 text-ink">
@@ -435,14 +435,14 @@ export default function FiscalYearClosingPage() {
                   ? "Exercice clôturé — écritures verrouillées"
                   : "Clôturer l'exercice"}
               </h2>
-              <p className="text-xs text-muted">
+              <p className="text-small text-muted">
                 {preview?.already_closed
                   ? `Les écritures de ${selectedYear.name} ne peuvent plus être saisies ni publiées. Réouvrez l'exercice pour corriger.`
                   : `La clôture solde les charges et les produits de ${selectedYear.name}, reporte le résultat au report à nouveau, puis verrouille l'exercice.`}
               </p>
               {(preview?.closing_entry_reference ||
                 preview?.opening_entry_reference) && (
-                <p className="mt-2 font-mono text-xs text-muted">
+                <p className="mt-2 font-mono text-small text-muted">
                   {preview?.closing_entry_reference
                     ? `Clôture : ${preview.closing_entry_reference}`
                     : ""}
@@ -467,7 +467,7 @@ export default function FiscalYearClosingPage() {
                 <Button
                   onClick={handleClose}
                   disabled={closeYear.isPending || previewQuery.isLoading}
-                  className="bg-gray-900 text-white hover:bg-gray-700"
+                  className="bg-[var(--btn-primary-bg)] text-white hover:bg-[var(--btn-primary-hover)]"
                 >
                   {closeYear.isPending ? "Clôture…" : "Clôturer l'exercice"}
                 </Button>

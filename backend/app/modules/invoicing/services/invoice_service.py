@@ -9,13 +9,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.services.sequence_service import SequenceService
+from app.modules.crm.models.partner import Partner
+from app.modules.crm.models.site import Site
 from app.modules.invoicing.models.invoice import (
     Invoice,
     InvoiceLine,
     InvoiceLineCut,
 )
+from app.modules.invoicing.schemas import InvoiceLineCreate, InvoiceUpdate
 from app.modules.sales.models.order import SalesOrder, SalesOrderLine
 from app.shared.enums import InvoiceStatus, SalesOrderStatus
+from app.shared.query import apply_search, apply_sort, count_query
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +33,70 @@ NON_BILLABLE_ORDER_STATUSES: tuple[str, ...] = (
     SalesOrderStatus.CANCELLED.value,
     SalesOrderStatus.RETURNED.value,
 )
+
+#: Positions des lignes forfaitaires de pied de facture (expédition, remise).
+#: Elles sont exclues de l'assiette de TVA et reconstruites à chaque édition.
+FOOTER_SHIPPING_POSITION = 9999
+FOOTER_DISCOUNT_POSITION = 9998
+FOOTER_POSITION = FOOTER_DISCOUNT_POSITION
+
+
+def compute_invoice_totals(
+    lines: list[InvoiceLine], tax_percent: float
+) -> tuple[float, float, float]:
+    """Totaux d'une facture : ``(HT, TVA, total)``.
+
+    Le HT sommé inclut les forfaits de pied (expédition, remise) pour rester
+    égal au total des lignes. L'expédition reste **hors** assiette ; la remise
+    globale, elle, réduit l'assiette — même convention que le devis
+    (``TVA = (HT − remise) × taux``).
+    """
+    untaxed = round(sum(float(line.subtotal or 0) for line in lines), 4)
+    taxable = round(
+        sum(
+            float(line.subtotal or 0)
+            for line in lines
+            if (line.position or 0) != FOOTER_SHIPPING_POSITION
+        ),
+        4,
+    )
+    tax = round(max(taxable, 0) * float(tax_percent or 0) / 100, 4)
+    return untaxed, tax, round(untaxed + tax, 4)
+
+
+def _clean_text(value: str | None) -> str | None:
+    """Normalise un texte libre facultatif (chaîne vide → ``None``)."""
+    if value is None:
+        return None
+    text = value.strip()
+    return text or None
+
+
+def partner_address_text(partner: Partner | None) -> str | None:
+    """Adresse d'un client sous forme d'une ligne de texte (ou ``None``).
+
+    Même convention que l'écran de devis : première adresse structurée
+    (``line_1`` + ville), sinon le champ libre ``address``.
+    """
+    if partner is None:
+        return None
+    addresses = list(getattr(partner, "addresses", None) or [])
+    if addresses:
+        first = addresses[0]
+        text = ", ".join(
+            part
+            for part in (
+                getattr(first, "line_1", None),
+                getattr(first, "city", None),
+            )
+            if part
+        )
+        if text:
+            return text
+    raw = getattr(partner, "address", None)
+    if isinstance(raw, str) and raw.strip():
+        return raw.strip()
+    return None
 
 
 class InvoiceService:
@@ -131,33 +199,120 @@ class InvoiceService:
     async def get_invoice(self, invoice_id: int) -> Invoice | None:
         return await self.session.get(Invoice, invoice_id)
 
+    #: Colonnes triables (liste blanche du lot L7).
+    SORT_COLUMNS = {
+        "reference": Invoice.reference,
+        "invoice_date": Invoice.invoice_date,
+        "amount_total": Invoice.amount_total,
+        "paid_amount": Invoice.paid_amount,
+        "status": Invoice.status,
+    }
+
     async def list_invoices(
-        self, skip: int = 0, limit: int = 100, include_pos: bool = False
+        self,
+        skip: int = 0,
+        limit: int = 100,
+        include_pos: bool = False,
+        q: str | None = None,
+        sort: str | None = None,
+        order: str = "desc",
     ) -> list[Invoice]:
-        """Factures, plus récentes d'abord.
+        """Factures, plus récentes d'abord, avec recherche et tri contrôlés.
 
         Les factures issues des ventes comptoir (commande
         ``fulfillment_mode="pos"``) sont exclues par défaut : elles vivent
         uniquement dans l'historique du Point de Vente.
         """
-        stmt = (
-            select(Invoice)
-            .options(
-                selectinload(Invoice.lines).selectinload(InvoiceLine.cuts),
-            )
-            .order_by(Invoice.id.desc())
-            .offset(skip)
-            .limit(limit)
+        stmt = select(Invoice).options(
+            selectinload(Invoice.lines).selectinload(InvoiceLine.cuts),
         )
         if not include_pos:
-            stmt = (
-                stmt.outerjoin(SalesOrder, SalesOrder.id == Invoice.order_id).where(
-                    (Invoice.order_id.is_(None))
-                    | (SalesOrder.fulfillment_mode != "pos")
-                )
+            stmt = stmt.outerjoin(SalesOrder, SalesOrder.id == Invoice.order_id).where(
+                (Invoice.order_id.is_(None))
+                | (SalesOrder.fulfillment_mode != "pos")
             )
+        stmt = apply_search(stmt, [Invoice.reference], q)
+        stmt = apply_sort(stmt, self.SORT_COLUMNS, sort, order, default_column=Invoice.id)
+        stmt = stmt.offset(skip).limit(limit)
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
+
+    async def summary(self, include_pos: bool = False) -> dict:
+        """Indicateurs d'encours : total dû, échu, répartition par statut.
+
+        Calculé en **SQL agrégé** (pas de boucle Python) : le coût ne dépend
+        donc pas du nombre de factures.
+        """
+        from datetime import date
+
+        from sqlalchemy import func
+
+        due_expr = func.coalesce(
+            func.sum(Invoice.amount_total - Invoice.paid_amount), 0
+        )
+
+        # Attention : « en cours » inclut les factures **partiellement payées**.
+        # Ne compter que ``posted`` sous-estimait l'encours et l'échu — le badge
+        # de la liste affichait 1 facture échue quand la file de relances en
+        # montrait 2 (lot L5).
+        open_filter = [
+            Invoice.status.in_(
+                (
+                    InvoiceStatus.POSTED.value,
+                    InvoiceStatus.PARTIALLY_PAID.value,
+                )
+            ),
+            Invoice.amount_total > Invoice.paid_amount,
+        ]
+        overdue_filter = [
+            *open_filter,
+            Invoice.due_date.is_not(None),
+            Invoice.due_date < date.today(),
+        ]
+
+        def scoped(stmt):
+            if include_pos:
+                return stmt
+            return stmt.outerjoin(
+                SalesOrder, SalesOrder.id == Invoice.order_id
+            ).where(
+                (Invoice.order_id.is_(None))
+                | (SalesOrder.fulfillment_mode != "pos")
+            )
+
+        total_due = await self.session.scalar(scoped(select(due_expr).where(*open_filter)))
+        overdue_row = (
+            await self.session.execute(
+                scoped(select(due_expr, func.count()).where(*overdue_filter))
+            )
+        ).one()
+
+        status_rows = (
+            await self.session.execute(
+                scoped(select(Invoice.status, func.count()).group_by(Invoice.status))
+            )
+        ).all()
+
+        return {
+            "total_due": float(total_due or 0),
+            "overdue_amount": float(overdue_row[0] or 0),
+            "overdue_count": int(overdue_row[1] or 0),
+            "by_status": {status: int(count) for status, count in status_rows},
+        }
+
+
+    async def count_invoices(
+        self, include_pos: bool = False, q: str | None = None
+    ) -> int:
+        """Nombre total de factures visibles (mêmes filtres que `list_invoices`)."""
+        stmt = select(Invoice.id)
+        if not include_pos:
+            stmt = stmt.outerjoin(SalesOrder, SalesOrder.id == Invoice.order_id).where(
+                (Invoice.order_id.is_(None)) | (SalesOrder.fulfillment_mode != "pos")
+            )
+        stmt = apply_search(stmt, [Invoice.reference], q)
+        return int((await self.session.execute(count_query(stmt))).scalar_one())
+
 
     async def create_from_order(
         self,
@@ -210,7 +365,6 @@ class InvoiceService:
         order_ref = getattr(order, "reference", None) or f"#{order.id}"
         # Ratio TVA proportionnel (0 si commande sans taxe)
         untaxed = float(order.amount_untaxed or 0)
-        tax_ratio = float(order.tax_amount or 0) / untaxed if untaxed > 0 else 0.0
 
         reference = await self.sequences.next_value("invoice", "INV")
 
@@ -227,6 +381,18 @@ class InvoiceService:
             payment_communication=f"INV/{reference}",
             company_id=order.company_id,
         )
+
+        # Taux de TVA hérité de la commande (en pourcentage) : il permet de
+        # recalculer la taxe si la facture brouillon est éditée ensuite.
+        invoice.tax_percent = await self._inherited_tax_percent(order, untaxed)
+        # Adresses imprimées (instantanés) : devis/commande, sinon client.
+        invoice.billing_address = getattr(order, "billing_address", None)
+        invoice.delivery_address = await self._order_delivery_address(order)
+        if not invoice.billing_address or not invoice.delivery_address:
+            partner = await self.session.get(Partner, order.partner_id)
+            fallback = partner_address_text(partner)
+            invoice.billing_address = invoice.billing_address or fallback
+            invoice.delivery_address = invoice.delivery_address or fallback
 
         # Lignes de pied de facture (forfaits) — exclues de l'assiette de TVA.
         shipping_line: InvoiceLine | None = None
@@ -358,24 +524,7 @@ class InvoiceService:
 
         # Totaux — lignes HT + TVA proportionnelle (source de vérité : lignes).
         # Expédition et remise globale restent hors de l'assiette de TVA.
-        adjustments = {
-            line
-            for line in (shipping_line, discount_line)
-            if line is not None
-        }
-        invoice.amount_untaxed = round(
-            sum(float(l.subtotal or 0) for l in invoice.lines), 4
-        )
-        taxable_untaxed = round(
-            sum(
-                float(l.subtotal or 0)
-                for l in invoice.lines
-                if l not in adjustments
-            ),
-            4,
-        )
-        invoice.tax_amount = round(taxable_untaxed * tax_ratio, 4)
-        invoice.amount_total = round(invoice.amount_untaxed + invoice.tax_amount, 4)
+        self._recompute_totals(invoice)
 
         self.session.add(invoice)
         await self.session.commit()
@@ -387,6 +536,204 @@ class InvoiceService:
             await self._post(loaded)
 
         return loaded
+
+    # ------------------------------------------------------------------ #
+    # Édition d'une facture brouillon
+    # ------------------------------------------------------------------ #
+    async def _inherited_tax_percent(
+        self, order: SalesOrder, untaxed: float
+    ) -> float:
+        """Taux de TVA appliqué à la facture issue d'une commande.
+
+        Priorité au taux **nominal** du devis d'origine (métadonnée), pour que
+        la facture suive la même règle que le devis (remise globale comprise).
+        À défaut, taux effectif de la commande (``TVA / HT``), qui reproduit
+        exactement son montant.
+        """
+        if order.quote_id:
+            from app.modules.sales.models.quote import Quote
+
+            quote = await self.session.get(Quote, order.quote_id)
+            rate = (quote.metadata_json or {}).get("tax_percent") if quote else None
+            if rate is not None:
+                return round(float(rate), 2)
+        if untaxed > 0:
+            return round(float(order.tax_amount or 0) / untaxed * 100, 2)
+        return 0.0
+
+    async def _order_delivery_address(self, order: SalesOrder) -> str | None:
+        """Adresse du chantier de la commande (nom + ville), si renseignée."""
+        if not order.site_id:
+            return None
+        site = await self.session.get(Site, order.site_id)
+        if site is None:
+            return None
+        return ", ".join(part for part in (site.name, site.city) if part) or None
+
+    def _recompute_totals(self, invoice: Invoice) -> None:
+        """Met à jour HT / TVA / total à partir des lignes et du taux."""
+        (
+            invoice.amount_untaxed,
+            invoice.tax_amount,
+            invoice.amount_total,
+        ) = compute_invoice_totals(invoice.lines, invoice.tax_percent)
+
+    def _apply_footer_lines(
+        self,
+        invoice: Invoice,
+        discount: float | None,
+        shipping: float | None,
+    ) -> None:
+        """Reconstruit les forfaits de pied de facture.
+
+        Expédition (position 9999) et remise globale (position 9998, montant
+        négatif) restent des **lignes** : le PDF, la comptabilisation et les
+        factures déjà émises gardent leur comportement d'origine.
+        """
+        for line in [
+            line
+            for line in invoice.lines
+            if (line.position or 0) >= FOOTER_POSITION
+        ]:
+            invoice.lines.remove(line)
+
+        goods = round(
+            sum(
+                float(line.subtotal or 0)
+                for line in invoice.lines
+                if (line.position or 0) < FOOTER_POSITION
+            ),
+            2,
+        )
+
+        shipping_value = round(max(float(shipping or 0), 0), 2)
+        if shipping_value > 0:
+            invoice.lines.append(
+                InvoiceLine(
+                    description="Expédition",
+                    quantity=1,
+                    unit="forfait",
+                    unit_price=shipping_value,
+                    subtotal=shipping_value,
+                    position=FOOTER_SHIPPING_POSITION,
+                    company_id=invoice.company_id,
+                )
+            )
+
+        discount_value = min(
+            round(max(float(discount or 0), 0), 2),
+            max(goods, 0),
+        )
+        if discount_value > 0:
+            invoice.lines.append(
+                InvoiceLine(
+                    description="Remise globale",
+                    quantity=1,
+                    unit="forfait",
+                    unit_price=-discount_value,
+                    subtotal=-discount_value,
+                    position=FOOTER_DISCOUNT_POSITION,
+                    company_id=invoice.company_id,
+                )
+            )
+
+    async def _build_line(
+        self, data: InvoiceLineCreate, company_id: int
+    ) -> InvoiceLine:
+        """Construit une ligne de facture validée (produit, variante, prix).
+
+        La validation est celle du module Ventes (``prepare_line_data``) : les
+        règles produit / variante / coupes restent identiques au devis.
+        """
+        from app.modules.sales.schemas import QuoteLineCreate
+        from app.modules.sales.services.quote_service import prepare_line_data
+
+        prepared = await prepare_line_data(
+            self.session, QuoteLineCreate(**data.model_dump())
+        )
+        line = InvoiceLine(
+            product_id=prepared.product_id,
+            variant_id=prepared.variant_id,
+            variant_name=prepared.variant_name,
+            description=prepared.description,
+            quantity=prepared.quantity,
+            unit=prepared.unit,
+            sell_by_length=prepared.sell_by_length,
+            unit_price=prepared.unit_price,
+            discount_percent=prepared.discount_percent,
+            company_id=company_id,
+        )
+        if prepared.sell_by_length and prepared.cuts:
+            for cut in prepared.cuts:
+                line.cuts.append(
+                    InvoiceLineCut(
+                        quantity=cut.quantity,
+                        length=cut.length,
+                        unit_price=cut.unit_price,
+                    )
+                )
+        line.compute_totals()
+        return line
+
+    async def update_invoice(
+        self, invoice_id: int, data: InvoiceUpdate
+    ) -> Invoice:
+        """Édite une facture **brouillon** (lignes, remise, expédition, adresses).
+
+        Une facture confirmée est figée : il faut d'abord la remettre en
+        brouillon (``reset_to_draft``), qui supprime son écriture comptable.
+        Refusé dès qu'un paiement est rattaché.
+        """
+        invoice = await self.get_invoice(invoice_id)
+        if invoice is None:
+            raise ValueError(f"Facture {invoice_id} introuvable")
+        if invoice.status != InvoiceStatus.DRAFT.value:
+            raise ValueError(
+                "Seule une facture en brouillon peut être modifiée "
+                f"(statut actuel : {invoice.status}). "
+                "Remettez-la en brouillon pour la corriger."
+            )
+        await self._assert_not_paid(invoice)
+
+        fields = data.model_fields_set
+        if data.partner_id is not None:
+            invoice.partner_id = data.partner_id
+        if data.invoice_date is not None:
+            invoice.invoice_date = data.invoice_date
+        if "due_date" in fields:
+            invoice.due_date = data.due_date
+        if data.notes is not None:
+            invoice.notes = data.notes
+        if "billing_address" in fields:
+            invoice.billing_address = _clean_text(data.billing_address)
+        if "delivery_address" in fields:
+            invoice.delivery_address = _clean_text(data.delivery_address)
+        if data.tax_percent is not None:
+            invoice.tax_percent = max(float(data.tax_percent), 0)
+
+        if data.lines is not None:
+            invoice.lines.clear()
+            await self.session.flush()
+            for line_data in data.lines:
+                invoice.lines.append(
+                    await self._build_line(line_data, invoice.company_id)
+                )
+
+        # Les forfaits de pied suivent l'édition : reconstruits dès que les
+        # lignes ou l'un des deux montants changent (0 = ligne supprimée).
+        if (
+            data.lines is not None
+            or data.discount_amount is not None
+            or data.shipping_amount is not None
+        ):
+            self._apply_footer_lines(
+                invoice, data.discount_amount, data.shipping_amount
+            )
+
+        self._recompute_totals(invoice)
+        await self.session.commit()
+        logger.info("Facture %s modifiée (brouillon)", invoice.reference)
+        return await self._reload_invoice(invoice.id)
 
     async def post_invoice(self, invoice_id: int) -> Invoice:
         """Confirme une facture brouillon → POSTED (+ comptabilisation)."""

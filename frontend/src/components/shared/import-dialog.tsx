@@ -126,24 +126,24 @@ export function ImportDialog({
       onClick={handleClose}
     >
       <div
-        className="w-full max-w-lg rounded-xl bg-surface p-6 shadow-xl"
+        className="w-full max-w-lg rounded-card bg-surface p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50">
-              <FileSpreadsheet className="h-5 w-5 text-blue-600" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-card bg-info-soft">
+              <FileSpreadsheet className="h-5 w-5 text-info" />
             </div>
             <div>
-              <h3 className="text-lg font-semibold text-ink">{title}</h3>
-              <p className="text-xs text-muted">
+              <h3 className="text-title font-semibold text-ink">{title}</h3>
+              <p className="text-small text-muted">
                 Fichier Excel (.xlsx) ou CSV — première ligne = en-têtes
               </p>
             </div>
           </div>
           <button
             onClick={handleClose}
-            className="rounded-md p-1 text-faint hover:bg-subtle hover:text-muted"
+            className="rounded-control p-1 text-faint hover:bg-subtle hover:text-muted"
             aria-label="Fermer"
           >
             <X className="h-4 w-4" />
@@ -152,7 +152,7 @@ export function ImportDialog({
 
         {result ? (
           <div className="mt-5 space-y-3">
-            <div className="rounded-md bg-green-50 px-4 py-3 text-sm text-green-800">
+            <div className="rounded-control bg-success-soft px-4 py-3 text-body text-success">
               <p className="font-semibold">Import terminé</p>
               <p className="mt-1">
                 {imported} élément(s) traité(s)
@@ -163,11 +163,11 @@ export function ImportDialog({
               </p>
             </div>
             {result.errors && result.errors.length > 0 && (
-              <div className="max-h-40 overflow-y-auto rounded-md bg-red-50 px-4 py-3 text-sm text-red-700">
+              <div className="max-h-40 overflow-y-auto rounded-control bg-danger-soft px-4 py-3 text-body text-danger">
                 <p className="font-semibold">
                   {result.errors.length} ligne(s) en erreur :
                 </p>
-                <ul className="mt-1 list-inside list-disc space-y-0.5 text-xs">
+                <ul className="mt-1 list-inside list-disc space-y-0.5 text-small">
                   {result.errors.slice(0, 20).map((e, i) => (
                     <li key={i}>
                       Ligne {e.line} : {e.error}
@@ -179,13 +179,13 @@ export function ImportDialog({
             <div className="flex justify-end gap-2">
               <button
                 onClick={reset}
-                className="rounded-md border border-line px-4 py-2 text-sm hover:bg-subtle"
+                className="rounded-control border border-line px-4 py-2 text-body hover:bg-subtle"
               >
                 Importer un autre fichier
               </button>
               <button
                 onClick={handleClose}
-                className="rounded-md bg-primary px-4 py-2 text-sm text-white hover:bg-primary-hover"
+                className="rounded-control bg-primary px-4 py-2 text-body text-white hover:bg-primary-hover"
               >
                 Fermer
               </button>
@@ -193,7 +193,7 @@ export function ImportDialog({
           </div>
         ) : (
           <>
-            <div className="mt-5 rounded-md bg-subtle px-4 py-3 text-xs text-muted">
+            <div className="mt-5 rounded-control bg-subtle px-4 py-3 text-small text-muted">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="font-medium text-muted">Colonnes attendues :</p>
@@ -204,7 +204,7 @@ export function ImportDialog({
                     type="button"
                     onClick={onDownloadTemplate}
                     disabled={downloading}
-                    className="flex shrink-0 items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 py-1.5 font-medium text-muted hover:bg-subtle disabled:opacity-60"
+                    className="flex shrink-0 items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 py-1.5 font-medium text-muted hover:bg-subtle disabled:opacity-60"
                   >
                     {downloading ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -217,7 +217,7 @@ export function ImportDialog({
               </div>
             </div>
 
-            <label className="mt-4 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-line px-4 py-8 text-sm text-muted hover:border-primary hover:bg-subtle">
+            <label className="mt-4 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed border-line px-4 py-8 text-body text-muted hover:border-primary hover:bg-subtle">
               <Upload className="h-6 w-6" />
               <span>Cliquez pour choisir un fichier</span>
               <input
@@ -229,7 +229,7 @@ export function ImportDialog({
             </label>
 
             {error && (
-              <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+              <p className="mt-3 rounded-control bg-danger-soft px-3 py-2 text-body text-danger">
                 {error}
               </p>
             )}
@@ -237,14 +237,14 @@ export function ImportDialog({
             <div className="mt-5 flex justify-end gap-2">
               <button
                 onClick={handleClose}
-                className="rounded-md border border-line px-4 py-2 text-sm hover:bg-subtle"
+                className="rounded-control border border-line px-4 py-2 text-body hover:bg-subtle"
               >
                 Annuler
               </button>
               <button
                 onClick={onSubmit}
                 disabled={busy}
-                className="flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm text-white hover:bg-primary-hover disabled:opacity-60"
+                className="flex items-center gap-2 rounded-control bg-primary px-4 py-2 text-body text-white hover:bg-primary-hover disabled:opacity-60"
               >
                 {busy && <Loader2 className="h-4 w-4 animate-spin" />}
                 Importer

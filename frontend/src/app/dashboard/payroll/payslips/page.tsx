@@ -3,18 +3,25 @@
  */
 "use client";
 
-import { useState } from "react";
-import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { useEffect, useState } from "react";
+import { Calculator, CheckCircle2, FileText, Plus } from "lucide-react";
+
+import { EntityTable, type EntityColumn } from "@/components/ui/entity-table";
 import { PageHeader } from "@/components/ui/page-header";
+import { RowActions } from "@/components/shared/row-actions";
 import {
   useAddPayslipInput,
   useComputePayslip,
-  usePayslips,
+  usePayslipsPage,
   useValidatePayslip,
 } from "@/hooks/usePayroll";
 import { printPayslip } from "@/lib/api/pdf";
+import { NO_SORT, type SortState } from "@/lib/table";
+import type { PayrollPayslip } from "@/lib/types";
 import { formatCurrency, formatDate } from "@/lib/utils";
+
+/** Taille de page de la liste (alignée sur les autres listes). */
+const PAYSLIP_PAGE_SIZE = 20;
 
 function apiDetail(err: unknown, fallback: string): string {
   const detail = (err as { response?: { data?: { detail?: string } } })
@@ -31,11 +38,29 @@ const STATE_LABEL: Record<string, string> = {
 };
 
 export default function PayslipsPage() {
-  const { data: payslips = [], isLoading } = usePayslips();
   const compute = useComputePayslip();
   const validate = useValidatePayslip();
   const addInput = useAddPayslipInput();
   const [error, setError] = useState<string | null>(null);
+
+  // Liste paginée, tri serveur (lot L1)
+  const [sort, setSort] = useState<SortState>(NO_SORT);
+  const [page, setPage] = useState(1);
+
+  const { data: payslipPage, isLoading } = usePayslipsPage({
+    page,
+    pageSize: PAYSLIP_PAGE_SIZE,
+    sort: sort.key,
+    order: sort.direction,
+  });
+
+  useEffect(() => {
+    setPage(1);
+  }, [sort.key, sort.direction]);
+
+  const payslipRows = payslipPage?.items ?? [];
+  const total = payslipPage?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / PAYSLIP_PAGE_SIZE));
 
   const run = async (fn: () => Promise<unknown>) => {
     setError(null);
@@ -54,6 +79,70 @@ export default function PayslipsPage() {
     await run(() => addInput.mutateAsync({ id, input_code: code, name: label, amount }));
   };
 
+  const payslipColumns: EntityColumn<PayrollPayslip>[] = [
+    {
+      key: "number",
+      header: "N°",
+      sortable: true,
+      render: (payslip) => (
+        <span className="font-mono text-small text-muted">{payslip.number}</span>
+      ),
+    },
+    {
+      key: "date_from",
+      header: "Période",
+      sortable: true,
+      render: (payslip) => (
+        <span className="whitespace-nowrap text-small text-muted">
+          {formatDate(payslip.date_from)} → {formatDate(payslip.date_to)}
+        </span>
+      ),
+    },
+    {
+      key: "gross",
+      header: "Brut",
+      align: "right",
+      sortable: true,
+      render: (payslip) => (
+        <span className="tabular-nums text-ink">{formatCurrency(payslip.gross)}</span>
+      ),
+    },
+    {
+      key: "total_deductions",
+      header: "Retenues",
+      align: "right",
+      render: (payslip) => (
+        <span className="tabular-nums text-warning">
+          {formatCurrency(payslip.total_deductions)}
+        </span>
+      ),
+    },
+    {
+      key: "net_wage",
+      header: "Net",
+      align: "right",
+      sortable: true,
+      render: (payslip) => (
+        <span className="tabular-nums font-semibold text-ink">
+          {formatCurrency(payslip.net_wage)}
+        </span>
+      ),
+    },
+    {
+      key: "state",
+      header: "État",
+      sortable: true,
+      render: (payslip) => (
+        <span className="inline-flex rounded-chip bg-subtle px-2 py-0.5 text-micro font-medium text-muted">
+          {STATE_LABEL[payslip.state] ?? payslip.state}
+        </span>
+      ),
+    },
+  ];
+
+  const payslipLocked = (payslip: PayrollPayslip) =>
+    payslip.state === "done" || payslip.state === "paid";
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -61,82 +150,58 @@ export default function PayslipsPage() {
         subtitle="Calculez, validez et imprimez les bulletins. Un bulletin validé est comptabilisé."
       />
       {error && (
-        <div className="rounded-md bg-red-50 px-4 py-2 text-sm text-red-700">{error}</div>
+        <div className="rounded-control bg-danger-soft px-4 py-2 text-body text-danger">{error}</div>
       )}
 
-      <Card className="p-0">
-        {isLoading ? (
-          <div className="p-6 text-sm text-slate-500">Chargement…</div>
-        ) : payslips.length === 0 ? (
-          <div className="p-6 text-sm text-slate-500">
-            Aucun bulletin. Générez un lot depuis « Périodes &amp; lots ».
-          </div>
-        ) : (
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
-              <tr>
-                <th className="px-4 py-2">N°</th>
-                <th className="px-4 py-2">Période</th>
-                <th className="px-4 py-2 text-right">Brut</th>
-                <th className="px-4 py-2 text-right">Retenues</th>
-                <th className="px-4 py-2 text-right">Net</th>
-                <th className="px-4 py-2">État</th>
-                <th className="px-4 py-2 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {payslips.map((p) => (
-                <tr key={p.id} className="border-t border-slate-100">
-                  <td className="px-4 py-2 font-mono text-xs">{p.number}</td>
-                  <td className="px-4 py-2">
-                    {formatDate(p.date_from)} → {formatDate(p.date_to)}
-                  </td>
-                  <td className="px-4 py-2 text-right">{formatCurrency(p.gross)}</td>
-                  <td className="px-4 py-2 text-right">
-                    {formatCurrency(p.total_deductions)}
-                  </td>
-                  <td className="px-4 py-2 text-right font-semibold">
-                    {formatCurrency(p.net_wage)}
-                  </td>
-                  <td className="px-4 py-2">{STATE_LABEL[p.state] ?? p.state}</td>
-                  <td className="px-4 py-2">
-                    <div className="flex justify-end gap-2">
-                      <Button
-                        variant="outline"
-                        onClick={() => run(() => compute.mutateAsync(p.id))}
-                        disabled={p.state === "done" || p.state === "paid"}
-                      >
-                        Calculer
-                      </Button>
-                      <Button
-                        variant="outline"
-                        onClick={() => addPrime(p.id)}
-                        disabled={p.state === "done" || p.state === "paid"}
-                      >
-                        + Prime
-                      </Button>
-                      <Button
-                        onClick={() => run(() => validate.mutateAsync(p.id))}
-                        disabled={p.state === "done" || p.state === "paid"}
-                      >
-                        Valider
-                      </Button>
-                      <Button
-                        variant="outline"
-                        onClick={() => run(() => printPayslip(p.id))}
-                        disabled={p.state === "draft"}
-                      >
-                        Bulletin
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <EntityTable
+        columns={payslipColumns}
+        rows={payslipRows}
+        rowKey={(payslip) => payslip.id}
+        loading={isLoading}
+        emptyLabel="Aucun bulletin. Générez un lot depuis « Périodes & lots »."
+        rowActions={(payslip) => (
+          <RowActions
+            actions={[
+              {
+                key: "compute",
+                label: "Calculer",
+                icon: <Calculator className="h-4 w-4" />,
+                onSelect: () => run(() => compute.mutateAsync(payslip.id)),
+                hidden: payslipLocked(payslip),
+              },
+              {
+                key: "prime",
+                label: "Ajouter une prime",
+                icon: <Plus className="h-4 w-4" />,
+                onSelect: () => addPrime(payslip.id),
+                hidden: payslipLocked(payslip),
+              },
+              {
+                key: "validate",
+                label: "Valider le bulletin",
+                icon: <CheckCircle2 className="h-4 w-4" />,
+                onSelect: () => run(() => validate.mutateAsync(payslip.id)),
+                hidden: payslipLocked(payslip),
+              },
+              {
+                key: "pdf",
+                label: "Imprimer le bulletin",
+                icon: <FileText className="h-4 w-4" />,
+                onSelect: () => run(() => printPayslip(payslip.id)),
+                hidden: payslip.state === "draft",
+                separatorBefore: true,
+              },
+            ]}
+          />
         )}
-      </Card>
-      <p className="text-xs text-slate-400">
+        sort={sort}
+        onSortChange={setSort}
+        page={page}
+        pageCount={pageCount}
+        total={total}
+        onPageChange={setPage}
+      />
+      <p className="text-small text-faint">
         Le bulletin est généré au format PDF (A4). Ajoutez les primes/indemnités
         imposables via « + Prime » avant validation.
       </p>

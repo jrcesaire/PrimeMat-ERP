@@ -1,0 +1,13 @@
+# Contexte de build Next.js — ne jamais embarquer les dépendances locales ni
+# les fichiers d'environnement de développement : `.env.local` figerait
+# NEXT_PUBLIC_API_URL sur http://localhost:8001 dans le bundle de production.
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+npm-debug.log*
+.env.local
+.env.*.local
+# Sorties de diagnostic locales
+_build_out.txt

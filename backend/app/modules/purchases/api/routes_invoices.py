@@ -11,9 +11,12 @@ API Routes Factures fournisseur.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.api.deps import SessionDep
+from app.shared.pagination import set_total_count
 from app.core.dependencies.auth import get_current_active_user
 from app.core.models.user import User
 from app.core.dependencies.permissions import require_permission
@@ -44,16 +47,31 @@ require_pos_create = require_permission("pos", "create")
 @router.get("/invoices", response_model=list[SupplierInvoiceRead])
 async def list_invoices(
     session: SessionDep,
+    response: Response,
     skip: int = 0,
     limit: int = 100,
     status: str | None = None,
     supplier_id: int | None = None,
+    sort: Literal[
+        "reference", "invoice_date", "due_date", "amount_total", "status"
+    ] | None = None,
+    order: Literal["asc", "desc"] = "desc",
     _: None = Depends(require_view),
 ):
+    """Factures fournisseur (total dans ``X-Total-Count``), triables (lot L1)."""
     service = SupplierInvoiceService(session)
-    return await service.list_invoices(
-        skip=skip, limit=limit, status=status, supplier_id=supplier_id
+    invoices = await service.list_invoices(
+        skip=skip,
+        limit=limit,
+        status=status,
+        supplier_id=supplier_id,
+        sort=sort,
+        order=order,
     )
+    set_total_count(
+        response, await service.count_invoices(status=status, supplier_id=supplier_id)
+    )
+    return invoices
 
 
 @router.post(

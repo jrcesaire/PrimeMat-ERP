@@ -25,6 +25,7 @@ from typing import Sequence, Union
 
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 
 
 # revision identifiers, used by Alembic.
@@ -34,7 +35,9 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 #: Type énuméré portant les référentiels supportés.
-CHART_ENUM = sa.Enum("SYSCOHADA", "SYCEBNL", name="chartofaccounts")
+CHART_ENUM = postgresql.ENUM(
+    "SYSCOHADA", "SYCEBNL", name="chartofaccounts", create_type=False
+)
 
 
 def _has_column(table: str, column: str) -> bool:
@@ -44,9 +47,23 @@ def _has_column(table: str, column: str) -> bool:
     return any(col["name"] == column for col in inspector.get_columns(table))
 
 
+def _ensure_enum() -> None:
+    """Crée le type ``chartofaccounts`` sur PostgreSQL (idempotent).
+
+    ``op.add_column`` n'émet pas le ``CREATE TYPE`` : sur une base PostgreSQL
+    vierge, la colonne ne peut pas être ajoutée sans cette étape.
+    """
+    bind = op.get_bind()
+    if bind.dialect.name == "postgresql":
+        postgresql.ENUM(
+            "SYSCOHADA", "SYCEBNL", name="chartofaccounts"
+        ).create(bind, checkfirst=True)
+
+
 def upgrade() -> None:
     if _has_column("companies", "chart_of_accounts"):
         return
+    _ensure_enum()
     op.add_column(
         "companies",
         sa.Column(
@@ -61,3 +78,8 @@ def upgrade() -> None:
 def downgrade() -> None:
     if _has_column("companies", "chart_of_accounts"):
         op.drop_column("companies", "chart_of_accounts")
+    bind = op.get_bind()
+    if bind.dialect.name == "postgresql":
+        postgresql.ENUM(
+            "SYSCOHADA", "SYCEBNL", name="chartofaccounts"
+        ).drop(bind, checkfirst=True)

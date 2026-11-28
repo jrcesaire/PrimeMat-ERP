@@ -47,8 +47,8 @@ export default function PaymentSchedulePage() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-[28px] font-semibold leading-tight text-ink">Chéancier</h1>
-          <p className="text-sm text-muted">
+          <h1 className="text-page font-semibold leading-tight text-ink">Chéancier</h1>
+          <p className="text-body text-muted">
             Échéances à venir et retards —{" "}
             {partnerType === "customer"
               ? "créances clients à encaisser"
@@ -56,15 +56,15 @@ export default function PaymentSchedulePage() {
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
-          <div className="flex rounded-md border border-line">
+          <div className="flex rounded-control border border-line">
             {(["customer", "supplier"] as const).map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => setPartnerType(t)}
-                className={`px-3 py-1.5 text-sm font-medium ${
+                className={`px-3 py-1.5 text-body font-medium ${
                   partnerType === t
-                    ? "rounded bg-gray-900 text-white"
+                    ? "rounded bg-[var(--btn-primary-bg)] text-white"
                     : "text-muted hover:text-ink"
                 }`}
               >
@@ -73,7 +73,7 @@ export default function PaymentSchedulePage() {
             ))}
           </div>
           <div>
-            <label className="mb-1 block text-xs text-muted">
+            <label className="mb-1 block text-small text-muted">
               Situation au
             </label>
             <Input
@@ -84,11 +84,11 @@ export default function PaymentSchedulePage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-muted">Horizon</label>
+            <label className="mb-1 block text-small text-muted">Horizon</label>
             <select
               value={horizon}
               onChange={(e) => setHorizon(Number(e.target.value))}
-              className="h-10 w-32 rounded-md border border-line bg-surface px-2 text-sm"
+              className="h-10 w-32 rounded-control border border-line bg-surface px-2 text-body"
             >
               {HORIZONS.map((h) => (
                 <option key={h} value={h}>
@@ -103,37 +103,37 @@ export default function PaymentSchedulePage() {
       <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardDescription>Total échéancé</CardDescription>
-          <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-ink">
+          <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-ink">
             {data ? formatCurrency(data.total) : "—"}
           </p>
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 text-small text-muted">
             {data ? `${data.lines.length} facture(s)` : "Chargement…"}
           </p>
         </Card>
         <Card>
           <CardDescription>En retard</CardDescription>
-          <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-red-600">
+          <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-danger">
             {data ? formatCurrency(data.totals.overdue ?? 0) : "—"}
           </p>
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 text-small text-muted">
             Échéance dépassée au {data ? formatDate(data.as_of) : "—"}
           </p>
         </Card>
         <Card>
           <CardDescription>À échoir sous 30 jours</CardDescription>
-          <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-amber-600">
+          <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-warning">
             {data ? formatCurrency(data.totals.d0_30 ?? 0) : "—"}
           </p>
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 text-small text-muted">
             Échéances les plus proches
           </p>
         </Card>
         <Card>
           <CardDescription>Au-delà de 90 jours</CardDescription>
-          <p className="mt-1 text-[28px] font-semibold leading-tight tabular-nums text-ink">
+          <p className="mt-1 text-page font-semibold leading-tight tabular-nums text-ink">
             {data ? formatCurrency(data.totals.d90_plus ?? 0) : "—"}
           </p>
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 text-small text-muted">
             Horizon de {data?.horizon_days ?? horizon} jours
           </p>
         </Card>
@@ -144,13 +144,13 @@ export default function PaymentSchedulePage() {
           <h2 className="font-semibold text-ink">
             Échéances par date
           </h2>
-          <p className="text-xs text-muted">
+          <p className="text-small text-muted">
             Factures non soldées, triées par date d&apos;échéance.
           </p>
         </div>
-        <table className="w-full text-sm">
+        <table className="w-full text-body">
           <thead>
-            <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
+            <tr className="border-b border-line text-left text-micro font-semibold uppercase tracking-[0.06em] text-muted [&_th]:font-semibold">
               <th className="px-4 py-2">Échéance</th>
               <th className="px-3 py-2 text-right">Jours</th>
               <th className="px-3 py-2">Tiers</th>
@@ -160,7 +160,7 @@ export default function PaymentSchedulePage() {
               <th className="px-4 py-2">Tranche</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-50">
+          <tbody className="divide-y divide-line">
             {query.isLoading && (
               <tr>
                 <td colSpan={7} className="px-4 py-10 text-center text-faint">
@@ -183,7 +183,7 @@ export default function PaymentSchedulePage() {
                 </td>
                 <td
                   className={`px-3 py-2 text-right tabular-nums ${
-                    l.days_remaining < 0 ? "font-semibold text-red-600" : "text-muted"
+                    l.days_remaining < 0 ? "font-semibold text-danger" : "text-muted"
                   }`}
                 >
                   {l.days_remaining < 0
@@ -191,7 +191,7 @@ export default function PaymentSchedulePage() {
                     : `${l.days_remaining} j`}
                 </td>
                 <td className="px-3 py-2 text-ink">{l.partner_name}</td>
-                <td className="px-3 py-2 font-mono text-xs text-muted">
+                <td className="px-3 py-2 font-mono text-small text-muted">
                   {l.reference}
                 </td>
                 <td className="px-3 py-2 tabular-nums text-muted">
@@ -202,11 +202,11 @@ export default function PaymentSchedulePage() {
                 </td>
                 <td className="px-4 py-2">
                   <span
-                    className={`rounded px-2 py-0.5 text-xs font-medium ${
+                    className={`rounded px-2 py-0.5 text-small font-medium ${
                       l.bucket === "overdue"
-                        ? "bg-red-100 text-red-700"
+                        ? "bg-danger-soft text-danger"
                         : l.bucket === "d0_30"
-                        ? "bg-amber-100 text-amber-800"
+                        ? "bg-warning-soft text-warning"
                         : "bg-subtle text-muted"
                     }`}
                   >

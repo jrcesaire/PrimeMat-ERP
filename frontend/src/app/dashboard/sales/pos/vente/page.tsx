@@ -44,7 +44,7 @@ import { PosProductGrid } from "@/components/sales/pos/PosProductGrid";
 import { PosPaymentPanel } from "@/components/sales/pos/PosPaymentPanel";
 import { PosPartnerDialog } from "@/components/sales/pos/PosPartnerDialog";
 import { PosSessionsManager } from "@/components/sales/pos/PosSessionsManager";
-import { useCategoryTree, useProducts } from "@/hooks/useCatalogue";
+import { useCategoryTree, useCategoryUsage, useProducts } from "@/hooks/useCatalogue";
 import { useClients } from "@/hooks/useCRM";
 import { usePosSessions } from "@/hooks/usePosSessions";
 import {
@@ -65,8 +65,11 @@ type PosLine = PosCartLine;
 
 const METHOD_LABELS: Record<string, string> = {
   cash: "Espèces",
-  mobile_money: "Mobile Money",
+  mobile_money: "Mobile",
+  card: "Carte",
+  fintech: "Fintechs",
   bank: "Virement",
+  bank_transfer: "Virement",
   check: "Chèque",
 };
 
@@ -138,6 +141,7 @@ function PosPageInner() {
   const sales = history?.items ?? [];
   const { data: detail, isLoading: detailLoading } = usePosSale(detailId);
   const { data: categoryTree = [] } = useCategoryTree();
+  const { data: categoryUsage = [] } = useCategoryUsage();
 
   // Statut de la caisse : session ouverte de l'entreprise courante. Sert de
   // repère au caissier (une vente hors session n'est rattachée à aucune caisse).
@@ -386,11 +390,11 @@ function PosPageInner() {
             >
               <ArrowLeft className="h-4 w-4" /> Historique
             </Button>
-            <h1 className="text-xl font-bold text-ink">
+            <h1 className="text-heading font-bold text-ink">
               Vente {detail?.reference ?? ""}
             </h1>
             {detail?.archived && (
-              <span className="rounded bg-neutral-soft px-2 py-0.5 text-xs font-medium text-muted">
+              <span className="rounded bg-neutral-soft px-2 py-0.5 text-small font-medium text-muted">
                 Archivée
               </span>
             )}
@@ -424,41 +428,41 @@ function PosPageInner() {
         </div>
 
         {error && (
-          <div className="rounded-md bg-red-50 p-3 text-sm text-red-700">
+          <div className="rounded-control bg-danger-soft p-3 text-body text-danger">
             {error}
           </div>
         )}
 
         <Card className="p-4">
           {detailLoading ? (
-            <p className="p-6 text-center text-sm text-muted">
+            <p className="p-6 text-center text-body text-muted">
               Chargement…
             </p>
           ) : !detail ? (
-            <p className="p-6 text-center text-sm text-muted">
+            <p className="p-6 text-center text-body text-muted">
               Vente introuvable.
             </p>
           ) : (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 text-body sm:grid-cols-4">
                 <div>
-                  <p className="text-xs uppercase text-muted">Date</p>
+                  <p className="text-micro uppercase tracking-[0.06em] text-muted">Date</p>
                   <p className="font-medium text-ink">
                     {formatDate(detail.created_at)}
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs uppercase text-muted">Client</p>
+                  <p className="text-micro uppercase tracking-[0.06em] text-muted">Client</p>
                   <p className="font-medium text-ink">
                     {detail.partner?.name ?? "Client de passage"}
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs uppercase text-muted">Statut</p>
+                  <p className="text-micro uppercase tracking-[0.06em] text-muted">Statut</p>
                   <p className="font-medium text-ink">{detail.status}</p>
                 </div>
                 <div>
-                  <p className="text-xs uppercase text-muted">Facture</p>
+                  <p className="text-micro uppercase tracking-[0.06em] text-muted">Facture</p>
                   <p className="font-medium text-ink">
                     {detail.invoice
                       ? `${detail.invoice.reference} (${detail.invoice.status})`
@@ -467,9 +471,9 @@ function PosPageInner() {
                 </div>
               </div>
 
-              <table className="w-full text-sm">
+              <table className="w-full text-body">
                 <thead>
-                  <tr className="border-b border-line text-left text-xs uppercase text-muted">
+                  <tr className="border-b border-line text-left text-micro uppercase tracking-[0.06em] text-muted">
                     <th className="px-2 py-2">Article</th>
                     <th className="px-2 py-2 text-right">Qté</th>
                     <th className="px-2 py-2 text-right">P.U.</th>
@@ -502,13 +506,13 @@ function PosPageInner() {
               </table>
 
               <div className="flex items-center justify-between border-t border-line pt-3">
-                <p className="text-sm text-muted">
+                <p className="text-body text-muted">
                   Paiement :{" "}
                   {detail.payment
                     ? `${METHOD_LABELS[detail.payment.method] ?? detail.payment.method} — ${formatCurrency(detail.payment.amount)}`
                     : "—"}
                 </p>
-                <p className="text-lg font-bold text-ink">
+                <p className="text-title font-bold text-ink">
                   Total : {formatCurrency(detail.amount_total)}
                 </p>
               </div>
@@ -536,8 +540,8 @@ function PosPageInner() {
               <ArrowLeft className="h-4 w-4" /> Retour
             </Button>
             <div>
-              <h1 className="text-[28px] font-semibold leading-tight text-ink">Point de vente</h1>
-              <p className="text-sm text-muted">Historique des ventes comptoir</p>
+              <h1 className="text-page font-semibold leading-tight text-ink">Point de vente</h1>
+              <p className="text-body text-muted">Historique des ventes comptoir</p>
             </div>
           </div>
           <Button
@@ -550,12 +554,12 @@ function PosPageInner() {
         </div>
 
         {scanMsg && (
-          <div className="rounded-md bg-warning-soft p-3 text-sm text-warning">{scanMsg}</div>
+          <div className="rounded-control bg-warning-soft p-3 text-body text-warning">{scanMsg}</div>
         )}
 
         {lastSale && (
-          <div className="flex items-center justify-between rounded-md border border-success/30 bg-success-soft px-4 py-3">
-            <p className="text-sm font-medium text-success">
+          <div className="flex items-center justify-between rounded-control border border-success/30 bg-success-soft px-4 py-3">
+            <p className="text-body font-medium text-success">
               Vente {lastSale.ref} enregistrée ✓ — reçu envoyé à l'impression.
             </p>
             <div className="flex gap-2">
@@ -583,14 +587,14 @@ function PosPageInner() {
           ) : sales.length === 0 ? (
             <div className="p-10 text-center">
               <ShoppingCart className="mx-auto mb-3 h-10 w-10 text-faint" />
-              <p className="text-sm text-muted">
+              <p className="text-body text-muted">
                 Aucune vente enregistrée pour le moment.
               </p>
             </div>
           ) : (
-            <table className="w-full text-sm">
+            <table className="w-full text-body">
               <thead>
-                <tr className="border-b border-line text-left text-xs uppercase text-muted">
+                <tr className="border-b border-line text-left text-micro uppercase tracking-[0.06em] text-muted">
                   <th className="px-4 py-3">Référence</th>
                   <th className="px-4 py-3">Date</th>
                   <th className="px-4 py-3">Client</th>
@@ -605,7 +609,7 @@ function PosPageInner() {
                   <tr
                     key={s.id}
                     onClick={() => openDetail(s.id)}
-                    className="cursor-pointer border-b border-line hover:bg-blue-50"
+                    className="cursor-pointer border-b border-line hover:bg-info-soft"
                     title="Cliquer pour voir le détail de la vente"
                   >
                     <td className="px-4 py-3 font-semibold text-ink">
@@ -635,7 +639,7 @@ function PosPageInner() {
                             e.stopPropagation();
                             openDetail(s.id);
                           }}
-                          className="text-faint hover:text-blue-600"
+                          className="text-faint hover:text-info"
                           title="Voir le détail"
                         >
                           <Eye className="h-4 w-4" />
@@ -645,7 +649,7 @@ function PosPageInner() {
                             e.stopPropagation();
                             reprint(s.id);
                           }}
-                          className={`text-faint hover:text-blue-600 ${
+                          className={`text-faint hover:text-info ${
                             reprinting === s.id ? "opacity-50" : ""
                           }`}
                           title="Réimprimer le reçu"
@@ -657,7 +661,7 @@ function PosPageInner() {
                             e.stopPropagation();
                             handleArchive(s.id);
                           }}
-                          className={`text-faint hover:text-red-600 ${
+                          className={`text-faint hover:text-danger ${
                             archivingId === s.id ? "opacity-50" : ""
                           }`}
                           title="Archiver (masquer de l'historique)"
@@ -677,8 +681,8 @@ function PosPageInner() {
         {suspended.length > 0 && (
           <Card className="p-4">
             <div className="mb-3 flex items-center gap-2">
-              <Pause className="h-4 w-4 text-amber-600" />
-              <h2 className="text-sm font-semibold text-ink">
+              <Pause className="h-4 w-4 text-warning" />
+              <h2 className="text-body font-semibold text-ink">
                 Ventes suspendues ({suspended.length})
               </h2>
             </div>
@@ -689,7 +693,7 @@ function PosPageInner() {
                   className="flex items-center justify-between gap-3 py-2"
                 >
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-ink">
+                    <p className="truncate text-body font-medium text-ink">
                       {s.lines.length} article{s.lines.length > 1 ? "s" : ""} —{" "}
                       {formatCurrency(
                         s.lines.reduce(
@@ -702,7 +706,7 @@ function PosPageInner() {
                         ),
                       )}
                     </p>
-                    <p className="text-xs text-muted">
+                    <p className="text-small text-muted">
                       Suspendue le {formatDate(s.savedAt)}
                       {s.method ? ` — ${METHOD_LABELS[s.method] ?? s.method}` : ""}
                     </p>
@@ -721,7 +725,7 @@ function PosPageInner() {
                       onClick={() => handleDeleteSuspended(s.id)}
                       title="Supprimer la vente suspendue"
                     >
-                      <Trash2 className="h-3.5 w-3.5 text-red-500" />
+                      <Trash2 className="h-3.5 w-3.5 text-danger" />
                     </Button>
                   </div>
                 </li>
@@ -731,7 +735,7 @@ function PosPageInner() {
         )}
 
         {sales.length > 0 && (
-          <div className="flex items-center justify-between text-sm text-muted">
+          <div className="flex items-center justify-between text-body text-muted">
             <span>
               {totalSales} vente{totalSales > 1 ? "s" : ""} — page {page} sur{" "}
               {pageCount}
@@ -763,7 +767,7 @@ function PosPageInner() {
             setLastSale(null);
             setView("new");
           }}
-          className="fixed bottom-6 right-6 z-40 flex items-center gap-2 rounded-full bg-green-600 px-6 py-4 text-base font-semibold text-white shadow-xl transition hover:bg-green-700 hover:shadow-2xl"
+          className="fixed bottom-6 right-6 z-40 flex items-center gap-2 rounded-full bg-[var(--btn-success-bg)] px-6 py-4 text-body font-semibold text-white shadow-xl transition hover:bg-[var(--btn-success-hover)] hover:shadow-2xl"
           title="Démarrer une nouvelle vente"
         >
           <Plus className="h-7 w-7" />
@@ -787,10 +791,10 @@ function PosPageInner() {
       {/* En-tête de page */}
       <div className="flex shrink-0 flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-primary">
+          <p className="text-micro font-semibold uppercase tracking-[0.08em] text-primary">
             Point de vente
           </p>
-          <h1 className="mt-1 text-[28px] font-semibold leading-tight text-ink">
+          <h1 className="mt-1 text-page font-semibold leading-tight text-ink">
             Votre caisse, en toute simplicité.
           </h1>
         </div>
@@ -817,15 +821,15 @@ function PosPageInner() {
             />
             {openSession ? (
               <>
-                <span className="text-[12px] font-semibold text-success">
+                <span className="text-small font-semibold text-success">
                   {openSession.reference}
                 </span>
-                <span className="text-[12px] text-success/80">
+                <span className="text-small text-success/80">
                   Session ouverte
                 </span>
               </>
             ) : (
-              <span className="text-[12px] font-medium text-warning">
+              <span className="text-small font-medium text-warning">
                 Aucune session ouverte
               </span>
             )}
@@ -851,7 +855,7 @@ function PosPageInner() {
       </div>
 
       {scanMsg && (
-        <div className="shrink-0 rounded-control bg-warning-soft px-3 py-2 text-[12px] text-warning">
+        <div className="shrink-0 rounded-control bg-warning-soft px-3 py-2 text-small text-warning">
           {scanMsg}
         </div>
       )}
@@ -878,12 +882,13 @@ function PosPageInner() {
           {/* Catégories */}
           <PosCategoryRail
             tree={categoryTree}
+            usage={categoryUsage}
             selectedId={categoryFilter}
             onSelect={setCategoryFilter}
           />
 
           {/* Bandeau de la grille */}
-          <div className="flex shrink-0 items-center justify-between text-[13px]">
+          <div className="flex shrink-0 items-center justify-between text-body">
             <span className="font-semibold text-ink">
               Catalogue{" "}
               <span className="font-normal text-muted">
@@ -911,10 +916,10 @@ function PosPageInner() {
 
           {/* Rappel des raccourcis — encart de la maquette */}
           <div className="shrink-0 rounded-card bg-primary-soft px-4 py-3">
-            <p className="text-[11px] font-semibold text-primary">
+            <p className="text-tiny font-semibold text-primary">
               Une caisse pensée pour aller vite.
             </p>
-            <p className="mt-1 text-[10px] text-primary/70">
+            <p className="mt-1 text-micro text-primary/70">
               F2 Rechercher · F4 Client · F8 Encaisser
             </p>
           </div>
@@ -925,10 +930,10 @@ function PosPageInner() {
           {/* En-tête du ticket */}
           <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-5 py-3.5">
             <div className="min-w-0">
-              <h2 className="text-[17px] font-semibold text-ink">
+              <h2 className="text-title font-semibold text-ink">
                 Ticket en cours
               </h2>
-              <p className="mt-0.5 text-[11px] text-muted" suppressHydrationWarning>
+              <p className="mt-0.5 text-tiny text-muted" suppressHydrationWarning>
                 {new Date().toLocaleDateString("fr-FR", {
                   weekday: "long",
                   day: "numeric",
@@ -937,7 +942,7 @@ function PosPageInner() {
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
-              <span className="rounded-chip bg-primary-soft px-2 py-0.5 text-[11px] font-medium text-primary">
+              <span className="rounded-chip bg-primary-soft px-2 py-0.5 text-tiny font-medium text-primary">
                 {formatNumber(totals.itemsCount)} article
                 {totals.itemsCount > 1 ? "s" : ""}
               </span>
@@ -960,7 +965,7 @@ function PosPageInner() {
               <UserRound className="h-4 w-4 shrink-0 text-muted" />
               <div className="min-w-0 flex-1">
                 <select
-                  className="w-full cursor-pointer bg-transparent text-[12px] font-medium text-ink focus:outline-none"
+                  className="w-full cursor-pointer bg-transparent text-small font-medium text-ink focus:outline-none"
                   value={partnerId ?? ""}
                   onChange={(e) =>
                     setPartnerId(e.target.value ? Number(e.target.value) : null)
@@ -1008,7 +1013,7 @@ function PosPageInner() {
                 type="button"
                 onClick={() => setSelectedKey(lines[0]?.key ?? null)}
                 disabled={lines.length === 0}
-                className="text-[12px] font-medium text-primary hover:underline disabled:opacity-50"
+                className="text-small font-medium text-primary hover:underline disabled:opacity-50"
                 title="Sélectionnez une ligne du ticket pour saisir sa remise"
               >
                 Ajouter une remise
@@ -1038,7 +1043,7 @@ function PosPageInner() {
               onSubmit={handleSubmit}
             />
 
-            <p className="text-center text-[10px] text-faint">
+            <p className="text-center text-micro text-faint">
               Paiement sécurisé · Ticket imprimé après encaissement
             </p>
           </div>

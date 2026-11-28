@@ -32,7 +32,7 @@ const SHORTCUTS = [
 export function QuickAccessBar() {
   return (
     <section className="space-y-3">
-      <h2 className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
+      <h2 className="text-micro font-semibold uppercase tracking-[0.08em] text-muted">
         Accès rapide
       </h2>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">

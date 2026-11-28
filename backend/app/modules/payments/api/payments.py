@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import io
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import StreamingResponse
 
 from app.api.deps import SessionDep
@@ -12,6 +13,7 @@ from app.core.dependencies.permissions import require_permission
 from app.core.models.user import User
 from app.modules.payments.schemas import PaymentCreate, PaymentRead
 from app.modules.payments.services.payment_service import PaymentService
+from app.shared.pagination import set_total_count
 
 router = APIRouter()
 
@@ -19,14 +21,32 @@ router = APIRouter()
 @router.get("/payments", response_model=list[PaymentRead])
 async def list_payments(
     session: SessionDep,
+    response: Response,
     skip: int = 0,
     limit: int = 100,
     invoice_id: int | None = None,
+    q: str | None = None,
+    sort: Literal["reference", "payment_date", "amount", "status"] | None = None,
+    order: Literal["asc", "desc"] = "desc",
     _: User = Depends(require_permission("payment", "view")),
 ):
-    """Paiements récents ; ``invoice_id`` filtre sur une facture."""
+    """Paiements récents ; ``invoice_id`` filtre sur une facture.
+
+    Le total est publié dans ``X-Total-Count`` (lot L1) : le corps reste un
+    tableau JSON pour ne pas casser les clients existants. ``q`` cherche sur la
+    référence, ``sort`` trie sur une colonne autorisée (lot L7).
+    """
     service = PaymentService(session)
-    return await service.list_payments(skip=skip, limit=limit, invoice_id=invoice_id)
+    payments = await service.list_payments(
+        skip=skip,
+        limit=limit,
+        invoice_id=invoice_id,
+        q=q,
+        sort=sort,
+        order=order,
+    )
+    set_total_count(response, await service.count_payments(invoice_id=invoice_id, q=q))
+    return payments
 
 
 @router.post("/payments", response_model=PaymentRead, status_code=status.HTTP_201_CREATED)

@@ -21,6 +21,11 @@ import {
   CheckCircle2,
   ChevronRight,
   ReceiptText,
+  Send,
+  Pencil,
+  AlignLeft,
+  Save,
+  Truck,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -46,16 +51,22 @@ import {
 import { useCurrentUser } from "@/hooks/useAuth";
 import { useSalespersons } from "@/hooks/useUsers";
 import { ClientAutocomplete } from "@/components/crm/client-autocomplete";
+import { SendDocumentDialog } from "@/components/documents/send-document-dialog";
 import { ProductPicker } from "@/components/sales/product-picker";
-import { VariantPicker } from "@/components/sales/variant-picker";
+import type { AttributeSelection } from "@/components/sales/variant-picker";
+import { ProductConfigDialog } from "@/components/sales/product-config-dialog";
+import { ShippingDialog } from "@/components/sales/shipping-dialog";
 import { printOrder, printQuote } from "@/lib/api/pdf";
 import { handleApiError } from "@/lib/api/client";
+import { partnerBillingAddress } from "@/lib/crm-address";
+import { resolveShipping, shippingSummary } from "@/lib/quote-shipping";
+import { lineTotals } from "@/lib/sales-lines";
 import { formatCurrency, formatNumber } from "@/lib/utils";
-import type { Partner, Product, ProductVariant } from "@/lib/types";
+import type { Partner, Product } from "@/lib/types";
 import {
   CutsEditor,
   type LineState,
-} from "./line-editors";
+} from "@/components/sales/line-editors";
 
 let lineKey = 1;
 
@@ -65,6 +76,7 @@ function emptyLine(): LineState {
     product_id: null,
     variant_id: null,
     variant_name: null,
+    variant_value_ids: [],
     description: "",
     sell_by_length: false,
     standard_piece: false,
@@ -75,31 +87,7 @@ function emptyLine(): LineState {
   };
 }
 
-/** Totaux d'une ligne selon son mode de vente. */
-function lineTotals(line: LineState, product: Product | null) {
-  // Une ligne sans produit n'est pas facturable : ni quantité, ni montant.
-  if (line.product_id == null) return { totalLength: 0, subtotal: 0 };
-  const price = Number(line.unit_price) || 0;
-  const disc = (Number(line.discount_percent) || 0) / 100;
-  if (line.sell_by_length) {
-    const totalLength = line.cuts.reduce(
-      (s, c) => s + (Number(c.quantity) || 0) * (Number(c.length) || 0),
-      0
-    );
-    const raw = line.cuts.reduce(
-      (s, c) => s + (Number(c.quantity) || 0) * (Number(c.length) || 0) * price,
-      0
-    );
-    return { totalLength, subtotal: raw * (1 - disc) };
-  }
-  if (line.standard_piece) {
-    const ul = Number(product?.unit_length) || 0;
-    const totalLength = (Number(line.quantity) || 0) * ul;
-    return { totalLength, subtotal: totalLength * price * (1 - disc) };
-  }
-  const totalLength = Number(line.quantity) || 0;
-  return { totalLength, subtotal: totalLength * price * (1 - disc) };
-}
+/** Totaux d'une ligne — calcul partagé avec l'éditeur de facture. */
 
 /**
  * Message d'erreur lisible pour l'utilisateur : le `detail` FastAPI quand il
@@ -198,6 +186,10 @@ function NewQuotePageInner() {
   // --- État du formulaire ---
   const [partnerId, setPartnerId] = useState<number | null>(null);
   const [siteId, setSiteId] = useState<number | null>(null);
+  // Adresse de facturation : instantané saisissable. Tant que l'utilisateur ne
+  // l'a pas modifiée, elle suit l'adresse du client sélectionné.
+  const [billingAddress, setBillingAddress] = useState("");
+  const billingTouchedRef = useRef(false);
   const [salespersonId, setSalespersonId] = useState<number | null>(null);
   const [quoteDate, setQuoteDate] = useState(
     new Date().toISOString().slice(0, 10)
@@ -209,25 +201,60 @@ function NewQuotePageInner() {
   const validTouchedRef = useRef(false);
   const [paymentTerm, setPaymentTerm] = useState("Immédiat");
   const [customerReference, setCustomerReference] = useState("");
+  const [sendOpen, setSendOpen] = useState(false);
   const [deliveryDate, setDeliveryDate] = useState("");
   const [notes, setNotes] = useState("");
   const [terms, setTerms] = useState("");
   const [taxPercent, setTaxPercent] = useState(0);
   const [globalDiscount, setGlobalDiscount] = useState(0);
-  // Frais d'expédition forfaitaires — ajoutés après la remise globale.
+  // Expédition — ajoutée après la remise globale. Deux états : « Incluse »
+  // (port offert, montant forcé à 0) ou un montant forfaitaire saisi dans la
+  // fenêtre ouverte par le bouton de la barre des totaux.
   const [shippingAmount, setShippingAmount] = useState(0);
+  const [shippingIncluded, setShippingIncluded] = useState(false);
+  const [shippingOpen, setShippingOpen] = useState(false);
   const [lines, setLines] = useState<LineState[]>([emptyLine()]);
+  // Ligne dont la fenêtre « Configurez votre produit » est ouverte.
+  const [configKey, setConfigKey] = useState<number | null>(null);
+  // Lignes dont le champ de description est déplié.
+  const [descOpen, setDescOpen] = useState<Record<number, boolean>>({});
+
+  // Barre de totaux ancrée en bas : sa hauteur varie (retour à la ligne sur les
+  // écrans étroits), donc on la mesure au lieu de la deviner. Le contenu reçoit
+  // exactement cet espace en bas, sinon les dernières lignes passent dessous.
+  const totalsBarRef = useRef<HTMLDivElement | null>(null);
+  const [totalsBarHeight, setTotalsBarHeight] = useState(0);
+  useEffect(() => {
+    const element = totalsBarRef.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => setTotalsBarHeight(element.offsetHeight));
+    observer.observe(element);
+    setTotalsBarHeight(element.offsetHeight);
+    return () => observer.disconnect();
+  }, []);
   const [activeTab, setActiveTab] = useState<"lines" | "info" | "notes">("lines");
   const [expandedKey, setExpandedKey] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [justSaved, setJustSaved] = useState<string | null>(null);
   const loadedForRef = useRef<string | null>(null);
+  // Signature du formulaire, mise à jour à chaque rendu : sert de référence à
+  // l'enregistrement automatique (voir payloadSignature plus bas).
+  const signatureRef = useRef<() => string>(() => "");
+  // Passe à vrai le temps d'un rendu après hydratation d'un devis existant.
+  const justHydratedRef = useRef(false);
 
   const partner: Partner | null =
     partners.find((p) => p.id === partnerId) ?? null;
   const productOf = (line: LineState): Product | null =>
     products.find((p) => p.id === line.product_id) ?? null;
   const partnerSites = sites.filter((s) => s.partner_id === partnerId);
+
+  // L'adresse de facturation suit le client tant qu'elle n'a pas été saisie
+  // manuellement (ou enregistrée sur le devis).
+  useEffect(() => {
+    if (billingTouchedRef.current) return;
+    setBillingAddress(partnerBillingAddress(partner));
+  }, [partner]);
 
   // --- Contact commercial ---
   // Choix du commercial : admin/manager uniquement (miroir des règles
@@ -259,11 +286,23 @@ function NewQuotePageInner() {
     loadedForRef.current = `${entity.id}-${editingOrder ? "o" : "q"}`;
     setPartnerId(entity.partner_id);
     setSiteId(entity.site_id ?? null);
+    // Adresse de facturation : celle enregistrée sur le document, sinon elle
+    // continue de suivre l'adresse du client.
+    const storedBilling = (
+      entity as { billing_address?: string | null }
+    ).billing_address;
+    setBillingAddress(storedBilling ?? "");
+    billingTouchedRef.current = Boolean(storedBilling);
     setNotes(entity.notes ?? "");
     // Devis comme commande portent les frais d'expédition : on les affiche
     // dans la barre des totaux (seul le devis les enregistre).
     setShippingAmount(
       Number((entity as { shipping_amount?: number | null }).shipping_amount ?? 0)
+    );
+    setShippingIncluded(
+      Boolean(
+        (entity as { shipping_included?: boolean | null }).shipping_included
+      )
     );
     setLines(
       entity.lines.map((l) => {
@@ -283,6 +322,10 @@ function NewQuotePageInner() {
           product_id: l.product_id,
           variant_id: l.variant_id ?? null,
           variant_name: l.variant_name ?? null,
+          // Les valeurs cochées ne sont pas renvoyées par l'API : la ligne
+          // repart en « attributs non précisés » tant que l'utilisateur ne
+          // recoche pas (le libellé et le prix enregistrés, eux, sont conservés).
+          variant_value_ids: [],
           description: l.description ?? "",
           sell_by_length: l.sell_by_length && !isStandardPiece,
           standard_piece: isStandardPiece,
@@ -316,7 +359,28 @@ function NewQuotePageInner() {
       setPaymentTerm(q.metadata_json?.payment_term ?? "Immédiat");
       setCustomerReference(q.metadata_json?.customer_reference ?? "");
     }
+    // L'état hydraté devient la référence d'enregistrement : sans cela, la
+    // première minute d'enregistrement automatique réécrirait un devis intact.
+    // Le drapeau est consommé par l'effet suivant, une fois l'état appliqué.
+    justHydratedRef.current = true;
   }, [entity, editingOrder, products]);
+
+  // Prend la signature **après** application de l'état hydraté : au moment où
+  // l'effet de chargement s'exécute, le rendu courant porte encore l'ancien
+  // formulaire (vide) — mémoriser sa signature ne protégerait de rien.
+  // Exécution volontaire à chaque rendu ; le drapeau garantit qu'elle n'a lieu
+  // qu'une fois par hydratation (donc aucune boucle de rendu).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!justHydratedRef.current) return;
+    // L'utilisateur courant décide de l'envoi du commercial : tant qu'il n'est
+    // pas chargé, l'empreinte n'est pas comparable. On attend son arrivée.
+    if (!currentUser) return;
+    justHydratedRef.current = false;
+    const reference = signatureRef.current();
+    lastSavedSignatureRef.current = reference;
+    setSavedSignature(reference);
+  });
 
   // --- Mutations des lignes ---
   const updateLine = (key: number, patch: Partial<LineState>) =>
@@ -351,9 +415,10 @@ function NewQuotePageInner() {
       provided ?? products.find((p) => p.id === productId) ?? null;
     const patch: Partial<LineState> = {
       product_id: productId,
-      // Changer de produit invalide la variante précédente.
+      // Changer de produit invalide la variante et les attributs précédents.
       variant_id: null,
       variant_name: null,
+      variant_value_ids: [],
       standard_piece: false,
       sell_by_length: false,
     };
@@ -371,31 +436,35 @@ function NewQuotePageInner() {
   };
 
   /**
-   * Sélection d'une variante : mémorise le couple (id, libellé) et applique
-   * le prix de la variante s'il en définit un (miroir de la règle backend).
+   * Confirmation depuis la fenêtre « Configurez votre produit » : valeurs des
+   * attributs, libellé, quantité et prix recalculé (base + écarts). Le serveur
+   * refait le calcul — il peut poser un prix absolu sur la combinaison — d'où
+   * `variant_id` remis à nul : la combinaison sera résolue côté serveur.
    */
-  const handleVariantChange = (
+  const handleConfigConfirm = (
     key: number,
-    variantId: number | null,
-    variant: ProductVariant | null
+    selection: AttributeSelection,
+    quantity: number
   ) => {
     const line = lines.find((l) => l.key === key);
     const product = line ? productOf(line) : null;
+    const useMeter =
+      product != null && (product.sale_mode === "length" || product.sale_mode === "dual");
+    const price = useMeter ? selection.pricePerMeter : selection.unitPrice;
     const patch: Partial<LineState> = {
-      variant_id: variantId,
-      variant_name: variant?.name_suffix ?? null,
+      variant_value_ids: selection.valueIds,
+      variant_id: null,
+      variant_name: selection.label,
+      quantity,
     };
-    if (variant) {
-      const byMeter = Number(variant.price_per_meter) || 0;
-      const byPiece = Number(variant.selling_price) || 0;
-      const useMeter =
-        product != null &&
-        (product.sale_mode === "length" || product.sale_mode === "dual");
-      const price = useMeter ? byMeter || byPiece : byPiece || byMeter;
-      if (price > 0) patch.unit_price = price;
-    }
+    if (price !== null && price > 0) patch.unit_price = price;
     updateLine(key, patch);
+    setConfigKey(null);
   };
+
+  // Ligne et produit actuellement configurés dans la fenêtre modale.
+  const configLine = configKey === null ? null : lines.find((l) => l.key === configKey) ?? null;
+  const configProduct = configLine ? productOf(configLine) : null;
 
   // --- Totaux globaux ---
   // `lineTotals` ignore déjà les lignes sans produit (comme `buildPayloadLines`).
@@ -407,7 +476,8 @@ function NewQuotePageInner() {
   const base = Math.max(subTotal - (Number(globalDiscount) || 0), 0);
   const taxAmount = base * ((Number(taxPercent) || 0) / 100);
   // L'expédition s'ajoute après la remise globale : elle n'est jamais remisée.
-  const shipping = Math.max(Number(shippingAmount) || 0, 0);
+  // Incluse (port offert) → montant effectif nul.
+  const shipping = resolveShipping(shippingIncluded, shippingAmount).amount;
   const grandTotal = base + taxAmount + shipping;
 
   // --- Enregistrement ---
@@ -426,6 +496,8 @@ function NewQuotePageInner() {
           return {
             product_id: l.product_id,
             variant_id: l.variant_id,
+            variant_value_ids: l.variant_value_ids ?? [],
+            description: l.description?.trim() || undefined,
             quantity: 1,
             unit: "ml",
             sell_by_length: true,
@@ -440,6 +512,8 @@ function NewQuotePageInner() {
         return {
           product_id: l.product_id,
           variant_id: l.variant_id,
+          variant_value_ids: l.variant_value_ids ?? [],
+          description: l.description?.trim() || undefined,
           ...(editingOrder
             ? { quantity_ordered: totalLen }
             : { quantity: l.quantity }),
@@ -450,40 +524,93 @@ function NewQuotePageInner() {
         };
       });
 
-  const handleSave = async () => {
-    setError(null);
-    setJustSaved(null);
+  // --- Enregistrement (manuel et automatique) ---------------------------
+  // L'enregistrement n'imprime ni ne télécharge rien : il écrit le devis et
+  // laisse l'utilisateur sur son écran. Le PDF reste une action explicite
+  // (bouton Imprimer).
+  const lastSavedSignatureRef = useRef<string>("");
+  const localIdRef = useRef<number | null>(null);
+  // Dernier commercial connu : l'hydratation d'un devis le renseigne, puis un
+  // rendu intermédiaire peut le vider. Sans ce garde-fou, l'enregistrement
+  // automatique renverrait ``salesperson_id: null`` et effacerait le commercial
+  // du devis — et l'empreinte changerait à chaque minute.
+  const salespersonSnapshotRef = useRef<number | null>(null);
+  if (salespersonId != null) salespersonSnapshotRef.current = salespersonId;
+  const effectiveSalesperson = salespersonId ?? salespersonSnapshotRef.current;
+  // Empreinte de la dernière écriture réussie : elle pilote l'état du bouton
+  // Enregistrer (grisé tant que rien n'a changé).
+  const [savedSignature, setSavedSignature] = useState<string>("");
+  const persistRef = useRef<(silent?: boolean) => Promise<boolean>>(async () => false);
+
+  /** Empreinte du formulaire : sert à ne pas réenregistrer un devis inchangé. */
+  const payloadSignature = () =>
+    JSON.stringify({
+      partnerId,
+      siteId,
+      billingAddress,
+      quoteDate,
+      validUntil,
+      notes,
+      terms,
+      globalDiscount,
+      taxPercent,
+      shippingAmount,
+      shippingIncluded,
+      paymentTerm,
+      customerReference,
+      salesperson: isChooser ? effectiveSalesperson : null,
+      lines: buildPayloadLines(),
+    });
+
+  /**
+   * Écrit le devis (ou la commande) sur le serveur.
+   *
+   * ``silent`` = enregistrement automatique : aucune validation bloquante,
+   * aucun message d'erreur si le document est incomplet (pas de client ou pas
+   * de ligne), et rien n'est envoyé si le formulaire n'a pas changé.
+   */
+  const persist = async (silent = false): Promise<boolean> => {
+    if (!silent) {
+      setError(null);
+      setJustSaved(null);
+    }
     if (!partnerId) {
-      setError("Veuillez sélectionner ou créer un client.");
-      return;
+      if (!silent) setError("Veuillez sélectionner ou créer un client.");
+      return false;
     }
     if (!lines.some((l) => l.product_id != null)) {
-      setError("Ajoutez au moins une ligne avec un produit.");
-      return;
+      if (!silent) setError("Ajoutez au moins une ligne avec un produit.");
+      return false;
     }
+    const signature = payloadSignature();
+    if (silent && signature === lastSavedSignatureRef.current) return false;
+
     const payloadLines = buildPayloadLines();
+    const activeId = editId ?? localIdRef.current;
     try {
-      if (editId) {
+      if (activeId) {
         await updateQuote.mutateAsync({
-          id: editId,
+          id: activeId,
           data: {
             partner_id: partnerId,
             site_id: siteId,
+            billing_address: billingAddress.trim() || null,
             quote_date: quoteDate || undefined,
             valid_until: validUntil || null,
             notes: notes || null,
             terms: terms || null,
             discount_amount: Number(globalDiscount) || 0,
             tax_percent: Number(taxPercent) || 0,
-            shipping_amount: Number(shippingAmount) || 0,
+            shipping_amount: shipping,
+            shipping_included: shippingIncluded,
             payment_term: paymentTerm,
             customer_reference: customerReference || null,
             lines: payloadLines,
             // Le backend ignore la valeur pour un compte non-admin.
-            ...(isChooser ? { salesperson_id: salespersonId } : {}),
+            ...(isChooser ? { salesperson_id: effectiveSalesperson } : {}),
           },
         });
-        setJustSaved("Devis enregistré");
+        if (!silent) setJustSaved("Devis enregistré");
       } else if (editOrderId) {
         await updateOrder.mutateAsync({
           id: editOrderId,
@@ -495,34 +622,67 @@ function NewQuotePageInner() {
             lines: payloadLines,
           },
         });
-        setJustSaved("Commande enregistrée");
+        if (!silent) setJustSaved("Commande enregistrée");
       } else {
         const created = await createQuote.mutateAsync({
           partner_id: partnerId,
           site_id: siteId,
+          billing_address: billingAddress.trim() || null,
           quote_date: quoteDate || undefined,
           valid_until: validUntil || null,
           notes: notes || null,
           terms: terms || null,
           discount_amount: Number(globalDiscount) || 0,
           tax_percent: Number(taxPercent) || 0,
-          shipping_amount: Number(shippingAmount) || 0,
+          shipping_amount: shipping,
+          shipping_included: shippingIncluded,
           payment_term: paymentTerm,
           customer_reference: customerReference || null,
           lines: payloadLines,
-          ...(isChooser ? { salesperson_id: salespersonId } : {}),
+          ...(isChooser ? { salesperson_id: effectiveSalesperson } : {}),
         });
-        // Reste sur le document (façon Odoo) — l'URL porte désormais l'id
+        // L'identifiant est mémorisé tout de suite : l'enregistrement suivant
+        // met à jour ce devis au lieu d'en créer un second, même si l'URL n'a
+        // pas encore été rafraîchie.
+        localIdRef.current = created.id;
         router.replace(`/dashboard/sales/quotes/new?id=${created.id}`);
-        setJustSaved(`Devis ${created.reference} créé`);
-        printQuote(created.id).catch(() => undefined);
+        if (!silent) setJustSaved(`Devis ${created.reference} créé`);
       }
+      lastSavedSignatureRef.current = signature;
+      setSavedSignature(signature);
+      return true;
     } catch (err: unknown) {
-      setError(
-        describeError(err, "Erreur lors de l'enregistrement du devis.")
-      );
+      setError(describeError(err, "Erreur lors de l'enregistrement du devis."));
+      return false;
     }
   };
+
+  persistRef.current = persist;
+  signatureRef.current = payloadSignature;
+
+  const handleSave = () => persist(false);
+
+  // Empreinte courante : pilote l'état du bouton et le minuteur d'inactivité.
+  const currentSignature = payloadSignature();
+  const hasSomethingToSave =
+    partnerId != null && lines.some((l) => l.product_id != null);
+  // Avant la première référence (nouveau devis, ou hydratation en cours), on se
+  // fie au contenu : un formulaire vide n'a rien à enregistrer.
+  const isDirty = savedSignature
+    ? currentSignature !== savedSignature
+    : !entity && hasSomethingToSave;
+
+  // Enregistrement automatique **après une minute sans action** : le minuteur
+  // repart à chaque modification, donc une saisie continue n'écrit rien. Si
+  // l'utilisateur enregistre lui-même, le minuteur est annulé (plus de
+  // modification en attente). Un devis confirmé ou facturé est figé.
+  useEffect(() => {
+    if (locked || !isDirty) return;
+    const timer = setTimeout(() => {
+      void persistRef.current(true);
+    }, 60_000);
+    return () => clearTimeout(timer);
+  }, [locked, isDirty, currentSignature]);
 
   const handleConfirm = async () => {
     if (!editId) return;
@@ -572,7 +732,12 @@ function NewQuotePageInner() {
   const currentStep = linkedInvoice ? timelineSteps.length : locked ? 2 : 1;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 pb-24">
+    <div
+      className="mx-auto max-w-6xl space-y-5"
+      // Réserve la hauteur exacte de la barre fixe : le contenu défile
+      // jusqu'à son bord supérieur, jamais dessous.
+      style={{ paddingBottom: totalsBarHeight ? totalsBarHeight + 24 : 120 }}
+    >
       {/* Barre d'actions (façon Odoo) */}
       <div className="flex flex-wrap items-center gap-2">
         <Button
@@ -584,10 +749,16 @@ function NewQuotePageInner() {
           <ArrowLeft className="h-4 w-4" />
           Retour
         </Button>
-        <div className="mx-1 h-6 w-px bg-gray-200" />
+        <div className="mx-1 h-6 w-px bg-subtle" />
         {!locked && (
-          <Button onClick={handleSave} disabled={busy}>
-            {busy ? "Enregistrement…" : "Enregistrer"}
+          <Button
+            onClick={() => void handleSave()}
+            disabled={busy || !isDirty}
+            size="sm"
+            aria-label="Enregistrer"
+            title={isDirty ? "Enregistrer le devis" : "Aucune modification à enregistrer"}
+          >
+            <Save className="h-4 w-4" />
           </Button>
         )}
         {!editingOrder && editId && !locked && (
@@ -597,7 +768,7 @@ function NewQuotePageInner() {
             onClick={handleConfirm}
             disabled={confirmQuote.isPending}
           >
-            <CheckCircle2 className="h-4 w-4 text-green-600" />
+            <CheckCircle2 className="h-4 w-4 text-success" />
             Confirmer
           </Button>
         )}
@@ -608,7 +779,7 @@ function NewQuotePageInner() {
             onClick={handleInvoice}
             disabled={createInvoice.isPending}
           >
-            <ReceiptText className="h-4 w-4 text-emerald-600" />
+            <ReceiptText className="h-4 w-4 text-success" />
             {createInvoice.isPending ? "Facturation…" : "Créer facture"}
           </Button>
         )}
@@ -620,7 +791,7 @@ function NewQuotePageInner() {
               router.push(`/dashboard/invoicing/${linkedInvoice.id}`)
             }
           >
-            <ReceiptText className="h-4 w-4 text-emerald-600" />
+            <ReceiptText className="h-4 w-4 text-success" />
             Voir la facture
           </Button>
         )}
@@ -635,8 +806,29 @@ function NewQuotePageInner() {
           </Button>
         )}
 
+        {entity && (
+          <Button
+            variant="outline"
+            className="flex items-center gap-2"
+            onClick={() => setSendOpen(true)}
+          >
+            <Send className="h-4 w-4" />
+            Envoyer
+          </Button>
+        )}
+        {entity && (
+          <SendDocumentDialog
+            open={sendOpen}
+            onClose={() => setSendOpen(false)}
+            docType="quote"
+            documentId={entity.id}
+            reference={entity.reference}
+            onDownload={() => printQuote(entity.id)}
+          />
+        )}
+
         {/* Barre de statut — chevrons du workflow */}
-        <div className="ml-auto flex items-center overflow-hidden rounded-md border border-line">
+        <div className="ml-auto flex items-center overflow-hidden rounded-control border border-line">
           {timelineSteps.map((step, i) => {
             const stepNo = i + 1;
             const isCurrent = stepNo === currentStep;
@@ -644,11 +836,11 @@ function NewQuotePageInner() {
             return (
               <div
                 key={step}
-                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 text-small font-medium ${
                   isCurrent
-                    ? "bg-green-50 text-green-700"
+                    ? "bg-success-soft text-success"
                     : isDone
-                      ? "text-green-600"
+                      ? "text-success"
                       : "text-faint"
                 }`}
               >
@@ -664,22 +856,23 @@ function NewQuotePageInner() {
 
       {/* Titre du document */}
       <div>
-        <h1 className="text-[28px] font-semibold leading-tight text-ink">{title}</h1>
+        <h1 className="text-page font-semibold leading-tight text-ink">{title}</h1>
         {entity && (
-          <p className="mt-0.5 text-sm text-muted">
+          <p className="mt-0.5 text-body text-muted">
             {editingOrder ? "Commande client" : "Devis client"} · créé le{" "}
-            {new Date(entity.created_at).toLocaleString("fr-FR")}
+            {new Date(entity.created_at).toLocaleString("fr-FR")} par{" "}
+            <span className="font-medium text-ink">{salespersonLabel}</span>
           </p>
         )}
       </div>
 
       {error && (
-        <div className="rounded-md border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">
+        <div className="rounded-control border border-danger/35 bg-danger-soft px-4 py-2 text-body text-danger">
           {error}
         </div>
       )}
       {justSaved && (
-        <div className="rounded-md border border-green-200 bg-green-50 px-4 py-2 text-sm text-green-700">
+        <div className="rounded-control border border-success/35 bg-success-soft px-4 py-2 text-body text-success">
           {justSaved}
         </div>
       )}
@@ -690,7 +883,7 @@ function NewQuotePageInner() {
         <Card className="grid grid-cols-1 gap-6 p-5 md:grid-cols-2">
           <div className="space-y-4">
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted">
+              <label className="mb-1 block text-small font-medium text-muted">
                 Client *
               </label>
               <ClientAutocomplete
@@ -698,28 +891,38 @@ function NewQuotePageInner() {
                 onChange={(v) => {
                   setPartnerId(v);
                   setSiteId(null);
+                  // Nouveau client → son adresse remplace l'ancienne.
+                  billingTouchedRef.current = false;
                 }}
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted">
+              <label className="mb-1 block text-small font-medium text-muted">
                 Adresse de facturation
               </label>
-              <p className="min-h-9 rounded-md border border-line bg-subtle px-3 py-2 text-sm text-muted">
-                {partner
-                  ? (() => {
-                      const addr = partner.addresses?.[0];
-                      const txt = [addr?.line_1, addr?.city]
-                        .filter(Boolean)
-                        .join(", ");
-                      return txt || partner.phone || "—";
-                    })()
-                  : "Sélectionnez un client"}
+              <textarea
+                value={billingAddress}
+                onChange={(e) => {
+                  setBillingAddress(e.target.value);
+                  billingTouchedRef.current = true;
+                }}
+                rows={2}
+                maxLength={500}
+                placeholder={
+                  partner
+                    ? "Adresse imprimée sur le devis"
+                    : "Sélectionnez un client ou saisissez une adresse"
+                }
+                className="w-full rounded-control border border-line px-3 py-2 text-body text-ink focus:border-primary focus:outline-none"
+              />
+              <p className="mt-1 text-tiny text-muted">
+                Préremplie avec l&apos;adresse du client, puis imprimée sur le
+                devis et reprise sur la facture.
               </p>
             </div>
             {!editingOrder && (
               <div>
-                <label className="mb-1 block text-xs font-medium text-muted">
+                <label className="mb-1 block text-small font-medium text-muted">
                   Contact commercial
                 </label>
                 {isChooser ? (
@@ -730,7 +933,7 @@ function NewQuotePageInner() {
                         e.target.value ? Number(e.target.value) : null
                       )
                     }
-                    className="h-9 w-full rounded-md border border-line bg-surface px-2 text-sm focus:border-primary focus:outline-none"
+                    className="h-9 w-full rounded-control border border-line bg-surface px-2 text-body focus:border-primary focus:outline-none"
                   >
                     <option value="">— Par défaut (moi-même) —</option>
                     {salespersons.map((sp) => (
@@ -740,7 +943,7 @@ function NewQuotePageInner() {
                     ))}
                   </select>
                 ) : (
-                  <p className="min-h-9 rounded-md border border-line bg-subtle px-3 py-2 text-sm text-muted">
+                  <p className="min-h-9 rounded-control border border-line bg-subtle px-3 py-2 text-body text-muted">
                     {salespersonLabel}
                   </p>
                 )}
@@ -750,11 +953,11 @@ function NewQuotePageInner() {
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-6">
               <div>
-                <label className="mb-1 block text-xs font-medium text-muted">
+                <label className="mb-1 block text-small font-medium text-muted">
                   {editingOrder ? "Date de commande" : "Date du devis"}
                 </label>
                 {editingOrder ? (
-                  <p className="min-h-9 rounded-md border border-line bg-subtle px-3 py-2 text-sm text-muted">
+                  <p className="min-h-9 rounded-control border border-line bg-subtle px-3 py-2 text-body text-muted">
                     {entity && "order_date" in entity
                       ? String(entity.order_date)
                       : quoteDate}
@@ -774,7 +977,7 @@ function NewQuotePageInner() {
                 )}
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-muted">
+                <label className="mb-1 block text-small font-medium text-muted">
                   {editingOrder ? "Livraison prévue" : "Validité (expiration)"}
                 </label>
                 <Input
@@ -793,13 +996,13 @@ function NewQuotePageInner() {
             </div>
             {!editingOrder && (
               <div>
-                <label className="mb-1 block text-xs font-medium text-muted">
+                <label className="mb-1 block text-small font-medium text-muted">
                   Conditions de paiement
                 </label>
                 <select
                   value={paymentTerm}
                   onChange={(e) => setPaymentTerm(e.target.value)}
-                  className="h-9 w-full rounded-md border border-line bg-surface px-2 text-sm focus:border-primary focus:outline-none"
+                  className="h-9 w-full rounded-control border border-line bg-surface px-2 text-body focus:border-primary focus:outline-none"
                 >
                   {PAYMENT_TERMS.map((t) => (
                     <option key={t} value={t}>
@@ -824,7 +1027,7 @@ function NewQuotePageInner() {
             <button
               key={key}
               onClick={() => setActiveTab(key)}
-              className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium transition-colors ${
+              className={`-mb-px border-b-2 px-4 py-2 text-body font-medium transition-colors ${
                 activeTab === key
                   ? "border-primary text-primary"
                   : "border-transparent text-muted hover:text-muted"
@@ -837,9 +1040,9 @@ function NewQuotePageInner() {
 
         {activeTab === "lines" && (
           <Card className="overflow-hidden p-0">
-            <table className="w-full text-sm">
+            <table className="w-full text-body">
               <thead>
-                <tr className="border-b border-line bg-subtle text-left text-xs uppercase text-muted">
+                <tr className="border-b border-line bg-subtle text-left text-micro uppercase tracking-[0.06em] text-muted">
                   <th className="px-3 py-2.5">Produit</th>
                   <th className="px-3 py-2.5 w-28">Quantité</th>
                   <th className="px-3 py-2.5 w-24">Unité</th>
@@ -865,20 +1068,58 @@ function NewQuotePageInner() {
                       {/* Ligne principale */}
                       <tr className="border-b border-line">
                         <td className="px-3 py-2">
-                          <ProductPicker
-                            value={line.product_id}
-                            products={products}
-                            onChange={(productId, product) =>
-                              handleProductChange(line.key, productId, product)
-                            }
-                          />
-                          <VariantPicker
-                            productId={line.product_id}
-                            value={line.variant_id}
-                            onChange={(variantId, variant) =>
-                              handleVariantChange(line.key, variantId, variant)
-                            }
-                          />
+                          <div className="flex items-start gap-2">
+                            <div className="min-w-0 flex-1">
+                              <ProductPicker
+                                value={line.product_id}
+                                products={products}
+                                onChange={(productId, product) =>
+                                  handleProductChange(line.key, productId, product)
+                                }
+                              />
+                              {line.variant_name && (
+                                <p className="mt-0.5 truncate text-tiny text-muted">
+                                  {line.variant_name}
+                                </p>
+                              )}
+                            </div>
+                            {/* Champ 1 : configuration des attributs (modale) */}
+                            <button
+                              type="button"
+                              aria-label="Configurer le produit"
+                              title="Configurer le produit (attributs, quantité)"
+                              disabled={!product}
+                              onClick={() => setConfigKey(line.key)}
+                              className="mt-1 rounded p-1 text-muted hover:bg-subtle hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            {/* Champ 2 : description de la ligne */}
+                            <button
+                              type="button"
+                              aria-label="Ajouter une description"
+                              title="Ajouter une description"
+                              onClick={() =>
+                                setDescOpen((prev) => ({
+                                  ...prev,
+                                  [line.key]: !prev[line.key],
+                                }))
+                              }
+                              className="mt-1 rounded p-1 text-muted hover:bg-subtle hover:text-ink"
+                            >
+                              <AlignLeft className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                          {descOpen[line.key] && (
+                            <Input
+                              className="mt-1 h-8 text-small"
+                              placeholder="Ajouter une description (reprise sur le devis et la facture)"
+                              value={line.description}
+                              onChange={(event) =>
+                                updateLine(line.key, { description: event.target.value })
+                              }
+                            />
+                          )}
                         </td>
                         <td className="px-3 py-2">
                           {isBac ? (
@@ -900,7 +1141,7 @@ function NewQuotePageInner() {
                             />
                           )}
                         </td>
-                        <td className="px-3 py-2 text-xs text-muted">
+                        <td className="px-3 py-2 text-small text-muted">
                           {isBac
                             ? "ml"
                             : line.standard_piece
@@ -937,7 +1178,7 @@ function NewQuotePageInner() {
                           <button
                             onClick={() => removeLine(line.key)}
                             title="Supprimer la ligne"
-                            className="text-faint hover:text-red-600"
+                            className="text-faint hover:text-danger"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -952,7 +1193,7 @@ function NewQuotePageInner() {
                           <td colSpan={7} className="px-3 py-1.5">
                             <div className="flex items-center gap-3">
                               <Scissors className="h-3.5 w-3.5 shrink-0 text-faint" />
-                              <span className="flex-1 text-xs italic text-muted">
+                              <span className="flex-1 text-small italic text-muted">
                                 {line.cuts.filter((c) => Number(c.length) > 0)
                                   .length > 0
                                   ? line.cuts
@@ -968,13 +1209,13 @@ function NewQuotePageInner() {
                                 onClick={() =>
                                   setExpandedKey(expanded ? null : line.key)
                                 }
-                                className="text-xs font-medium text-primary hover:underline"
+                                className="text-small font-medium text-primary hover:underline"
                               >
                                 {expanded ? "Masquer" : "✂ Modifier les coupes"}
                               </button>
                             </div>
                             {expanded && (
-                              <div className="mt-2 rounded-md border border-line bg-surface p-3">
+                              <div className="mt-2 rounded-control border border-line bg-surface p-3">
                                 <CutsEditor
                                   line={line}
                                   onLineChange={(patch) =>
@@ -994,7 +1235,7 @@ function NewQuotePageInner() {
                         >
                           <td colSpan={7} className="px-3 py-1.5">
                             <div className="flex items-center gap-2">
-                              <span className="text-xs text-muted">
+                              <span className="text-small text-muted">
                                 Mode de vente :
                               </span>
                               <button
@@ -1004,7 +1245,7 @@ function NewQuotePageInner() {
                                     sell_by_length: false,
                                   })
                                 }
-                                className="rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium text-muted hover:bg-subtle"
+                                className="rounded-control border border-line bg-surface px-2.5 py-1 text-small font-medium text-muted hover:bg-subtle"
                               >
                                 À la pièce standard
                               </button>
@@ -1015,7 +1256,7 @@ function NewQuotePageInner() {
                                     standard_piece: false,
                                   })
                                 }
-                                className="rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium text-muted hover:bg-subtle"
+                                className="rounded-control border border-line bg-surface px-2.5 py-1 text-small font-medium text-muted hover:bg-subtle"
                               >
                                 Au mètre (coupes)
                               </button>
@@ -1031,7 +1272,7 @@ function NewQuotePageInner() {
                         >
                           <td
                             colSpan={7}
-                            className="px-3 py-1.5 text-xs italic text-muted"
+                            className="px-3 py-1.5 text-small italic text-muted"
                           >
                             Pièce standard de{" "}
                             {formatNumber(product?.unit_length ?? 0, 2)} m —
@@ -1054,13 +1295,13 @@ function NewQuotePageInner() {
                 disabled={hasProductlessLine}
                 title={addLineDisabledReason}
                 aria-disabled={hasProductlessLine}
-                className="flex items-center gap-1 text-sm font-medium text-primary hover:underline disabled:cursor-not-allowed disabled:text-faint disabled:no-underline"
+                className="flex items-center gap-1 text-body font-medium text-primary hover:underline disabled:cursor-not-allowed disabled:text-faint disabled:no-underline"
               >
                 <Plus className="h-4 w-4" />
                 Ajouter un produit
               </button>
               {hasProductlessLine && (
-                <p className="mt-1 text-xs text-muted">
+                <p className="mt-1 text-small text-muted">
                   {addLineDisabledReason}
                 </p>
               )}
@@ -1071,7 +1312,7 @@ function NewQuotePageInner() {
         {activeTab === "info" && (
           <Card className="grid grid-cols-1 gap-6 p-5 md:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted">
+              <label className="mb-1 block text-small font-medium text-muted">
                 Référence client (bon de commande)
               </label>
               <Input
@@ -1081,7 +1322,7 @@ function NewQuotePageInner() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted">
+              <label className="mb-1 block text-small font-medium text-muted">
                 Chantier / lieu de livraison
               </label>
               {partnerSites.length > 0 ? (
@@ -1090,7 +1331,7 @@ function NewQuotePageInner() {
                   onChange={(e) =>
                     setSiteId(e.target.value ? Number(e.target.value) : null)
                   }
-                  className="h-9 w-full rounded-md border border-line bg-surface px-2 text-sm focus:border-primary focus:outline-none"
+                  className="h-9 w-full rounded-control border border-line bg-surface px-2 text-body focus:border-primary focus:outline-none"
                 >
                   <option value="">— Aucun —</option>
                   {partnerSites.map((s) => (
@@ -1100,7 +1341,7 @@ function NewQuotePageInner() {
                   ))}
                 </select>
               ) : (
-                <p className="min-h-9 rounded-md border border-line bg-subtle px-3 py-2 text-sm text-muted">
+                <p className="min-h-9 rounded-control border border-line bg-subtle px-3 py-2 text-body text-muted">
                   Aucun chantier enregistré pour ce client
                 </p>
               )}
@@ -1111,26 +1352,26 @@ function NewQuotePageInner() {
         {activeTab === "notes" && (
           <Card className="space-y-4 p-5">
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted">
+              <label className="mb-1 block text-small font-medium text-muted">
                 Notes internes (non imprimées)
               </label>
               <textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 rows={3}
-                className="w-full rounded-md border border-line px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                className="w-full rounded-control border border-line px-3 py-2 text-body focus:border-primary focus:outline-none"
                 placeholder="Notes visibles uniquement en interne…"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted">
+              <label className="mb-1 block text-small font-medium text-muted">
                 Conditions particulières (imprimées sur le devis)
               </label>
               <textarea
                 value={terms}
                 onChange={(e) => setTerms(e.target.value)}
                 rows={3}
-                className="w-full rounded-md border border-line px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                className="w-full rounded-control border border-line px-3 py-2 text-body focus:border-primary focus:outline-none"
                 placeholder="Ex. Matériaux vendus aux risques du client. Les articles découpés ne sont ni repris ni échangés…"
               />
             </div>
@@ -1138,16 +1379,20 @@ function NewQuotePageInner() {
         )}
       </fieldset>
 
-      {/* Barre des totaux — ancrée en bas */}
-      <Card className="fixed inset-x-0 bottom-0 z-30 border-t shadow-lg md:left-64">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-end gap-x-8 gap-y-2 px-6 py-3">
-          <div className="text-sm">
+      {/* Barre des totaux — ancrée en bas, sur toute la largeur de l'écran.
+          (Le décalage `md:left-64` hérité d'un ancien layout avec barre
+          latérale fixe laissait un trou de 256 px à gauche : la page n'a plus
+          de colonne latérale — elle est dans l'en-tête.) */}
+      <div ref={totalsBarRef} className="fixed inset-x-0 bottom-0 z-30">
+        <Card className="rounded-none border-x-0 border-b-0 border-t border-line p-0 shadow-[0_-6px_16px_rgba(15,23,42,0.08)]">
+          <div className="mx-auto flex w-full flex-wrap items-center justify-center gap-x-6 gap-y-2 px-6 py-3">
+          <div className="text-body">
             <span className="text-muted">Sous-total HT : </span>
             <span className="font-medium text-ink">
               {formatCurrency(subTotal)}
             </span>
           </div>
-          <div className="flex items-center gap-2 text-sm">
+          <div className="flex items-center gap-2 text-body">
             <span className="text-muted">Remise globale :</span>
             <NumberInput
               min={0}
@@ -1156,7 +1401,7 @@ function NewQuotePageInner() {
               onChange={(v) => setGlobalDiscount(v || 0)}
             />
           </div>
-          <div className="flex items-center gap-2 text-sm">
+          <div className="flex items-center gap-2 text-body">
             <span className="text-muted">TVA % :</span>
             <NumberInput
               min={0}
@@ -1169,36 +1414,68 @@ function NewQuotePageInner() {
               {formatCurrency(taxAmount)}
             </span>
           </div>
-          <div className="flex items-center gap-2 text-sm">
-            <span className="text-muted">Expédition :</span>
-            <NumberInput
-              min={0}
-              className="h-8 w-28 text-right"
-              value={shippingAmount}
-              onChange={(v) => setShippingAmount(v || 0)}
-              disabled={!!editOrderId}
-              title={
-                editOrderId
-                  ? "Les frais d'expédition sont saisis sur le devis d'origine."
-                  : "Coût d'expédition forfaitaire — ajouté après la remise globale."
-              }
-            />
-          </div>
+          {/* Expédition : un bouton (au lieu d'un champ à compléter) ouvre la
+              fenêtre « Incluse / Non incluse ». En édition de commande ou sur
+              un devis confirmé, les frais restent ceux du devis d'origine. */}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-8 gap-1.5"
+            onClick={() => setShippingOpen(true)}
+            disabled={!!editOrderId || locked}
+            title={
+              editOrderId
+                ? "Les frais d'expédition sont saisis sur le devis d'origine."
+                : locked
+                  ? "Devis confirmé : l'expédition n'est plus modifiable."
+                  : "Expédition incluse (port offert) ou montant forfaitaire ajouté après la remise globale."
+            }
+          >
+            <Truck className="h-4 w-4 text-muted" />
+            Expédition :{" "}
+            {shippingSummary(shippingIncluded, shippingAmount, formatCurrency)}
+          </Button>
           <div className="flex items-center gap-3">
             <div>
-              <p className="text-xs text-muted">Total</p>
-              <p className="text-xl font-bold text-ink">
+              <p className="text-small text-muted">Total</p>
+              <p className="text-heading font-bold text-ink">
                 {formatCurrency(grandTotal)}
               </p>
             </div>
             {!locked && (
-              <Button onClick={handleSave} disabled={busy} size="lg">
+              <Button onClick={() => void handleSave()} disabled={busy || !isDirty} size="lg">
                 {busy ? "Enregistrement…" : "Enregistrer"}
               </Button>
             )}
           </div>
-        </div>
-      </Card>
+          </div>
+        </Card>
+      </div>
+      {/* Fenêtre de configuration produit (champ 1 de la ligne) */}
+      <ProductConfigDialog
+        open={configKey !== null}
+        onClose={() => setConfigKey(null)}
+        product={configProduct}
+        valueIds={configLine?.variant_value_ids ?? []}
+        quantity={configLine?.quantity ?? 1}
+        sellByLength={configLine?.sell_by_length ?? false}
+        onConfirm={(selection, quantity) =>
+          configKey !== null && handleConfigConfirm(configKey, selection, quantity)
+        }
+      />
+      {/* Fenêtre « Expédition » — ouverte par le bouton de la barre des totaux */}
+      <ShippingDialog
+        open={shippingOpen}
+        onClose={() => setShippingOpen(false)}
+        included={shippingIncluded}
+        amount={shippingAmount}
+        onConfirm={(included, amount) => {
+          setShippingIncluded(included);
+          setShippingAmount(amount);
+          setShippingOpen(false);
+        }}
+      />
     </div>
   );
 }

@@ -28,6 +28,7 @@ from app.modules.purchases.schemas import (
     PurchaseOrderUpdate,
 )
 from app.shared.enums import PurchaseOrderStatus, PurchaseRequestStatus
+from app.shared.query import apply_sort, count_query
 
 logger = logging.getLogger(__name__)
 
@@ -57,18 +58,47 @@ class OrderService:
         limit: int = 100,
         status: str | None = None,
         supplier_id: int | None = None,
+        sort: str | None = None,
+        order: str = "desc",
     ) -> list[PurchaseOrder]:
         stmt = select(PurchaseOrder).options(
             selectinload(PurchaseOrder.lines),
             selectinload(PurchaseOrder.supplier),
         )
+        stmt = self._filtered(stmt, status, supplier_id)
+        if sort:
+            stmt = apply_sort(
+                stmt,
+                {
+                    "number": PurchaseOrder.number,
+                    "order_date": PurchaseOrder.order_date,
+                    "expected_date": PurchaseOrder.expected_date,
+                    "amount_total": PurchaseOrder.amount_total,
+                    "status": PurchaseOrder.status,
+                },
+                sort,
+                order,
+            )
+        else:
+            # Sans tri explicite : les plus récents d'abord (comportement historique).
+            stmt = stmt.order_by(PurchaseOrder.id.desc())
+        result = await self.session.execute(stmt.offset(skip).limit(limit))
+        return list(result.scalars().all())
+
+    async def count_orders(
+        self, status: str | None = None, supplier_id: int | None = None
+    ) -> int:
+        """Nombre total de bons de commande (mêmes filtres que `list_orders`)."""
+        stmt = self._filtered(select(PurchaseOrder.id), status, supplier_id)
+        return int(await self.session.scalar(count_query(stmt)) or 0)
+
+    @staticmethod
+    def _filtered(stmt, status: str | None, supplier_id: int | None):
         if status:
             stmt = stmt.where(PurchaseOrder.status == status)
         if supplier_id:
             stmt = stmt.where(PurchaseOrder.supplier_id == supplier_id)
-        stmt = stmt.order_by(PurchaseOrder.id.desc()).offset(skip).limit(limit)
-        result = await self.session.execute(stmt)
-        return list(result.scalars().all())
+        return stmt
 
     async def get_order(self, order_id: int) -> PurchaseOrder | None:
         stmt = (

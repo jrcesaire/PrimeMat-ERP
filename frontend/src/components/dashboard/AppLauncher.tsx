@@ -66,7 +66,7 @@ function Tile({ app, disabled = false }: { app: AppTile; disabled?: boolean }) {
         // blanc pour que l'icône s'y fonde. L'animation boucle sans fin, donc
         // elle est figée sur sa première image quand le visiteur a demandé
         // moins de mouvement.
-        <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-card bg-white">
+        <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-card bg-surface">
           <picture>
             <source
               srcSet={animated.staticSrc}
@@ -91,7 +91,7 @@ function Tile({ app, disabled = false }: { app: AppTile; disabled?: boolean }) {
           )}
         </div>
       )}
-      <p className="text-[14px] font-semibold text-ink">{app.label}</p>
+      <p className="text-body font-semibold text-ink">{app.label}</p>
     </Card>
   );
 
@@ -168,14 +168,14 @@ export function AppLauncher() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Trouver une application…"
             aria-label="Trouver une application"
-            className="min-w-0 flex-1 bg-transparent text-[13px] text-ink placeholder:text-faint focus:outline-none"
+            className="min-w-0 flex-1 bg-transparent text-body text-ink placeholder:text-faint focus:outline-none"
           />
         </div>
         <div className="ml-auto flex items-center gap-3">
-          <h2 className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
+          <h2 className="text-micro font-semibold uppercase tracking-[0.08em] text-muted">
             Applications disponibles
           </h2>
-          <span className="text-[11px] text-faint">
+          <span className="text-tiny text-faint">
             {visibleApps.length} module{visibleApps.length > 1 ? "s" : ""}
           </span>
         </div>
@@ -187,7 +187,7 @@ export function AppLauncher() {
           défilement repart alors du haut, sans contenu rogné (contrairement à
           un `align-content: center`). */}
       {visibleApps.length === 0 ? (
-        <p className="py-10 text-center text-[13px] text-muted">
+        <p className="py-10 text-center text-body text-muted">
           Aucune application ne correspond à « {query} ».
         </p>
       ) : (
@@ -207,17 +207,17 @@ export function AppLauncher() {
             <Settings className="h-4 w-4 text-muted" />
           </div>
           <div>
-            <p className="text-[12px] font-semibold text-ink">
+            <p className="text-small font-semibold text-ink">
               Un ERP adapté à votre organisation
             </p>
-            <p className="text-[11px] text-muted">
+            <p className="text-tiny text-muted">
               Organisation, utilisateurs, droits d&apos;accès et préférences.
             </p>
           </div>
         </div>
         <Link
           href="/dashboard/settings"
-          className="text-[12px] font-medium text-primary hover:underline"
+          className="text-small font-medium text-primary hover:underline"
         >
           Ouvrir les paramètres →
         </Link>
@@ -226,7 +226,7 @@ export function AppLauncher() {
       {/* Modules installés mais désactivés */}
       {disabledApps.length > 0 && (
         <div className="shrink-0">
-          <h3 className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-faint">
+          <h3 className="mb-2 flex items-center gap-2 text-micro font-semibold uppercase tracking-[0.08em] text-faint">
             <Sparkles className="h-3.5 w-3.5" />
             Autres applications disponibles
           </h3>
@@ -241,7 +241,7 @@ export function AppLauncher() {
               </Link>
             ))}
           </div>
-          <p className="mt-2 text-[11px] text-faint">
+          <p className="mt-2 text-tiny text-faint">
             Activez-les dans Paramètres → Modules. D&apos;autres applications
             pourront être ajoutées à l&apos;ERP.
           </p>

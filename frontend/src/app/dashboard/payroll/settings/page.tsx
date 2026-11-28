@@ -18,7 +18,7 @@ import {
 import type { PayrollSettings } from "@/lib/types";
 
 const inputCls =
-  "w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none";
+  "w-full rounded-control border border-line px-3 py-2 text-body focus:border-line focus:outline-none";
 
 const FIELDS: { key: keyof PayrollSettings; label: string; step?: string }[] = [
   { key: "smig", label: "SMIG mensuel (FCFA)" },
@@ -94,24 +94,24 @@ export default function PayrollSettingsPage() {
         subtitle="Taux, plafonds et barème ITS par défaut. Modifiables sans code."
       />
       {error && (
-        <div className="rounded-md bg-red-50 px-4 py-2 text-sm text-red-700">{error}</div>
+        <div className="rounded-control bg-danger-soft px-4 py-2 text-body text-danger">{error}</div>
       )}
       {notice && (
-        <div className="rounded-md bg-emerald-50 px-4 py-2 text-sm text-emerald-700">
+        <div className="rounded-control bg-success-soft px-4 py-2 text-body text-success">
           {notice}
         </div>
       )}
 
       {isLoading ? (
-        <div className="text-sm text-slate-500">Chargement…</div>
+        <div className="text-body text-muted">Chargement…</div>
       ) : (
         <>
           <Card className="p-5">
-            <h3 className="mb-4 text-base font-semibold">Taux et plafonds</h3>
+            <h3 className="mb-4 text-body font-semibold">Taux et plafonds</h3>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {FIELDS.map((field) => (
                 <div key={String(field.key)}>
-                  <label className="mb-1 block text-xs text-slate-500">
+                  <label className="mb-1 block text-small text-muted">
                     {field.label}
                   </label>
                   <input
@@ -129,8 +129,8 @@ export default function PayrollSettingsPage() {
           </Card>
 
           <Card className="p-5">
-            <h3 className="mb-2 text-base font-semibold">Barème ITS (JSON)</h3>
-            <p className="mb-2 text-xs text-slate-500">
+            <h3 className="mb-2 text-body font-semibold">Barème ITS (JSON)</h3>
+            <p className="mb-2 text-small text-muted">
               Tranches mensuelles : liste d'objets {"{ \"up_to\": montant, \"rate\": %} ;"}
               {" "}le dernier palier utilise <code>up_to: null</code>.
             </p>

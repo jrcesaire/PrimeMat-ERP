@@ -107,7 +107,7 @@ export function PosDashboard() {
   const handleQuit = () => {
     // Ferme l'interface PoS et restaure l'ERP standard (sidebar de nouveau visible).
     setPosFocus(false);
-    router.push("/dashboard/sales");
+    router.push("/dashboard");
   };
 
   return (
@@ -128,10 +128,10 @@ export function PosDashboard() {
             <Store className="h-5 w-5 text-primary" />
           </div>
           <div className="text-right leading-tight">
-            <p className="text-[13px] font-semibold text-ink">
+            <p className="text-body font-semibold text-ink">
               {company?.name ?? "Point de vente"}
             </p>
-            <p className="text-[11px] text-muted">Caisse comptoir</p>
+            <p className="text-tiny text-muted">Caisse comptoir</p>
           </div>
         </div>
       </header>
@@ -154,7 +154,7 @@ export function PosDashboard() {
               <span
                 className={cn(
                   "flex h-14 w-14 shrink-0 items-center justify-center rounded-control",
-                  tile.primary ? "bg-white/15" : "bg-primary-soft",
+                  tile.primary ? "bg-surface/15" : "bg-primary-soft",
                 )}
               >
                 <tile.icon
@@ -167,7 +167,7 @@ export function PosDashboard() {
               <span className="min-w-0">
                 <span
                   className={cn(
-                    "block text-[15px] font-semibold",
+                    "block text-title font-semibold",
                     tile.primary ? "text-white" : "text-ink",
                   )}
                 >
@@ -175,7 +175,7 @@ export function PosDashboard() {
                 </span>
                 <span
                   className={cn(
-                    "mt-1 block text-[12px] leading-snug",
+                    "mt-1 block text-small leading-snug",
                     tile.primary ? "text-white/80" : "text-muted",
                   )}
                 >

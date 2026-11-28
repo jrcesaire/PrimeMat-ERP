@@ -60,8 +60,8 @@ export default function ExpensesPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-[28px] font-semibold leading-tight text-ink">Dépenses</h1>
-        <p className="text-sm text-muted">
+        <h1 className="text-page font-semibold leading-tight text-ink">Dépenses</h1>
+        <p className="text-body text-muted">
           Total enregistré : <strong>{formatCurrency(total)}</strong>
         </p>
       </div>
@@ -78,7 +78,7 @@ export default function ExpensesPage() {
       {/* Saisie rapide */}
       <Card className={cn("space-y-3 p-4", view !== "new" && "hidden")}>
         <h2 className="font-semibold text-ink">Enregistrer une dépense</h2>
-        {error && <div className="rounded-md bg-red-50 p-3 text-sm text-red-600">{error}</div>}
+        {error && <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-5">
           <Input
             value={label}
@@ -87,7 +87,7 @@ export default function ExpensesPage() {
             className="sm:col-span-2"
           />
           <select
-            className="rounded-md border border-line px-3 py-2 text-sm"
+            className="rounded-control border border-line px-3 py-2 text-body"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
           >
@@ -99,7 +99,7 @@ export default function ExpensesPage() {
             <option value="achats">Achats</option>
           </select>
           <select
-            className="rounded-md border border-line px-3 py-2 text-sm"
+            className="rounded-control border border-line px-3 py-2 text-body"
             value={method}
             onChange={(e) => setMethod(e.target.value)}
           >
@@ -124,11 +124,11 @@ export default function ExpensesPage() {
         {isLoading ? (
           <RowsSkeleton />
         ) : expenses.length === 0 ? (
-          <p className="p-10 text-center text-sm text-muted">Aucune dépense.</p>
+          <p className="p-10 text-center text-body text-muted">Aucune dépense.</p>
         ) : (
-          <table className="w-full text-sm">
+          <table className="w-full text-body">
             <thead>
-              <tr className="border-b border-line text-left text-xs uppercase text-muted">
+              <tr className="border-b border-line text-left text-micro uppercase tracking-[0.06em] text-muted">
                 <th className="px-4 py-3">Référence</th>
                 <th className="px-4 py-3">Date</th>
                 <th className="px-4 py-3">Libellé</th>
@@ -150,12 +150,12 @@ export default function ExpensesPage() {
                   </td>
                   <td className="px-4 py-3">{e.label}</td>
                   <td className="px-4 py-3">
-                    <span className="inline-flex rounded-full bg-subtle px-2.5 py-0.5 text-xs font-medium text-muted">
+                    <span className="inline-flex rounded-full bg-subtle px-2.5 py-0.5 text-small font-medium text-muted">
                       {e.category}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-muted">{e.payment_method}</td>
-                  <td className="px-4 py-3 text-right font-semibold text-red-600">
+                  <td className="px-4 py-3 text-right font-semibold text-danger">
                     -{formatCurrency(e.amount)}
                   </td>
                 </tr>

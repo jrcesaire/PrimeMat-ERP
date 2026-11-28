@@ -99,7 +99,7 @@ export function SettingsSidebar() {
               href={link.href}
               title={link.description}
               className={cn(
-                "rounded-chip px-3 py-1.5 text-[12px] transition-colors",
+                "rounded-chip px-3 py-1.5 text-small transition-colors",
                 active
                   ? "bg-primary-soft font-medium text-primary"
                   : "text-muted hover:bg-subtle hover:text-ink",
@@ -121,18 +121,18 @@ export function SettingsSidebar() {
               <img
                 src={company.logo}
                 alt={`Logo ${company.name}`}
-                className="h-8 w-8 shrink-0 rounded-[9px] bg-surface object-contain"
+                className="h-8 w-8 shrink-0 rounded-card bg-surface object-contain"
               />
             ) : (
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-primary text-[12px] font-bold text-white">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-card bg-primary text-small font-bold text-white">
                 {(company?.name ?? "GEA").slice(0, 2).toUpperCase()}
               </div>
             )}
             <div className="min-w-0">
-              <p className="truncate text-[13px] font-semibold text-ink">
+              <p className="truncate text-body font-semibold text-ink">
                 Paramètres
               </p>
-              <p className="truncate text-[10px] text-muted">
+              <p className="truncate text-micro text-muted">
                 {company?.name ?? "Mon entreprise"}
               </p>
             </div>

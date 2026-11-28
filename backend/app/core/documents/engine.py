@@ -12,16 +12,21 @@ le designer ne dépend pas de la Facturation).
 """
 from __future__ import annotations
 
+import asyncio
+import functools
+import inspect
 import logging
 import os
 import threading
 import uuid
+from contextvars import ContextVar
 from datetime import datetime
 from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from app.core.documents.context import ContextBuilder
+from app.core.documents.templates import SOCLE_ALIAS
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +47,54 @@ _CHROMIUM_LAUNCH_ARGS = (
     "--disable-gpu",
     "--font-render-hinting=none",
 )
+
+# --------------------------------------------------------------------------- #
+# Modèle de document actif pendant un rendu
+# --------------------------------------------------------------------------- #
+#: Socle effectivement utilisé par le rendu courant. Les gabarits de documents
+#: (devis, commande, bon de livraison, reçu, bon de commande) écrivent
+#: ``{% include doc_socle %}`` : le catalogue des modèles n'a donc pas à être
+#: connu d'eux. Le moteur injecte ici le socle du modèle choisi dans les
+#: paramètres (``_model_base.html`` pour le modèle 1,
+#: ``_model_base_modele_2.html`` pour le modèle 2), via un ``ContextVar`` pour
+#: rester sûr en cas de rendus concurrents (API + file Celery).
+_DOC_SOCLE: ContextVar[str] = ContextVar("doc_socle", default=SOCLE_ALIAS)
+
+
+def with_document_model(func):
+    """Applique le socle du modèle de document actif pendant le rendu.
+
+    S'applique aux méthodes de ``DocumentEngine`` qui produisent un document
+    partageant le socle (facture, devis, bon de livraison, reçu, bon de
+    commande), qu'elles soient synchrones (file Celery, scripts) ou asynchrones
+    (routes FastAPI). Le ``ContextVar`` est posé avant le rendu puis retiré dans
+    un ``finally`` : deux rendus concurrents ne peuvent pas se contaminer.
+    """
+    if inspect.iscoroutinefunction(func):
+
+        @functools.wraps(func)
+        async def async_wrapper(self, *args, **kwargs):
+            token = _DOC_SOCLE.set(await self._document_socle())
+            try:
+                return await func(self, *args, **kwargs)
+            finally:
+                _DOC_SOCLE.reset(token)
+
+        return async_wrapper
+
+    @functools.wraps(func)
+    def sync_wrapper(self, *args, **kwargs):
+        try:
+            socle = asyncio.run(self._document_socle())
+        except RuntimeError:  # boucle déjà active : on conserve le socle courant
+            socle = SOCLE_ALIAS
+        token = _DOC_SOCLE.set(socle)
+        try:
+            return func(self, *args, **kwargs)
+        finally:
+            _DOC_SOCLE.reset(token)
+
+    return sync_wrapper
 
 # Pagination des documents A4.  Chromium n'implémente PAS les « margin
 # boxes » CSS (``@page { @bottom { content: "Page " counter(page) } }``) :
@@ -527,6 +580,12 @@ class DocumentEngine:
         context.setdefault("now", datetime.utcnow())
         context.setdefault("uuid", uuid.uuid4())
         context.setdefault("angle_png", self._angle_uri())
+        # Socle (identité graphique) du modèle de document actif. Les gabarits
+        # écrivent ``{% include doc_socle %}`` : le nom du socle est donc une
+        # **donnée de rendu**, et non plus un nom de fichier figé — Jinja met
+        # ses gabarits en cache par nom, un alias fixe resterait donc servi
+        # après un changement de modèle.
+        context.setdefault("doc_socle", _DOC_SOCLE.get() or SOCLE_ALIAS)
         template = self.jinja_env.get_template(template_name)
         return _inject_open_sans(template.render(**context))
 
@@ -1044,16 +1103,51 @@ class DocumentEngine:
             return False
 
     # ------------------------------------------------------------------ #
-    # Rendus spécifiques par type de document
+    # Modèle de document (identité commune à tous les documents)
     # ------------------------------------------------------------------ #
-    def render_invoice(self, invoice_id: int) -> str:
-        """Génère le PDF d'une facture (+ CGV PDF si chargée)."""
-        import asyncio
-        context = asyncio.run(self.context_builder.build_invoice_context(invoice_id))
-        return self.render_to_pdf(
-            "invoice.html", context, append_pdf=self._cgv_pdf_path()
+    async def _document_socle(self) -> str:
+        """Socle CSS du modèle de document actif (repli : modèle historique).
+
+        Lit le réglage ``doc_invoice_template`` à chaque rendu : une bascule
+        dans les paramètres est donc prise en compte immédiatement, y compris
+        par un worker Celery dont le cache de réglages serait plus ancien
+        (``SettingService`` limite la durée de vie de son cache, voir
+        ``_CACHE_TTL``).
+        """
+        from app.core.documents.templates import (
+            INVOICE_TEMPLATE_SETTING,
+            invoice_template_socle,
         )
 
+        try:
+            from app.core.database import AsyncSessionLocal
+            from app.core.services.setting_service import SettingService
+
+            async with AsyncSessionLocal() as session:
+                key = await SettingService(session).get(INVOICE_TEMPLATE_SETTING, None)
+        except Exception:  # noqa: BLE001 — un réglage illisible ne bloque pas l'impression
+            logger.warning("Modèle de document illisible — repli sur le modèle 1")
+            return invoice_template_socle(None)
+        return invoice_template_socle(key)
+
+    # ------------------------------------------------------------------ #
+    # Rendus spécifiques par type de document
+    # ------------------------------------------------------------------ #
+    @with_document_model
+    def render_invoice(self, invoice_id: int) -> str:
+        """Génère le PDF d'une facture (+ CGV PDF si chargée).
+
+        Le gabarit vient du contexte : le modèle choisi dans les paramètres
+        (``doc_invoice_template``) décide du fichier HTML rendu.
+        """
+        import asyncio
+        context = asyncio.run(self.context_builder.build_invoice_context(invoice_id))
+        template = context.get("invoice_template") or "invoice.html"
+        return self.render_to_pdf(
+            template, context, append_pdf=self._cgv_pdf_path()
+        )
+
+    @with_document_model
     async def arender_invoice(self, invoice_id: int) -> str:
         """Version async de render_invoice (routes FastAPI).
 
@@ -1064,10 +1158,12 @@ class DocumentEngine:
 
         context = await self.context_builder.build_invoice_context(invoice_id)
         append = await self._acgv_pdf_path()
+        template = context.get("invoice_template") or "invoice.html"
         return await asyncio.to_thread(
-            self.render_to_pdf, "invoice.html", context, None, append
+            self.render_to_pdf, template, context, None, append
         )
 
+    @with_document_model
     async def arender_quote(self, quote_id: int) -> str:
         """Version async de render_quote (routes FastAPI)."""
         import asyncio
@@ -1078,6 +1174,7 @@ class DocumentEngine:
             self.render_to_pdf, "quote.html", context, None, append
         )
 
+    @with_document_model
     async def arender_delivery(self, delivery_id: int) -> str:
         """Version async de render_delivery (routes FastAPI).
 
@@ -1089,6 +1186,7 @@ class DocumentEngine:
         context = await self.context_builder.load_delivery(delivery_id)
         return await asyncio.to_thread(self.render_to_pdf, "delivery.html", context)
 
+    @with_document_model
     async def arender_payment(self, payment_id: int) -> str:
         """Version async de render_payment (reçu de paiement, routes FastAPI)."""
         import asyncio
@@ -1161,6 +1259,7 @@ class DocumentEngine:
         full = os.path.join(os.path.dirname(self.template_dir), rel)
         return full if os.path.isfile(full) else None
 
+    @with_document_model
     def render_quote(self, quote_id: int) -> str:
         """Génère le PDF d'un devis (+ CGV PDF si chargée)."""
         import asyncio
@@ -1191,6 +1290,7 @@ class DocumentEngine:
         full = os.path.join(os.path.dirname(self.template_dir), rel)
         return full if os.path.isfile(full) else None
 
+    @with_document_model
     def render_delivery(self, delivery_id: int) -> str:
         """Génère le PDF d'un bon de livraison."""
         import asyncio
@@ -1198,6 +1298,7 @@ class DocumentEngine:
         return self.render_to_pdf("delivery.html", context)
 
 
+    @with_document_model
     async def arender_purchase_order(self, order_id: int) -> str:
         """Version async de render_purchase_order (routes FastAPI)."""
         import asyncio

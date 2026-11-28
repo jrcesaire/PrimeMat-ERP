@@ -1,4 +1,7 @@
-FROM python:3.12-slim
+# Debian 12 (bookworm) : Playwright 1.49 connaît ses noms de paquets. Sur
+# l'image « slim » par défaut (Debian 13/trixie), `playwright install-deps`
+# échoue (ttf-unifont/ttf-ubuntu-font-family retirés).
+FROM python:3.12-slim-bookworm
 
 # System dependencies for PDF rendering (Chromium/Playwright) + Postgres client
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -26,6 +29,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Set working directory
 WORKDIR /app
+
+# Navigateurs Playwright dans un chemin partagé : installés en root pendant le
+# build, ils doivent rester lisibles par l'utilisateur applicatif (UID 1000).
+# Sans cette variable, Chromium est cherché dans /home/appuser/.cache et le
+# rendu PDF échoue (« Executable doesn't exist »).
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 # Install Python dependencies
 COPY requirements.txt .

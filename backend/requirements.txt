@@ -8,6 +8,9 @@ psycopg[binary]==3.2.4
 alembic==1.14.1
 redis==5.2.1
 celery==5.4.0
+# kombu 5.7 exige redis-py >= 6.1 (VersionMismatch au démarrage du worker) :
+# on fige la version publiée avec Celery 5.4.
+kombu==5.4.2
 
 # Auth
 PyJWT[crypto]==2.9.0
@@ -17,20 +20,18 @@ bcrypt==4.2.1
 # PDF & Documents
 playwright==1.49.1
 jinja2==3.1.5
-cssselect2==0.1
-pyphen==5.0.0
 Pillow==11.0.0
 pypdf==5.1.0
 
-# File storage
-boto3==1.35.90
-aioboto3==12.7.0
+# File storage (S3/MinIO) — aioboto3 embarque aiobotocore/botocore ;
+# boto3 n'est pas utilisé directement par le code.
+aioboto3==12.4.0
 
 # Cloud backup providers
-google-api-python-client==2.159.1
+google-api-python-client==2.159.0
 google-auth-httplib2==0.2.1
 google-auth-oauthlib==1.2.1
-dropbox==12.5.0.dev1
+dropbox==12.2.5
 email-validator==2.2.0
 
 # Real-time
@@ -47,3 +48,5 @@ python-magic==0.4.27
 # Misc
 python-slugify==8.0.4
 tenacity==9.0.0
+# Appels HTTP sortants (WhatsApp Cloud API)
+httpx==0.28.1

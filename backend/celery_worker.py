@@ -19,6 +19,8 @@ celery_app = Celery(
         "app.tasks.backup_tasks",
         "app.tasks.report_tasks",
         "app.tasks.pos_session_tasks",
+        "app.tasks.document_tasks",
+        "app.tasks.dunning_tasks",
     ],
 )
 
@@ -51,5 +53,9 @@ def setup_periodic_tasks(sender: Celery, **kwargs) -> None:
         "pos-auto-close": {
             "task": "app.tasks.pos_session_tasks.auto_close_pos_sessions",
             "schedule": crontab(minute=0, hour="*"),  # toutes les heures
+        },
+        "dunning-daily": {
+            "task": "dunning.run",
+            "schedule": crontab(hour=8, minute=0),  # tous les jours à 08h00
         },
     }

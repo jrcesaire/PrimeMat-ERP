@@ -40,7 +40,7 @@ import { useModules, useModuleActions } from "@/hooks/useModules";
 import type { Company, ModuleInfo } from "@/lib/types";
 import { DocumentsTab } from "@/components/settings/documents-tab";
 import { SequencesTab } from "@/components/settings/sequences-tab";
-import CategoriesTab from "@/components/settings/categories-tab";
+import { CatalogueSettings } from "@/components/settings/catalogue-settings";
 import {
   useConfirm,
   confirmDeleteOptions,
@@ -98,7 +98,7 @@ const SECTION_DESCRIPTIONS: Record<SettingsSection, string> = {
   general: "Configuration de l'application et de l'entreprise",
   sequences: "Nomenclature des références : matricules, pièces et documents",
   documents: "Filigrane et conditions de vente des documents",
-  categories: "Familles et sous-familles du catalogue",
+  categories: "Familles, propriétés et unités de mesure du catalogue",
   modules: "Activation et désactivation des modules métier",
   users: "Comptes utilisateurs, rôles et droits d'accès",
 };
@@ -459,13 +459,13 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
   const roleChipsForUser = (u: SystemUser) => {
     if (u.is_superuser) {
       return (
-        <span className="inline-flex items-center gap-1 text-xs text-indigo-700">
+        <span className="inline-flex items-center gap-1 text-small text-info">
           <ShieldCheck className="h-3 w-3" /> Accès total (admin)
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 text-xs text-muted">
+      <span className="inline-flex items-center gap-1 text-small text-muted">
         <Lock className="h-3 w-3 text-faint" /> Compte standard
       </span>
     );
@@ -474,18 +474,18 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-[28px] font-semibold leading-tight">Paramètres</h1>
+        <h1 className="text-page font-semibold leading-tight">Paramètres</h1>
         <p className="text-muted">{SECTION_DESCRIPTIONS[section]}</p>
       </div>
 
       {section === "general" && (
         <div className="space-y-8">
           <Card className="p-6">
-            <h2 className="mb-1 flex items-center gap-2 text-lg font-semibold">
-              <Building2 className="h-5 w-5 text-blue-600" />
+            <h2 className="mb-1 flex items-center gap-2 text-title font-semibold">
+              <Building2 className="h-5 w-5 text-info" />
               Informations de l'entreprise
             </h2>
-            <p className="mb-4 text-sm text-muted">
+            <p className="mb-4 text-body text-muted">
               Ces informations identifient l'entreprise dans le tableau de bord et sur les
               documents. Le logo s'affiche dans la barre latérale.
             </p>
@@ -505,10 +505,10 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                     <img
                       src={companyForm.logo}
                       alt="Logo de l'entreprise"
-                      className="h-20 w-20 rounded-md border border-line bg-surface object-contain p-1"
+                      className="h-20 w-20 rounded-control border border-line bg-surface object-contain p-1"
                     />
                   ) : (
-                    <div className="flex h-20 w-20 items-center justify-center rounded-md border-2 border-dashed border-line text-faint">
+                    <div className="flex h-20 w-20 items-center justify-center rounded-control border-2 border-dashed border-line text-faint">
                       <ImagePlus className="h-6 w-6" />
                     </div>
                   )}
@@ -536,7 +536,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                           </Button>
                         )}
                       </div>
-                      <p className="text-xs text-faint">PNG, JPG ou SVG — 300 Ko max.</p>
+                      <p className="text-small text-faint">PNG, JPG ou SVG — 300 Ko max.</p>
                       <input
                         ref={fileInputRef}
                         type="file"
@@ -551,7 +551,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                 {/* Champs */}
                 <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
                   <div>
-                    <label className="mb-1 block text-sm font-medium text-muted">
+                    <label className="mb-1 block text-body font-medium text-muted">
                       Nom de l'entreprise *
                     </label>
                     <Input
@@ -562,7 +562,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-sm font-medium text-muted">Code *</label>
+                    <label className="mb-1 block text-body font-medium text-muted">Code *</label>
                     <Input
                       value={companyForm.code}
                       disabled={!canEditCompany}
@@ -571,7 +571,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-sm font-medium text-muted">
+                    <label className="mb-1 block text-body font-medium text-muted">
                       Établissement
                     </label>
                     <Input
@@ -584,7 +584,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-sm font-medium text-muted">Téléphone</label>
+                    <label className="mb-1 block text-body font-medium text-muted">Téléphone</label>
                     <Input
                       value={companyForm.phone}
                       disabled={!canEditCompany}
@@ -593,7 +593,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-sm font-medium text-muted">Email</label>
+                    <label className="mb-1 block text-body font-medium text-muted">Email</label>
                     <Input
                       type="email"
                       value={companyForm.email}
@@ -603,7 +603,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-sm font-medium text-muted">Site web</label>
+                    <label className="mb-1 block text-body font-medium text-muted">Site web</label>
                     <Input
                       value={companyForm.website}
                       disabled={!canEditCompany}
@@ -612,7 +612,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-sm font-medium text-muted">
+                    <label className="mb-1 block text-body font-medium text-muted">
                       Devise (code ISO)
                     </label>
                     <Input
@@ -626,7 +626,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-sm font-medium text-muted">
+                    <label className="mb-1 block text-body font-medium text-muted">
                       Adresse — rue / quartier
                     </label>
                     <Input
@@ -636,7 +636,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-sm font-medium text-muted">Ville</label>
+                    <label className="mb-1 block text-body font-medium text-muted">Ville</label>
                     <Input
                       value={companyForm.city}
                       disabled={!canEditCompany}
@@ -644,7 +644,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-sm font-medium text-muted">Pays</label>
+                    <label className="mb-1 block text-body font-medium text-muted">Pays</label>
                     <Input
                       value={companyForm.country}
                       disabled={!canEditCompany}
@@ -652,7 +652,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-sm font-medium text-muted">
+                    <label className="mb-1 block text-body font-medium text-muted">
                       Pays fiscal (code, ex. CI)
                     </label>
                     <Input
@@ -665,7 +665,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                     />
                   </div>
                   <div className="sm:col-span-2 lg:col-span-3">
-                    <label className="mb-1 block text-sm font-medium text-muted">
+                    <label className="mb-1 block text-body font-medium text-muted">
                       Slogan (affiché sur les documents)
                     </label>
                     <Input
@@ -679,12 +679,12 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
 
                 {/* Informations fiscales & légales */}
                 <div>
-                  <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">
+                  <h3 className="mb-3 text-body font-semibold uppercase tracking-wide text-muted">
                     Informations fiscales &amp; légales
                   </h3>
                   <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
                     <div>
-                      <label className="mb-1 block text-sm font-medium text-muted">
+                      <label className="mb-1 block text-body font-medium text-muted">
                         N° Compte Contribuable (NCC)
                       </label>
                       <Input
@@ -695,7 +695,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-sm font-medium text-muted">RCCM</label>
+                      <label className="mb-1 block text-body font-medium text-muted">RCCM</label>
                       <Input
                         value={companyForm.rccm}
                         disabled={!canEditCompany}
@@ -704,7 +704,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-sm font-medium text-muted">
+                      <label className="mb-1 block text-body font-medium text-muted">
                         Capital social
                       </label>
                       <Input
@@ -720,12 +720,12 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                 </div>
 
                 {!canEditCompany && (
-                  <p className="flex items-center gap-1 text-xs text-faint">
+                  <p className="flex items-center gap-1 text-small text-faint">
                     <Lock className="h-3 w-3" /> Lecture seule — modification réservée au
                     superadministrateur.
                   </p>
                 )}
-                {companyError && <p className="text-sm text-red-600">{companyError}</p>}
+                {companyError && <p className="text-body text-danger">{companyError}</p>}
 
                 {canEditCompany && (
                   <div className="flex justify-end">
@@ -742,7 +742,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
           </Card>
 
           <Card className="p-6">
-            <h2 className="mb-4 text-lg font-semibold">Informations de l'application</h2>
+            <h2 className="mb-4 text-title font-semibold">Informations de l'application</h2>
             {appInfo ? (
               <div className="space-y-2">
                 <div><span className="font-medium">Nom :</span> {appInfo.name}</div>
@@ -760,7 +760,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
       {section === "sequences" && <SequencesTab />}
       {section === "documents" && <DocumentsTab />}
 
-      {section === "categories" && canManageCategories && <CategoriesTab />}
+      {section === "categories" && canManageCategories && <CatalogueSettings />}
       {section === "categories" && !canManageCategories && (
         <Card className="p-6">
           <p className="text-muted">
@@ -796,17 +796,17 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
               est l'écran d'entrée, le formulaire s'ouvre via « Nouvel utilisateur ». */}
           {showCreateForm && (
             <Card className="p-6">
-              <h2 className="mb-1 flex items-center gap-2 text-lg font-semibold">
-                <UserRound className="h-5 w-5 text-blue-600" />
+              <h2 className="mb-1 flex items-center gap-2 text-title font-semibold">
+                <UserRound className="h-5 w-5 text-info" />
                 Nouvel utilisateur
               </h2>
-              <p className="mb-4 text-sm text-muted">
+              <p className="mb-4 text-body text-muted">
                 Crée un compte avec un niveau d'autorisation précis (rôle).
               </p>
 
               <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-sm font-medium text-muted">Email</label>
+                  <label className="mb-1 block text-body font-medium text-muted">Email</label>
                   <Input
                     type="email"
                     value={form.email}
@@ -815,7 +815,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-sm font-medium text-muted">Mot de passe (min. 8 car.)</label>
+                  <label className="mb-1 block text-body font-medium text-muted">Mot de passe (min. 8 car.)</label>
                   <Input
                     type="password"
                     value={form.password}
@@ -824,7 +824,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-sm font-medium text-muted">Prénom</label>
+                  <label className="mb-1 block text-body font-medium text-muted">Prénom</label>
                   <Input
                     value={form.first_name}
                     onChange={(e) => setForm({ ...form, first_name: e.target.value })}
@@ -832,7 +832,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-sm font-medium text-muted">Nom</label>
+                  <label className="mb-1 block text-body font-medium text-muted">Nom</label>
                   <Input
                     value={form.last_name}
                     onChange={(e) => setForm({ ...form, last_name: e.target.value })}
@@ -840,11 +840,11 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-sm font-medium text-muted">Entreprise</label>
+                  <label className="mb-1 block text-body font-medium text-muted">Entreprise</label>
                   <select
                     value={form.company_id || ""}
                     onChange={(e) => setForm({ ...form, company_id: Number(e.target.value) })}
-                    className="h-10 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm"
+                    className="h-10 w-full rounded-control border border-line bg-surface px-3 py-2 text-body"
                   >
                     <option value="">— Sélectionner —</option>
                     {companies.map((c) => (
@@ -853,7 +853,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-sm font-medium text-muted">
+                  <label className="mb-1 block text-body font-medium text-muted">
                     Niveau d'autorisation (rôles)
                   </label>
                   <RoleMultiSelect
@@ -864,7 +864,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                 </div>
               </div>
 
-              {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+              {error && <p className="mt-3 text-body text-danger">{error}</p>}
 
               <div className="mt-4 flex items-center gap-3">
                 <Button
@@ -884,8 +884,8 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
           {/* Liste des comptes */}
           <Card className="p-6">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <h2 className="flex items-center gap-2 text-lg font-semibold">
-                <Users className="h-5 w-5 text-blue-600" />
+              <h2 className="flex items-center gap-2 text-title font-semibold">
+                <Users className="h-5 w-5 text-info" />
                 Comptes existants
               </h2>
               {canCreateUsers && !showCreateForm && (
@@ -895,7 +895,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
               )}
             </div>
             {createMsg && (
-              <p className="mb-3 rounded-md bg-green-50 px-3 py-2 text-sm text-green-700">
+              <p className="mb-3 rounded-control bg-success-soft px-3 py-2 text-body text-success">
                 {createMsg}
               </p>
             )}
@@ -907,9 +907,9 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
               <p className="text-muted">Aucun utilisateur.</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="w-full text-body">
                   <thead>
-                    <tr className="border-b border-line text-left text-xs uppercase text-muted">
+                    <tr className="border-b border-line text-left text-micro uppercase tracking-[0.06em] text-muted">
                       <th className="px-3 py-2">Nom</th>
                       <th className="px-3 py-2">Email</th>
                       <th className="px-3 py-2">Statut</th>
@@ -925,7 +925,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                         </td>
                         <td className="px-3 py-2 text-muted">{u.email}</td>
                         <td className="px-3 py-2">
-                          <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${u.is_active ? "bg-green-100 text-green-700" : "bg-subtle text-muted"}`}>
+                          <span className={`inline-flex rounded-full px-2 py-0.5 text-small font-medium ${u.is_active ? "bg-success-soft text-success" : "bg-subtle text-muted"}`}>
                             {u.is_active ? "Actif" : "Inactif"}
                           </span>
                         </td>
@@ -937,7 +937,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                                 type="button"
                                 title={`Modifier ${u.email}`}
                                 onClick={() => void openEdit(u)}
-                                className="rounded p-1.5 text-muted transition hover:bg-blue-50 hover:text-blue-600"
+                                className="rounded p-1.5 text-muted transition hover:bg-info-soft hover:text-info"
                               >
                                 <Pencil className="h-4 w-4" />
                               </button>
@@ -948,10 +948,10 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                                 title={u.is_active ? `Désactiver ${u.email}` : `Activer ${u.email}`}
                                 disabled={toggleUserActive.isPending}
                                 onClick={() => void handleToggleActive(u)}
-                                className={`rounded p-1.5 transition hover:bg-amber-50 ${
+                                className={`rounded p-1.5 transition hover:bg-warning-soft ${
                                   u.is_active
-                                    ? "text-muted hover:text-amber-600"
-                                    : "text-green-600 hover:bg-green-50"
+                                    ? "text-muted hover:text-warning"
+                                    : "text-success hover:bg-success-soft"
                                 }`}
                               >
                                 {u.is_active ? (
@@ -967,7 +967,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                                 title={`Supprimer ${u.email}`}
                                 disabled={deleteUser.isPending}
                                 onClick={() => void handleDelete(u)}
-                                className="rounded p-1.5 text-muted transition hover:bg-red-50 hover:text-red-600"
+                                className="rounded p-1.5 text-muted transition hover:bg-danger-soft hover:text-danger"
                               >
                                 <Trash2 className="h-4 w-4" />
                               </button>
@@ -989,12 +989,12 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
               onClick={() => setEditingUser(null)}
             >
               <div
-                className="w-full max-w-lg rounded-lg bg-surface p-6 shadow-xl"
+                className="w-full max-w-lg rounded-card bg-surface p-6 shadow-xl"
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="mb-4 flex items-center justify-between">
-                  <h3 className="flex items-center gap-2 text-lg font-semibold">
-                    <Pencil className="h-5 w-5 text-blue-600" />
+                  <h3 className="flex items-center gap-2 text-title font-semibold">
+                    <Pencil className="h-5 w-5 text-info" />
                     Modifier {editingUser.first_name} {editingUser.last_name}
                   </h3>
                   <button
@@ -1008,7 +1008,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
 
                 <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-sm font-medium text-muted">Email</label>
+                    <label className="mb-1 block text-body font-medium text-muted">Email</label>
                     <Input
                       type="email"
                       value={editForm.email}
@@ -1016,7 +1016,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-sm font-medium text-muted">Téléphone</label>
+                    <label className="mb-1 block text-body font-medium text-muted">Téléphone</label>
                     <Input
                       value={editForm.phone}
                       onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
@@ -1024,21 +1024,21 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-sm font-medium text-muted">Prénom</label>
+                    <label className="mb-1 block text-body font-medium text-muted">Prénom</label>
                     <Input
                       value={editForm.first_name}
                       onChange={(e) => setEditForm({ ...editForm, first_name: e.target.value })}
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-sm font-medium text-muted">Nom</label>
+                    <label className="mb-1 block text-body font-medium text-muted">Nom</label>
                     <Input
                       value={editForm.last_name}
                       onChange={(e) => setEditForm({ ...editForm, last_name: e.target.value })}
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-sm font-medium text-muted">
+                    <label className="mb-1 block text-body font-medium text-muted">
                       Nouveau mot de passe (optionnel)
                     </label>
                     <Input
@@ -1049,7 +1049,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-sm font-medium text-muted">
+                    <label className="mb-1 block text-body font-medium text-muted">
                       Niveau d'autorisation (rôles)
                     </label>
                     <RoleMultiSelect
@@ -1060,7 +1060,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                   </div>
                 </div>
 
-                {editError && <p className="mt-3 text-sm text-red-600">{editError}</p>}
+                {editError && <p className="mt-3 text-body text-danger">{editError}</p>}
 
                 <div className="mt-5 flex justify-end gap-3">
                   <Button variant="outline" onClick={() => setEditingUser(null)}>
@@ -1123,7 +1123,7 @@ function RoleMultiSelect({
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex min-h-[2.5rem] w-full items-center justify-between gap-2 rounded-md border border-line bg-surface px-3 py-2 text-left text-sm"
+        className="flex min-h-[2.5rem] w-full items-center justify-between gap-2 rounded-control border border-line bg-surface px-3 py-2 text-left text-body"
       >
         <span className="flex flex-wrap items-center gap-1">
           {selected.length === 0 ? (
@@ -1132,10 +1132,10 @@ function RoleMultiSelect({
             selected.map((r) => (
               <span
                 key={r.id}
-                className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700"
+                className="inline-flex items-center gap-1 rounded-full bg-info-soft px-2 py-0.5 text-small font-medium text-info"
               >
                 {r.name}
-                <span className="font-normal text-blue-500">{r.code}</span>
+                <span className="font-normal text-info">{r.code}</span>
               </span>
             ))
           )}
@@ -1144,9 +1144,9 @@ function RoleMultiSelect({
       </button>
 
       {open && (
-        <div className="absolute z-20 mt-1 max-h-60 w-full overflow-auto rounded-md border border-line bg-surface py-1 shadow-lg">
+        <div className="absolute z-20 mt-1 max-h-60 w-full overflow-auto rounded-control border border-line bg-surface py-1 shadow-lg">
           {roles.length === 0 && (
-            <p className="px-3 py-2 text-sm text-muted">Aucun rôle disponible.</p>
+            <p className="px-3 py-2 text-body text-muted">Aucun rôle disponible.</p>
           )}
           {roles.map((r) => {
             const checked = value.includes(r.id);
@@ -1155,17 +1155,17 @@ function RoleMultiSelect({
                 key={r.id}
                 type="button"
                 onClick={() => toggle(r.id)}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-subtle"
+                className="flex w-full items-center gap-2 px-3 py-2 text-left text-body hover:bg-subtle"
               >
                 <span
                   className={`flex h-4 w-4 items-center justify-center rounded border ${
-                    checked ? "border-blue-600 bg-blue-600" : "border-line"
+                    checked ? "border-primary bg-primary" : "border-line"
                   }`}
                 >
                   {checked && <Check className="h-3 w-3 text-white" />}
                 </span>
                 <span className="font-medium text-ink">{r.name}</span>
-                <span className="text-xs text-muted">{r.code}</span>
+                <span className="text-small text-muted">{r.code}</span>
               </button>
             );
           })}
@@ -1188,11 +1188,11 @@ function ModuleManager({
 }) {
   return (
     <Card className="p-6">
-      <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold">
-        <Boxes className="h-5 w-5 text-blue-600" />
+      <h2 className="mb-4 flex items-center gap-2 text-title font-semibold">
+        <Boxes className="h-5 w-5 text-info" />
         Gestion des modules
       </h2>
-      <p className="mb-4 text-sm text-muted">
+      <p className="mb-4 text-body text-muted">
         Activez ou désactivez les modules métier. Le module Core est toujours actif.
       </p>
 
@@ -1202,9 +1202,9 @@ function ModuleManager({
         </p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full text-body">
             <thead>
-              <tr className="border-b border-line text-left text-xs uppercase text-muted">
+              <tr className="border-b border-line text-left text-micro uppercase tracking-[0.06em] text-muted">
                 <th className="px-3 py-2">Module</th>
                 <th className="px-3 py-2">Version</th>
                 <th className="px-3 py-2">Statut</th>
@@ -1220,12 +1220,12 @@ function ModuleManager({
                     <td className="px-3 py-2 font-medium text-ink">
                       {moduleName(m.name)}
                       {isCore && (
-                        <span className="ml-2 rounded-full bg-subtle px-2 py-0.5 text-xs text-muted">Core</span>
+                        <span className="ml-2 rounded-full bg-subtle px-2 py-0.5 text-small text-muted">Core</span>
                       )}
                     </td>
                     <td className="px-3 py-2 text-muted">{m.version}</td>
                     <td className="px-3 py-2">
-                      <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${active ? "bg-green-100 text-green-700" : "bg-red-100 text-red-600"}`}>
+                      <span className={`inline-flex rounded-full px-2 py-0.5 text-small font-medium ${active ? "bg-success-soft text-success" : "bg-danger-soft text-danger"}`}>
                         {active ? "Actif" : m.status === "installed" ? "Installé" : "Inactif"}
                       </span>
                     </td>

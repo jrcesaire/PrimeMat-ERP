@@ -80,20 +80,20 @@ export default function AccountingSettingsPage() {
       <Card className="space-y-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-xs uppercase tracking-wide text-faint">
+            <p className="text-micro uppercase tracking-wide text-faint">
               Référentiel courant
             </p>
-            <p className="text-lg font-semibold text-ink">
+            <p className="text-title font-semibold text-ink">
               {isLoading ? "…" : chart?.label ?? chartLabel(current)}
             </p>
           </div>
-          <p className="text-sm text-muted">
+          <p className="text-body text-muted">
             {chart ? `${chart.account_count} comptes chargés` : "—"}
           </p>
         </div>
 
         {locked && chart && (
-          <div className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <div className="flex gap-2 rounded-control border border-warning/35 bg-warning-soft px-4 py-3 text-body text-warning">
             <Lock className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
               Le référentiel ne peut plus être changé : un autre référentiel
@@ -106,7 +106,7 @@ export default function AccountingSettingsPage() {
         )}
 
         {!locked && !canEdit && (
-          <div className="flex gap-2 rounded-md border border-line bg-canvas px-4 py-3 text-sm text-muted">
+          <div className="flex gap-2 rounded-control border border-line bg-canvas px-4 py-3 text-body text-muted">
             <Info className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
               Seul un profil autorisé à modifier la comptabilité peut changer de
@@ -117,7 +117,7 @@ export default function AccountingSettingsPage() {
 
         {!locked && canEdit && (
           <>
-            <div className="flex gap-2 rounded-md border border-line bg-canvas px-4 py-3 text-sm text-muted">
+            <div className="flex gap-2 rounded-control border border-line bg-canvas px-4 py-3 text-body text-muted">
               <Info className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
                 Changer de référentiel <strong>remplace</strong> le plan
@@ -135,7 +135,7 @@ export default function AccountingSettingsPage() {
                     type="button"
                     aria-pressed={active}
                     onClick={() => setSelected(option.value)}
-                    className={`rounded-lg border p-4 text-left transition-colors ${
+                    className={`rounded-card border p-4 text-left transition-colors ${
                       active
                         ? "border-primary bg-canvas"
                         : "border-line hover:border-primary/40"
@@ -150,12 +150,12 @@ export default function AccountingSettingsPage() {
                         readOnly
                         className="pointer-events-none"
                       />
-                      <strong className="text-sm text-ink">{option.label}</strong>
+                      <strong className="text-body text-ink">{option.label}</strong>
                     </span>
-                    <span className="mt-2 block text-sm text-muted">
+                    <span className="mt-2 block text-body text-muted">
                       {option.summary}
                     </span>
-                    <span className="mt-2 block text-xs text-faint">
+                    <span className="mt-2 block text-small text-faint">
                       {option.highlights.map((item) => (
                         <span key={item} className="block">
                           {item}
@@ -175,7 +175,7 @@ export default function AccountingSettingsPage() {
                 Appliquer {chartLabel(selected)}
               </Button>
               {dirty && (
-                <span className="text-sm text-muted">
+                <span className="text-body text-muted">
                   Le plan actuel sera remplacé.
                 </span>
               )}
@@ -185,7 +185,7 @@ export default function AccountingSettingsPage() {
 
         {notice && (
           <div
-            className={`flex gap-2 rounded-md border px-4 py-3 text-sm ${
+            className={`flex gap-2 rounded-control border px-4 py-3 text-body ${
               notice.kind === "ok"
                 ? "border-success/30 bg-success-soft text-success"
                 : "border-danger/30 bg-danger-soft text-danger"

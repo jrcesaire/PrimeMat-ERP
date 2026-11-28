@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head><meta charset="utf-8"><title>{{ doc_title }}</title><style>
-{% include "_model_base.html" %}
+{% include doc_socle|default("_model_base.html") %}
 </style></head>
 <body>
 <div class="model-head">
@@ -38,7 +38,7 @@
       </div>
       <p class="lbl">Établi pour :</p>
       <p class="val"><b>{{ partner.name if partner }}</b><br>
-      {% if partner and partner.address %}{{ fmt_addr(partner) }}<br>{% endif %}
+      {% if quote.billing_address %}{{ quote.billing_address }}<br>{% elif partner and partner.address %}{{ fmt_addr(partner) }}<br>{% endif %}
       {% if partner and partner.phone %}Tél. : {{ partner.phone }}<br>{% endif %}
       {% if partner and partner.email %}{{ partner.email }}{% endif %}</p>
     </div>
@@ -60,8 +60,9 @@
       <tr class="{% if loop.index0 % 2 == 1 %}alt{% endif %}">
         <td class="ctr">{{ '%03d' % loop.index }}</td>
         <td>
-          <div class="product-name">{{ line.description or (line.product.name if line.product else 'Produit') }}{% if line.variant_name %} <span class="variant-tag">{{ line.variant_name }}</span>{% endif %}</div>
-          {% if line.cuts %}
+          <div class="product-name">{{ (line.product.name if line.product else line.description) or 'Produit' }}{% if line.variant_name %} <span class="variant-tag">{{ line.variant_name }}</span>{% endif %}</div>
+          {% if line.product and line.description %}<div class="product-desc">{{ line.description }}</div>{% endif %}
+{% if line.cuts %}
             {% for c in line.cuts %}<div class="product-desc">{{ cut_label(c) }}</div>{% endfor %}
           {% endif %}
         </td>
@@ -89,7 +90,13 @@
       <div class="row"><span>Sous-total HT</span><b>{{ fmt_num(quote.amount_untaxed if quote.amount_untaxed is not none else quote.amount_total) }}</b></div>
       {% if quote.discount_amount %}<div class="row"><span>Remise</span><b>- {{ fmt_num(quote.discount_amount) }}</b></div>{% endif %}
       {% if quote.tax_amount %}<div class="row"><span>TVA</span><b>{{ fmt_num(quote.tax_amount) }}</b></div>{% endif %}
-      {% if quote.shipping_amount %}<div class="row"><span>Expédition</span><b>{{ fmt_num(quote.shipping_amount) }}</b></div>{% endif %}
+      {% if quote.shipping_included %}
+      <div class="row"><span>Expédition</span><b>Incluse</b></div>
+      {% elif quote.shipping_amount %}
+      <div class="row"><span>Expédition</span><b>{{ fmt_num(quote.shipping_amount) }}</b></div>
+      {% else %}
+      <div class="row"><span>Expédition</span><b>Non incluse</b></div>
+      {% endif %}
       <div class="grand"><span>Total</span><span style="float:right">{{ fmt_num(quote.amount_total) }} {{ currency }}</span></div>
       <div class="amount-words">
         Arrêté le présent devis à la somme de :<br>

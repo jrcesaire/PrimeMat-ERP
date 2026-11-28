@@ -1,12 +1,17 @@
 /**
- * Composants Table — lignes d'un tableau HTML stylé.
+ * Composants Table — briques HTML bas niveau.
+ *
+ * ⚠️ Ces briques reproduisent **volontairement** le style du tableau unifié
+ * (`data-table.tsx`) : en-tête en micro-capitales 10 px, cellule 13 px en `ink`,
+ * filet de 1 px, survol discret. Elles restent tolérées le temps de la
+ * migration vers `EntityTable` (lot L1), mais ne doivent plus diverger.
  */
 import { cn } from "@/lib/utils";
 import { forwardRef, HTMLAttributes, TdHTMLAttributes, ThHTMLAttributes } from "react";
 
 export const Table = forwardRef<HTMLTableElement, HTMLAttributes<HTMLTableElement>>(
   ({ className, ...props }, ref) => (
-    <table ref={ref} className={cn("w-full caption-bottom text-sm", className)} {...props} />
+    <table ref={ref} className={cn("w-full caption-bottom text-body", className)} {...props} />
   ),
 );
 Table.displayName = "Table";
@@ -15,7 +20,11 @@ export const TableHeader = forwardRef<
   HTMLTableSectionElement,
   HTMLAttributes<HTMLTableSectionElement>
 >(({ className, ...props }, ref) => (
-  <thead ref={ref} className={cn("[&_tr]:border-b", className)} {...props} />
+  <thead
+    ref={ref}
+    className={cn("[&_tr]:border-b [&_tr]:border-line", className)}
+    {...props}
+  />
 ));
 TableHeader.displayName = "TableHeader";
 
@@ -31,7 +40,10 @@ export const TableRow = forwardRef<HTMLTableRowElement, HTMLAttributes<HTMLTable
   ({ className, ...props }, ref) => (
     <tr
       ref={ref}
-      className={cn("border-b border-line transition-colors hover:bg-subtle", className)}
+      className={cn(
+        "border-b border-line transition-colors hover:bg-subtle/60",
+        className,
+      )}
       {...props}
     />
   ),
@@ -45,7 +57,7 @@ export const TableHead = forwardRef<
   <th
     ref={ref}
     className={cn(
-      "h-10 px-3 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted",
+      "h-10 px-4 text-left align-middle text-micro font-semibold uppercase tracking-[0.06em] text-muted",
       className,
     )}
     {...props}
@@ -59,7 +71,7 @@ export const TableCell = forwardRef<
 >(({ className, ...props }, ref) => (
   <td
     ref={ref}
-    className={cn("px-3 py-2 align-middle text-muted", className)}
+    className={cn("px-4 py-3 align-middle text-ink", className)}
     {...props}
   />
 ));

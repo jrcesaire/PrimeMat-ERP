@@ -32,7 +32,13 @@ class ProductProperty(Base, TenantMixin):
 
 
 class ProductPropertyValue(Base, TenantMixin):
-    """Valeur possible d'une propriété (ex. Rouge, Vert, Gris foncé)."""
+    """Valeur possible d'une propriété (ex. Rouge, Vert, Gris foncé).
+
+    Chaque valeur peut porter un **écart de prix** appliqué au produit de base
+    (lot variantes) : c'est ce qui permet de tarifer une tôle sans saisir les
+    24 combinaisons « 4 épaisseurs × 6 couleurs ». Une variante générée peut
+    toujours forcer un prix absolu, qui l'emporte alors sur la somme des écarts.
+    """
 
     property_id: Mapped[int] = MappedColumn(
         ForeignKey("product_properties.id", ondelete="CASCADE"),
@@ -42,12 +48,53 @@ class ProductPropertyValue(Base, TenantMixin):
     value: Mapped[str] = MappedColumn(String(100), nullable=False)
     position: Mapped[int] = MappedColumn(Integer, default=0)
 
+    #: Écart sur le prix de vente à l'unité (peut être négatif).
+    price_delta: Mapped[float] = MappedColumn(Numeric(12, 4), default=0, nullable=False)
+    #: Écart sur le prix au mètre linéaire (tôles, profilés).
+    price_per_meter_delta: Mapped[float] = MappedColumn(
+        Numeric(12, 4), default=0, nullable=False
+    )
+    #: Écart sur le prix d'achat — même logique, pour la marge.
+    purchase_price_delta: Mapped[float] = MappedColumn(
+        Numeric(12, 4), default=0, nullable=False
+    )
+
     property: Mapped["ProductProperty"] = relationship(
         "ProductProperty", back_populates="values"
     )
 
     def __repr__(self) -> str:
         return f"<ProductPropertyValue {self.value}>"
+
+
+class ProductPropertyLink(Base, TenantMixin):
+    """Attribut **déclaré** sur un produit (axe de variation autorisé).
+
+    Un produit n'a d'attributs que ceux qu'il déclare : une propriété créée
+    pour les tôles (« Épaisseur ») n'apparaît jamais sur un sac de ciment.
+    La propriété reste une donnée d'entreprise, réutilisable sur d'autres
+    produits sans duplication.
+    """
+
+    __table_args__ = (
+        UniqueConstraint("product_id", "property_id", name="uq_product_property"),
+    )
+
+    product_id: Mapped[int] = MappedColumn(
+        ForeignKey("products.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    property_id: Mapped[int] = MappedColumn(
+        ForeignKey("product_properties.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    position: Mapped[int] = MappedColumn(Integer, default=0)
+
+    property: Mapped["ProductProperty"] = relationship("ProductProperty", lazy="selectin")
+
+    def __repr__(self) -> str:
+        return f"<ProductPropertyLink product={self.product_id} prop={self.property_id}>"
+
 
 
 class ProductVariant(Base, TenantMixin):

@@ -65,6 +65,35 @@ module.exports = {
         danger: "hsl(var(--danger) / <alpha-value>)",
         "danger-soft": "hsl(var(--danger-soft) / <alpha-value>)",
       },
+      /**
+       * Échelle typographique unique (cf. design-diagnostic-and-conventions.md §5.1).
+       * Taille de corps = `body` (13 px).
+       */
+      fontSize: {
+        /** En-têtes de tableau, eyebrow, intitulés de groupe de navigation. */
+        micro: ["10px", { lineHeight: "14px" }],
+        /** Pastilles, méta dense, aide sous champ. */
+        tiny: ["11px", { lineHeight: "15px" }],
+        /** Méta secondaire, contrôles compacts, pagination. */
+        small: ["12px", { lineHeight: "17px" }],
+        /** Corps par défaut : cellules, champs, boutons, libellés. */
+        body: ["13px", { lineHeight: "20px" }],
+        /** Titre de carte, de section, de modale. */
+        title: ["15px", { lineHeight: "22px" }],
+        /** Titre de sous-section, valeur de KPI. */
+        heading: ["20px", { lineHeight: "28px" }],
+        /** Titre de page — réservé à `PageHeader`. */
+        page: ["28px", { lineHeight: "34px" }],
+      },
+      /** Largeurs structurelles nommées (plus de `w-[228px]`). */
+      width: {
+        sidebar: "228px",
+        search: "312px",
+      },
+      maxWidth: {
+        /** Pastille « site actif » de l'en-tête. */
+        site: "140px",
+      },
       borderRadius: {
         /** Cartes et panneaux. */
         card: "10px",
@@ -74,7 +103,17 @@ module.exports = {
         chip: "5px",
       },
       fontFamily: {
-        sans: ["var(--font-open-sans)", ...defaultTheme.fontFamily.sans],
+        /**
+         * Pile globale. Le repli `"Open Sans"` dans `var()` est **indispensable** :
+         * si `next/font` n'a pas chargé la police (build hors ligne, réseau bloqué),
+         * `var(--font-open-sans)` est indéfinie et la déclaration entière devient
+         * invalide — le navigateur retombait alors sur Times New Roman. Avec le
+         * repli, on obtient Open Sans puis, à défaut, la pile système.
+         */
+        sans: [
+          "var(--font-open-sans, 'Open Sans')",
+          ...defaultTheme.fontFamily.sans,
+        ],
       },
       boxShadow: {
         /** Bordure seule — remplace `shadow-sm` sur les cartes. */
