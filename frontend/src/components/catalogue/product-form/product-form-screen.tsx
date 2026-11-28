@@ -140,6 +140,27 @@ function ProductFormScreenInner() {
     setTab("general");
   }, [isEdit, editId]);
 
+  /**
+   * Retour arrière / restauration depuis le cache du navigateur (bfcache) :
+   * le formulaire de création repart vierge. Sans cela, revenir sur « Nouveau
+   * produit » réaffichait le nom et **les propriétés** du produit précédent.
+   */
+  useEffect(() => {
+    if (isEdit) return;
+    const reset = () => {
+      setValues(emptyProductForm());
+      setSavedId(null);
+      setError(null);
+      setTab("general");
+    };
+    window.addEventListener("pageshow", reset);
+    window.addEventListener("popstate", reset);
+    return () => {
+      window.removeEventListener("pageshow", reset);
+      window.removeEventListener("popstate", reset);
+    };
+  }, [isEdit]);
+
   const update = (patch: Partial<ProductFormValues>) =>
     setValues((current) => ({ ...current, ...patch }));
 
