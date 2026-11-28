@@ -1,17 +1,30 @@
 /**
  * Page Contacts — clients et fournisseurs.
+ *
+ * Deux lectures complémentaires (lot L1-bis) :
+ * - **cartes** : parcours rapide d'une fiche à l'autre, comportement historique ;
+ * - **tableau** : comparaison, tri et recherche côté serveur (lot L7).
+ * Le choix est mémorisé par ressource (`primat.view.contacts`).
  */
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Users, Phone, Mail, Upload } from "lucide-react";
-import { Card } from "@/components/ui/card";
+import { Mail, Pencil, Phone, Trash2, Upload, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { EntityTable, type EntityColumn } from "@/components/ui/entity-table";
+import { ViewSwitcher } from "@/components/ui/view-switcher";
 import { ImportDialog } from "@/components/shared/import-dialog";
 import { ExportButton } from "@/components/shared/export-button";
-import { EmptyState } from "@/components/ui/empty-state";
-import { CRM_KEYS, usePartners } from "@/hooks/useCRM";
+import { RowActions, type RowAction } from "@/components/shared/row-actions";
+import { useConfirm } from "@/components/ui/confirm";
+import { usePermission } from "@/hooks/useAuth";
+import { CRM_KEYS, useDeletePartner, usePartners, usePartnersPage } from "@/hooks/useCRM";
+import { useViewPreference } from "@/hooks/useViewPreference";
+import { handleApiError } from "@/lib/api/client";
+import { NO_SORT, type SortState } from "@/lib/table";
+import type { Partner } from "@/lib/types";
 import { cn, lastRouteSegment } from "@/lib/utils";
 
 /** Filtre de rôle du module Contacts (sous-routes « Clients » / « Fournisseurs »). */
@@ -25,23 +38,178 @@ function roleFromPath(pathname: string | null): ContactsRole {
   return "all";
 }
 
+/** Libellé et couleur d'un rôle, partagés par les cartes et le tableau. */
+function roleBadge(role: string): { label: string; tone: string } {
+  if (role === "supplier") {
+    return { label: "Fournisseur", tone: "bg-warning-soft text-warning" };
+  }
+  if (role === "both") {
+    return { label: "Client + Fourn.", tone: "bg-primary-soft text-primary" };
+  }
+  return { label: "Client", tone: "bg-success-soft text-success" };
+}
+
+/** Pastille de rôle, réutilisée dans les deux modes d'affichage. */
+function RoleChip({ role }: { role: string }) {
+  const badge = roleBadge(role);
+  return (
+    <span
+      className={cn(
+        "inline-flex rounded-chip px-2 py-0.5 text-micro font-medium",
+        badge.tone,
+      )}
+    >
+      {badge.label}
+    </span>
+  );
+}
+
+/** Taille de page du tableau (identique aux autres listes paginées). */
+const PAGE_SIZE = 20;
+
 export default function ContactsPage() {
   const router = useRouter();
   const pathname = usePathname();
   const [role, setRole] = useState<ContactsRole>(roleFromPath(pathname));
   const [importOpen, setImportOpen] = useState(false);
-  const { data: partners = [], isLoading } = usePartners(
-    role === "all" ? undefined : role,
-  );
+  const [view, setView] = useViewPreference("contacts");
+
+  // Recherche et tri du tableau — le serveur fait le travail (lot L7)
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [sort, setSort] = useState<SortState>(NO_SORT);
+  const [page, setPage] = useState(1);
+
+  const roleParam = role === "all" ? undefined : role;
+
+  // Cartes : liste complète (comportement historique, aucune régression)
+  const { data: partners = [], isLoading } = usePartners(roleParam);
+
+  // Tableau : page serveur, tri et recherche délégués à l'API
+  const { data: partnerPage, isLoading: isLoadingPage } = usePartnersPage({
+    page,
+    pageSize: PAGE_SIZE,
+    role: roleParam,
+    search: debouncedSearch,
+    sort: sort.key,
+    order: sort.direction,
+    enabled: view === "table",
+  });
+
+  // Recherche différée (300 ms) + retour à la première page
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [sort.key, sort.direction, role]);
+
+  const rows = partnerPage?.items ?? [];
+  const total = partnerPage?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  // Actions de liste (modifier / supprimer) — mêmes règles que le reste de l'app.
+  const confirm = useConfirm();
+  const can = usePermission();
+  const canEdit = can("partner:edit");
+  const canDelete = can("partner:delete");
+  const deletePartner = useDeletePartner();
+
+  const handleDelete = async (partner: Partner) => {
+    const { confirmed } = await confirm({
+      title: `Supprimer « ${partner.name} » ?`,
+      description:
+        "La fiche contact sera définitivement supprimée. " +
+        "La suppression est refusée si des documents y sont rattachés.",
+      confirmLabel: "Supprimer",
+      cancelLabel: "Annuler",
+      tone: "danger",
+    });
+    if (!confirmed) return;
+    try {
+      await deletePartner.mutateAsync(partner.id);
+    } catch (error: unknown) {
+      const { message } = handleApiError(error);
+      await confirm({
+        title: "Suppression impossible",
+        description: message,
+        confirmLabel: "Fermer",
+        hideCancelButton: true,
+        tone: "warning",
+      });
+    }
+  };
+
+  /** Menu d'actions partagé par les cartes et le tableau. */
+  const actionsFor = (partner: Partner): RowAction[] => [
+    {
+      key: "edit",
+      label: "Modifier",
+      icon: <Pencil className="h-4 w-4" />,
+      hidden: !canEdit,
+      onSelect: () => router.push(`/dashboard/contacts/new?id=${partner.id}`),
+    },
+    {
+      key: "delete",
+      label: "Supprimer",
+      icon: <Trash2 className="h-4 w-4" />,
+      danger: true,
+      separatorBefore: true,
+      hidden: !canDelete,
+      onSelect: () => void handleDelete(partner),
+    },
+  ];
+
+  const columns: EntityColumn<Partner>[] = [
+    {
+      key: "name",
+      header: "Contact",
+      sortable: true,
+      render: (partner) => (
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-soft text-tiny font-semibold uppercase text-primary">
+            {partner.name.slice(0, 2)}
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-body font-medium text-ink">
+              {partner.name}
+            </span>
+            {partner.code && (
+              <span className="block truncate text-tiny text-faint">{partner.code}</span>
+            )}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: "role",
+      header: "Rôle",
+      sortable: true,
+      render: (partner) => <RoleChip role={partner.role} />,
+    },
+    { key: "phone", header: "Téléphone", render: (partner) => partner.phone || "—" },
+    { key: "email", header: "E-mail", render: (partner) => partner.email || "—" },
+    {
+      key: "city",
+      header: "Ville",
+      render: (partner) => partner.addresses?.[0]?.city ?? "—",
+    },
+  ];
 
   return (
     <div className="space-y-8">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-[28px] font-semibold leading-tight text-ink">Contacts</h1>
-          <p className="text-sm text-muted">Clients et fournisseurs</p>
+          <h1 className="text-page font-semibold leading-tight text-ink">Contacts</h1>
+          <p className="text-body text-muted">Clients et fournisseurs</p>
         </div>
         <div className="flex items-center gap-2">
+          <ViewSwitcher value={view} onChange={setView} />
           <ExportButton
             endpoint="/crm/partners/export"
             fallbackName="contacts"
@@ -73,25 +241,50 @@ export default function ContactsPage() {
           { key: "all", label: "Tous" },
           { key: "client", label: "Clients" },
           { key: "supplier", label: "Fournisseurs" },
-        ].map((t) => (
+        ].map((tab) => (
           <button
-            key={t.key}
-            onClick={() => setRole(t.key as typeof role)}
-            className={`border-b-2 px-4 pb-2 text-sm font-medium ${
-              role === t.key
+            key={tab.key}
+            onClick={() => setRole(tab.key as ContactsRole)}
+            className={`border-b-2 px-4 pb-2 text-body font-medium ${
+              role === tab.key
                 ? "border-primary text-primary"
                 : "border-transparent text-muted hover:text-muted"
             }`}
           >
-            {t.label}
+            {tab.label}
           </button>
         ))}
       </div>
 
-            {isLoading ? (
+
+      {view === "table" ? (
+        <EntityTable
+          columns={columns}
+          rows={rows}
+          rowKey={(partner) => partner.id}
+          loading={isLoadingPage}
+          emptyLabel="Aucun contact ne correspond à cette recherche."
+          onRowClick={(partner) => router.push(`/dashboard/contacts/new?id=${partner.id}`)}
+          rowActions={(partner) => (
+            <RowActions
+              label={`Actions pour ${partner.name}`}
+              actions={actionsFor(partner)}
+            />
+          )}
+          sort={sort}
+          onSortChange={setSort}
+          search={search}
+          onSearchChange={setSearch}
+          searchPlaceholder="Rechercher un nom, un téléphone, un e-mail…"
+          page={page}
+          pageCount={pageCount}
+          total={total}
+          onPageChange={setPage}
+        />
+      ) : isLoading ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="h-[176px] animate-pulse rounded-card bg-subtle" />
+          {Array.from({ length: 8 }).map((_, index) => (
+            <div key={index} className="h-[176px] animate-pulse rounded-card bg-subtle" />
           ))}
         </div>
       ) : partners.length === 0 ? (
@@ -103,58 +296,54 @@ export default function ContactsPage() {
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {partners.map((p) => {
-            const role =
-              p.role === "supplier"
-                ? { label: "Fournisseur", tone: "bg-warning-soft text-warning" }
-                : p.role === "both"
-                  ? { label: "Client + Fourn.", tone: "bg-primary-soft text-primary" }
-                  : { label: "Client", tone: "bg-success-soft text-success" };
-            return (
+          {partners.map((partner) => (
+            <div key={partner.id} className="relative">
+              {/* Actions rapides : modifier / supprimer, sans quitter la liste */}
+              <div className="absolute right-1.5 top-1.5 z-10">
+                <RowActions
+                  label={`Actions pour ${partner.name}`}
+                  actions={actionsFor(partner)}
+                />
+              </div>
               <button
-                key={p.id}
                 type="button"
-                onClick={() => router.push(`/dashboard/contacts/new?id=${p.id}`)}
-                className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 text-left transition-colors hover:border-primary/40"
+                onClick={() => router.push(`/dashboard/contacts/new?id=${partner.id}`)}
+                className="flex h-full w-full flex-col gap-3 rounded-card border border-line bg-surface p-4 text-left transition-colors hover:border-primary/40"
               >
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-soft text-[13px] font-semibold uppercase text-primary">
-                    {p.name.slice(0, 2)}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[14px] font-semibold text-ink">
-                      {p.name}
-                    </p>
-                    <span
-                      className={cn(
-                        "mt-0.5 inline-flex rounded-chip px-2 py-0.5 text-[10px] font-medium",
-                        role.tone,
-                      )}
-                    >
-                      {role.label}
-                    </span>
-                  </div>
+                <div className="flex items-center gap-3 pr-9">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-soft text-body font-semibold uppercase text-primary">
+                  {partner.name.slice(0, 2)}
                 </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-body font-semibold text-ink">
+                    {partner.name}
+                  </p>
+                  <span className="mt-0.5 inline-flex">
+                    <RoleChip role={partner.role} />
+                  </span>
+                </div>
+              </div>
 
-                <div className="space-y-1 border-t border-line pt-3 text-[12px] text-muted">
-                  <p className="flex items-center gap-2 truncate">
-                    <Phone className="h-3.5 w-3.5 shrink-0 text-faint" />
-                    {p.phone || "-"}
-                  </p>
-                  <p className="flex items-center gap-2 truncate">
-                    <Mail className="h-3.5 w-3.5 shrink-0 text-faint" />
-                    {p.email || "-"}
-                  </p>
-                  <p className="flex items-center gap-2 truncate">
-                    <Users className="h-3.5 w-3.5 shrink-0 text-faint" />
-                    {p.addresses?.[0]?.city ?? "-"}
-                  </p>
-                </div>
+              <div className="space-y-1 border-t border-line pt-3 text-small text-muted">
+                <p className="flex items-center gap-2 truncate">
+                  <Phone className="h-3.5 w-3.5 shrink-0 text-faint" />
+                  {partner.phone || "-"}
+                </p>
+                <p className="flex items-center gap-2 truncate">
+                  <Mail className="h-3.5 w-3.5 shrink-0 text-faint" />
+                  {partner.email || "-"}
+                </p>
+                <p className="flex items-center gap-2 truncate">
+                  <Users className="h-3.5 w-3.5 shrink-0 text-faint" />
+                  {partner.addresses?.[0]?.city ?? "-"}
+                </p>
+              </div>
               </button>
-            );
-          })}
+            </div>
+          ))}
         </div>
       )}
     </div>
   );
 }
+

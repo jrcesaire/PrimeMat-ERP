@@ -6,12 +6,20 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import {
+  AttributeValue,
   CategoryTreeNode,
   Product,
+  ProductAttribute,
   ProductCategory,
+  ProductPayload,
+  ProductPriceLine,
+  ProductRelatedLine,
+  ProductSupplierLine,
+  ProductTaxLine,
   ProductUnit,
   ProductProperty,
   ProductVariant,
+  TaxItem,
 } from "@/lib/types";
 
 export const CATALOGUE_KEYS = {
@@ -34,6 +42,55 @@ export function useProducts(search?: string, limit = 100, categoryId?: number | 
   });
 }
 
+/**
+ * Liste paginée de produits (lot L1-bis) : total dans `X-Total-Count`, tri et
+ * recherche délégués au serveur. `useProducts()` reste utilisée par les écrans
+ * qui ont besoin de toute la liste (sélecteurs, POS, nomenclatures).
+ */
+export function useProductsPage({
+  page = 1,
+  pageSize = 20,
+  search,
+  sort,
+  order = "asc",
+  enabled = true,
+}: {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  sort?: string | null;
+  order?: "asc" | "desc";
+  enabled?: boolean;
+} = {}) {
+  return useQuery({
+    queryKey: [
+      CATALOGUE_KEYS.products,
+      "page",
+      page,
+      pageSize,
+      search ?? "",
+      sort ?? "",
+      order,
+    ],
+    queryFn: async (): Promise<{ items: Product[]; total: number }> => {
+      const params: Record<string, string | number> = {
+        skip: (page - 1) * pageSize,
+        limit: pageSize,
+      };
+      if (search && search.trim().length >= 2) params.search = search.trim();
+      if (sort) {
+        params.sort = sort;
+        params.order = order;
+      }
+      const res = await apiClient.get("/catalogue/products", { params });
+      const items = res.data as Product[];
+      const raw = Number(res.headers["x-total-count"]);
+      return { items, total: Number.isFinite(raw) ? raw : items.length };
+    },
+    enabled,
+  });
+}
+
 export function useProduct(productId: number) {
   return useQuery({
     queryKey: [CATALOGUE_KEYS.products, productId],
@@ -42,6 +99,33 @@ export function useProduct(productId: number) {
       return res.data;
     },
     enabled: !!productId,
+  });
+}
+
+/**
+ * Image principale d'un produit, récupérée en blob avec le token JWT.
+ *
+ * Un `<img src>` ne transporte pas l'en-tête Authorization : on charge donc
+ * l'image via axios (intercepteur d'authentification) puis on l'expose sous
+ * forme d'URL objet dans le composant `ProductThumb`. La clé de stockage
+ * change à chaque upload, ce qui sert aussi de cache-busting.
+ */
+export function useProductImageBlob(
+  productId: number | null | undefined,
+  imageKey?: string | null,
+) {
+  return useQuery({
+    queryKey: ["product-image", productId, imageKey ?? null],
+    queryFn: async (): Promise<Blob> => {
+      const res = await apiClient.get(`/catalogue/products/${productId}/image`, {
+        responseType: "blob",
+      });
+      return res.data as Blob;
+    },
+    enabled: !!productId && !!imageKey,
+    staleTime: Infinity,
+    gcTime: 30 * 60 * 1000,
+    retry: false,
   });
 }
 
@@ -67,11 +151,28 @@ export function useCategoryTree() {
   });
 }
 
+export interface CategoryUsage {
+  category_id: number;
+  count: number;
+}
+
+/** Nombre de produits par catégorie (classement PoS « plus utilisées »). */
+export function useCategoryUsage() {
+  return useQuery({
+    queryKey: ["catalogue-category-usage"],
+    queryFn: async (): Promise<CategoryUsage[]> => {
+      const res = await apiClient.get("/catalogue/categories/usage");
+      return res.data;
+    },
+    staleTime: 60 * 1000,
+  });
+}
+
 // --- Mutations ---
 export function useCreateProduct() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (data: Partial<Product>): Promise<Product> => {
+    mutationFn: async (data: ProductPayload): Promise<Product> => {
       const res = await apiClient.post("/catalogue/products", data);
       return res.data;
     },
@@ -89,13 +190,79 @@ export function useUpdateProduct() {
       data,
     }: {
       id: number;
-      data: Partial<Product>;
+      data: ProductPayload;
     }): Promise<Product> => {
       const res = await apiClient.put(`/catalogue/products/${id}`, data);
       return res.data;
     },
-    onSuccess: () => {
+    onSuccess: (_d, vars) => {
       queryClient.invalidateQueries({ queryKey: [CATALOGUE_KEYS.products] });
+      queryClient.invalidateQueries({ queryKey: [CATALOGUE_KEYS.products, vars.id] });
+      for (const key of [
+        "product-taxes",
+        "product-related",
+        "product-price-lines",
+        "product-suppliers",
+      ]) {
+        queryClient.invalidateQueries({ queryKey: [key, vars.id] });
+      }
+    },
+  });
+}
+
+/** Supprime un produit (204). Le serveur refuse si des documents y sont liés. */
+export function useDeleteProduct() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number): Promise<void> => {
+      await apiClient.delete(`/catalogue/products/${id}`);
+    },
+    onSuccess: (_d, id) => {
+      queryClient.invalidateQueries({ queryKey: [CATALOGUE_KEYS.products] });
+      queryClient.removeQueries({ queryKey: [CATALOGUE_KEYS.products, id] });
+    },
+  });
+}
+
+/** Téléverse l'image principale du produit (JPEG/PNG/WebP, ≤ 5 Mo). */
+export function useUploadProductImage() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      productId,
+      file,
+    }: {
+      productId: number;
+      file: File;
+    }): Promise<Product> => {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await apiClient.post(
+        `/catalogue/products/${productId}/image`,
+        form,
+        { headers: { "Content-Type": "multipart/form-data" } },
+      );
+      return res.data;
+    },
+    onSuccess: (_d, vars) => {
+      queryClient.invalidateQueries({ queryKey: [CATALOGUE_KEYS.products] });
+      queryClient.invalidateQueries({ queryKey: [CATALOGUE_KEYS.products, vars.productId] });
+      queryClient.invalidateQueries({ queryKey: ["product-image", vars.productId] });
+    },
+  });
+}
+
+/** Supprime l'image principale du produit. */
+export function useDeleteProductImage() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (productId: number): Promise<void> => {
+      await apiClient.delete(`/catalogue/products/${productId}/image`);
+    },
+    onSuccess: (_d, productId) => {
+      queryClient.invalidateQueries({ queryKey: [CATALOGUE_KEYS.products] });
+      queryClient.invalidateQueries({ queryKey: [CATALOGUE_KEYS.products, productId] });
+      queryClient.invalidateQueries({ queryKey: ["product-image", productId] });
     },
   });
 }
@@ -165,6 +332,51 @@ export function useUnits() {
     },
   });
 }
+
+/** Crée une unité de mesure (code unique par entreprise). */
+export function useCreateUnit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (data: {
+      name: string;
+      code: string;
+      symbol?: string | null;
+    }): Promise<ProductUnit> => {
+      const res = await apiClient.post("/catalogue/units", data);
+      return res.data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: [CATALOGUE_KEYS.units] }),
+  });
+}
+
+/** Modifie une unité existante. */
+export function useUpdateUnit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      data,
+    }: {
+      id: number;
+      data: { name?: string; code?: string; symbol?: string | null; is_active?: boolean };
+    }): Promise<ProductUnit> => {
+      const res = await apiClient.put(`/catalogue/units/${id}`, data);
+      return res.data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: [CATALOGUE_KEYS.units] }),
+  });
+}
+
+/** Supprime une unité non utilisée (sinon le serveur répond 409). */
+export function useDeleteUnit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number): Promise<void> => {
+      await apiClient.delete(`/catalogue/units/${id}`);
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: [CATALOGUE_KEYS.units] }),
+  });
+}
 // --- Propriétés & variantes ---
 export function useProperties() {
   return useQuery({
@@ -172,6 +384,28 @@ export function useProperties() {
     queryFn: async (): Promise<ProductProperty[]> => {
       const res = await apiClient.get("/catalogue/properties");
       return res.data;
+    },
+  });
+}
+
+/** Renomme / réordonne / désactive une propriété de la bibliothèque. */
+export function useUpdateProperty() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      data,
+    }: {
+      id: number;
+      data: { name?: string; position?: number; is_active?: boolean };
+    }): Promise<ProductProperty> => {
+      const res = await apiClient.put(`/catalogue/properties/${id}`, data);
+      return res.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["catalogue-properties"] });
+      qc.invalidateQueries({ queryKey: ["product-attributes"] });
+      qc.invalidateQueries({ queryKey: [CATALOGUE_KEYS.products] });
     },
   });
 }
@@ -184,6 +418,65 @@ export function useVariants(productId: number) {
       return res.data;
     },
     enabled: !!productId,
+  });
+}
+
+/**
+ * Attributs déclarés du produit, avec les écarts de prix par valeur.
+ * Liste vide = produit sans attribut : le devis n'affiche aucune case.
+ */
+export function useProductAttributes(productId: number | null) {
+  return useQuery({
+    queryKey: ["product-attributes", productId],
+    queryFn: async (): Promise<ProductAttribute[]> => {
+      const res = await apiClient.get(`/catalogue/products/${productId}/attributes`);
+      return res.data;
+    },
+    enabled: !!productId,
+  });
+}
+
+/** Déclare les axes de variation autorisés sur un produit (remplace). */
+export function useSetProductAttributes() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      productId,
+      propertyIds,
+    }: {
+      productId: number;
+      propertyIds: number[];
+    }): Promise<ProductAttribute[]> => {
+      const res = await apiClient.put(`/catalogue/products/${productId}/attributes`, {
+        property_ids: propertyIds,
+      });
+      return res.data;
+    },
+    onSuccess: (_d, vars) => {
+      qc.invalidateQueries({ queryKey: ["product-attributes", vars.productId] });
+      qc.invalidateQueries({ queryKey: [CATALOGUE_KEYS.products] });
+    },
+  });
+}
+
+/** Règle l'écart de prix d'une valeur d'attribut. */
+export function useUpdatePropertyValue() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      valueId,
+      data,
+    }: {
+      valueId: number;
+      data: Partial<Pick<AttributeValue, "value" | "price_delta" | "price_per_meter_delta">>;
+    }): Promise<AttributeValue> => {
+      const res = await apiClient.patch(`/catalogue/properties/values/${valueId}`, data);
+      return res.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["catalogue-properties"] });
+      qc.invalidateQueries({ queryKey: ["product-attributes"] });
+    },
   });
 }
 
@@ -271,5 +564,67 @@ export function useDeleteVariant() {
     },
     onSuccess: (_d, id) => invalidateVariants(qc),
   });
+}
+
+// ---------------------------------------------------------------------------
+// Onglets du formulaire produit
+// ---------------------------------------------------------------------------
+function useProductCollection<T>(
+  key: string,
+  path: string,
+  productId: number | null,
+) {
+  return useQuery({
+    queryKey: [key, productId],
+    queryFn: async (): Promise<T[]> => {
+      const res = await apiClient.get(`/catalogue/products/${productId}/${path}`);
+      return res.data;
+    },
+    enabled: !!productId,
+  });
+}
+
+/** Taxes configurées (référentiel comptable). */
+export function useTaxes() {
+  return useQuery({
+    queryKey: ["taxes"],
+    queryFn: async (): Promise<TaxItem[]> => {
+      const res = await apiClient.get("/core/system/taxes");
+      return res.data;
+    },
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+/** Taxes de vente / achat déclarées sur un produit. */
+export function useProductTaxes(productId: number | null) {
+  return useProductCollection<ProductTaxLine>("product-taxes", "taxes", productId);
+}
+
+/** Produits liés (optionnels, accessoires, alternatives). */
+export function useProductRelated(productId: number | null) {
+  return useProductCollection<ProductRelatedLine>(
+    "product-related",
+    "related",
+    productId,
+  );
+}
+
+/** Lignes de liste de prix du produit. */
+export function useProductPriceLines(productId: number | null) {
+  return useProductCollection<ProductPriceLine>(
+    "product-price-lines",
+    "price-lines",
+    productId,
+  );
+}
+
+/** Fournisseurs du produit. */
+export function useProductSuppliers(productId: number | null) {
+  return useProductCollection<ProductSupplierLine>(
+    "product-suppliers",
+    "suppliers",
+    productId,
+  );
 }
 

@@ -9,31 +9,48 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, Package, Plus, Upload } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Package, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { BarcodeScanner } from "@/components/catalogue/barcode-scanner";
-import { apiClient } from "@/lib/api/client";
+import { apiClient, handleApiError } from "@/lib/api/client";
 import { attachHidScanner } from "@/lib/hid-scanner";
 import type { Product } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { EntityTable, type EntityColumn } from "@/components/ui/entity-table";
+import { ViewSwitcher } from "@/components/ui/view-switcher";
 import { ImportDialog } from "@/components/shared/import-dialog";
 import { ExportButton } from "@/components/shared/export-button";
-import { CATALOGUE_KEYS, useProducts } from "@/hooks/useCatalogue";
+import { RowActions, type RowAction } from "@/components/shared/row-actions";
+import { useConfirm } from "@/components/ui/confirm";
+import { usePermission } from "@/hooks/useAuth";
+import {
+  CATALOGUE_KEYS,
+  useDeleteProduct,
+  useProducts,
+  useProductsPage,
+  useUnits,
+} from "@/hooks/useCatalogue";
 import { useStockLevels } from "@/hooks/useStock";
+import { useViewPreference } from "@/hooks/useViewPreference";
+import { ProductThumb } from "@/components/catalogue/product-thumb";
+import { NO_SORT, type SortState } from "@/lib/table";
 import { cn, formatCurrency, formatNumber, lastRouteSegment } from "@/lib/utils";
 
 const SALE_MODE_LABELS: Record<string, { label: string; cls: string }> = {
   unit: { label: "À l'unité", cls: "bg-subtle text-muted" },
-  length: { label: "Au mètre (BAC)", cls: "bg-blue-100 text-blue-700" },
-  dual: { label: "Unité + mètre", cls: "bg-purple-100 text-purple-700" },
+  length: { label: "Au mètre (BAC)", cls: "bg-info-soft text-info" },
+  dual: { label: "Unité + mètre", cls: "bg-primary-soft text-primary" },
 };
 
 const STORAGE_TYPE_BADGES: Record<string, { label: string; cls: string }> = {
-  stockable: { label: "En stock", cls: "bg-emerald-100 text-emerald-700" },
-  on_demand: { label: "Production", cls: "bg-orange-100 text-orange-700" },
-  hybrid: { label: "Stock + Production", cls: "bg-violet-100 text-violet-700" },
+  stockable: { label: "En stock", cls: "bg-success-soft text-success" },
+  on_demand: { label: "Production", cls: "bg-warning-soft text-warning" },
+  hybrid: { label: "Stock + Production", cls: "bg-primary-soft text-primary" },
   service: { label: "Service", cls: "bg-subtle text-muted" },
 };
+
+/** Taille de page du tableau (identique aux autres listes paginées). */
+const PAGE_SIZE = 20;
 
 export default function CataloguePage() {
   const router = useRouter();
@@ -57,6 +74,177 @@ export default function CataloguePage() {
   }, [stockLevels]);
   const [importOpen, setImportOpen] = useState(false);
   const [scanMsg, setScanMsg] = useState<string | null>(null);
+  const { data: units = [] } = useUnits();
+  const unitById = useMemo(
+    () => new Map(units.map((unit) => [unit.id, unit])),
+    [units],
+  );
+
+  // Actions de liste (modifier / supprimer) — mêmes règles que le reste de l'app.
+  const confirm = useConfirm();
+  const can = usePermission();
+  const canEdit = can("product:edit");
+  const canDelete = can("product:delete");
+  const deleteProduct = useDeleteProduct();
+
+  const handleDelete = async (product: Product) => {
+    const { confirmed } = await confirm({
+      title: `Supprimer « ${product.name} » ?`,
+      description:
+        "Le produit et ses variantes seront définitivement supprimés. " +
+        "Les documents déjà émis (devis, factures) ne sont pas modifiés.",
+      confirmLabel: "Supprimer",
+      cancelLabel: "Annuler",
+      tone: "danger",
+    });
+    if (!confirmed) return;
+    try {
+      await deleteProduct.mutateAsync(product.id);
+    } catch (error: unknown) {
+      const { message } = handleApiError(error);
+      await confirm({
+        title: "Suppression impossible",
+        description: message,
+        confirmLabel: "Fermer",
+        hideCancelButton: true,
+        tone: "warning",
+      });
+    }
+  };
+
+  /** Menu d'actions partagé par les cartes et le tableau. */
+  const actionsFor = (product: Product): RowAction[] => [
+    {
+      key: "edit",
+      label: "Modifier",
+      icon: <Pencil className="h-4 w-4" />,
+      hidden: !canEdit,
+      onSelect: () => router.push(`/dashboard/catalogue/new?id=${product.id}`),
+    },
+    {
+      key: "delete",
+      label: "Supprimer",
+      icon: <Trash2 className="h-4 w-4" />,
+      danger: true,
+      separatorBefore: true,
+      hidden: !canDelete,
+      onSelect: () => void handleDelete(product),
+    },
+  ];
+
+  // Lecture complète (cartes) ou paginée (tableau) — lot L1-bis
+  const [view, setView] = useViewPreference("catalogue");
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [sort, setSort] = useState<SortState>(NO_SORT);
+  const [page, setPage] = useState(1);
+
+  const { data: productPage, isLoading: isLoadingPage } = useProductsPage({
+    page,
+    pageSize: PAGE_SIZE,
+    search: debouncedSearch,
+    sort: sort.key,
+    order: sort.direction,
+    enabled: view === "table",
+  });
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [sort.key, sort.direction]);
+
+  const rows = productPage?.items ?? [];
+  const total = productPage?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  const columns: EntityColumn<Product>[] = [
+    {
+      key: "reference",
+      header: "Référence",
+      sortable: true,
+      render: (product) => (
+        <span className="font-mono text-small text-muted">{product.reference}</span>
+      ),
+    },
+    {
+      key: "name",
+      header: "Produit",
+      sortable: true,
+      render: (product) => (
+        <div className="flex items-center gap-2.5">
+          <ProductThumb
+            productId={product.id}
+            imageKey={product.image_key}
+            alt={product.name}
+            className="h-9 w-9 rounded-control bg-subtle"
+            iconClassName="h-4 w-4"
+          />
+          <div className="min-w-0">
+            <p className="truncate text-body font-medium text-ink">{product.name}</p>
+            {product.brand && (
+              <p className="truncate text-tiny text-faint">{product.brand}</p>
+            )}
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: "sale_mode",
+      header: "Vente",
+      render: (product) => {
+        const mode = SALE_MODE_LABELS[product.sale_mode ?? "unit"];
+        return (
+          <span className={cn("inline-flex rounded-chip px-2 py-0.5 text-micro font-medium", mode.cls)}>
+            {mode.label}
+          </span>
+        );
+      },
+    },
+    {
+      key: "stock",
+      header: "Stock",
+      align: "right",
+      render: (product) => {
+        const qty = stockByProduct.get(product.id);
+        if (qty === undefined) return <span className="text-faint">—</span>;
+        return (
+          <span
+            className={cn(
+              "tabular-nums",
+              qty <= 0 ? "font-medium text-danger" : "text-ink",
+            )}
+          >
+            {formatNumber(qty)}
+          </span>
+        );
+      },
+    },
+    {
+      key: "selling_price",
+      header: "Prix de vente",
+      align: "right",
+      sortable: true,
+      render: (product) => {
+        const unit = product.sale_unit_id ? unitById.get(product.sale_unit_id) : undefined;
+        return (
+          <span className="tabular-nums text-ink">
+            {product.sell_by_length
+              ? `${formatCurrency(product.price_per_meter ?? 0)}/ml`
+              : `${formatCurrency(product.selling_price ?? 0)}${
+                  unit ? ` / ${unit.code.toLowerCase()}` : ""
+                }`}
+          </span>
+        );
+      },
+    },
+  ];
 
   const handleScanLookup = async (code: string) => {
     try {
@@ -84,8 +272,8 @@ export default function CataloguePage() {
     <div className="space-y-8">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-[28px] font-semibold leading-tight text-ink">Catalogue</h1>
-          <p className="text-sm text-muted">
+          <h1 className="text-page font-semibold leading-tight text-ink">Catalogue</h1>
+          <p className="text-body text-muted">
             Le mode de vente est défini par la catégorie
           </p>
         </div>
@@ -95,6 +283,7 @@ export default function CataloguePage() {
             onScan={handleScanLookup}
             autoOpen={autoScan}
           />
+          <ViewSwitcher value={view} onChange={setView} />
           <ExportButton endpoint="/catalogue/products/export" fallbackName="produits" />
           <Button
             variant="outline"
@@ -123,10 +312,34 @@ export default function CataloguePage() {
       />
 
       {scanMsg && (
-        <div className="rounded-md bg-amber-50 p-3 text-sm text-amber-700">{scanMsg}</div>
+        <div className="rounded-control bg-warning-soft p-3 text-body text-warning">{scanMsg}</div>
       )}
 
-      {isLoading ? (
+      {view === "table" ? (
+        <EntityTable
+          columns={columns}
+          rows={rows}
+          rowKey={(product) => product.id}
+          loading={isLoadingPage}
+          emptyLabel="Aucun produit ne correspond à cette recherche."
+          onRowClick={(product) => router.push(`/dashboard/catalogue/${product.id}`)}
+          rowActions={(product) => (
+            <RowActions
+              label={`Actions pour ${product.name}`}
+              actions={actionsFor(product)}
+            />
+          )}
+          sort={sort}
+          onSortChange={setSort}
+          search={search}
+          onSearchChange={setSearch}
+          searchPlaceholder="Rechercher une référence ou un nom…"
+          page={page}
+          pageCount={pageCount}
+          total={total}
+          onPageChange={setPage}
+        />
+      ) : isLoading ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {Array.from({ length: 8 }).map((_, i) => (
             <div key={i} className="h-[228px] animate-pulse rounded-card bg-subtle" />
@@ -152,21 +365,32 @@ export default function CataloguePage() {
             const qty = stockByProduct.get(p.id);
             const tracked = qty !== undefined;
             const out = tracked && qty <= 0;
+            const unit = p.sale_unit_id ? unitById.get(p.sale_unit_id) : undefined;
             return (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => router.push(`/dashboard/catalogue/${p.id}`)}
-                className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 text-left transition-colors hover:border-primary/40"
-              >
-                {/* Miniature + etat de disponibilite (stock reel) */}
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-control bg-subtle">
-                    <Package className="h-6 w-6 text-muted" />
-                  </div>
+              <div key={p.id} className="relative">
+                {/* Actions rapides : modifer / supprimer, sans quitter la liste */}
+                <div className="absolute right-1.5 top-1.5 z-10">
+                  <RowActions
+                    label={`Actions pour ${p.name}`}
+                    actions={actionsFor(p)}
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => router.push(`/dashboard/catalogue/${p.id}`)}
+                  className="flex h-full w-full flex-col gap-3 rounded-card border border-line bg-surface p-4 text-left transition-colors hover:border-primary/40"
+                >
+                  {/* Miniature + etat de disponibilite (stock reel) */}
+                  <div className="flex items-start justify-between gap-2 pr-9">
+                  <ProductThumb
+                    productId={p.id}
+                    imageKey={p.image_key}
+                    alt={p.name}
+                    className="h-14 w-14 rounded-control bg-subtle"
+                  />
                   <span
                     className={cn(
-                      "inline-flex shrink-0 items-center gap-1 rounded-chip px-2 py-0.5 text-[10px] font-medium",
+                      "inline-flex shrink-0 items-center gap-1 rounded-chip px-2 py-0.5 text-micro font-medium",
                       !tracked
                         ? "bg-subtle text-muted"
                         : out
@@ -192,16 +416,16 @@ export default function CataloguePage() {
 
                 {/* Identification : reference, designation, badges */}
                 <div className="min-w-0">
-                  <p className="truncate text-[10px] uppercase tracking-wide text-faint">
+                  <p className="truncate text-micro uppercase tracking-wide text-faint">
                     {p.reference}
                   </p>
-                  <p className="mt-0.5 line-clamp-2 text-[14px] font-semibold leading-snug text-ink">
+                  <p className="mt-0.5 line-clamp-2 text-body font-semibold leading-snug text-ink">
                     {p.name}
                   </p>
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                     <span
                       className={cn(
-                        "rounded-chip px-2 py-0.5 text-[10px] font-medium",
+                        "rounded-chip px-2 py-0.5 text-micro font-medium",
                         sm?.cls ?? "bg-subtle text-muted",
                       )}
                     >
@@ -210,7 +434,7 @@ export default function CataloguePage() {
                     {storage && (
                       <span
                         className={cn(
-                          "rounded-chip px-2 py-0.5 text-[10px] font-medium",
+                          "rounded-chip px-2 py-0.5 text-micro font-medium",
                           storage.cls,
                         )}
                       >
@@ -218,7 +442,7 @@ export default function CataloguePage() {
                       </span>
                     )}
                     {p.variants_count ? (
-                      <span className="rounded-chip bg-primary-soft px-2 py-0.5 text-[10px] font-medium text-primary">
+                      <span className="rounded-chip bg-primary-soft px-2 py-0.5 text-micro font-medium text-primary">
                         {p.variants_count} variante
                         {p.variants_count > 1 ? "s" : ""}
                       </span>
@@ -229,22 +453,24 @@ export default function CataloguePage() {
                 {/* Prix + quantite en stock */}
                 <div className="mt-auto flex items-end justify-between gap-3 border-t border-line pt-3">
                   <div>
-                    <p className="text-[10px] uppercase tracking-[0.08em] text-muted">
+                    <p className="text-micro uppercase tracking-[0.08em] text-muted">
                       Prix
                     </p>
-                    <p className="text-[15px] font-semibold tabular-nums text-ink">
+                    <p className="text-title font-semibold tabular-nums text-ink">
                       {p.sell_by_length
                         ? `${formatCurrency(p.price_per_meter ?? 0)}/ml`
-                        : formatCurrency(p.selling_price ?? 0)}
+                        : `${formatCurrency(p.selling_price ?? 0)}${
+                            unit ? ` / ${unit.code.toLowerCase()}` : ""
+                          }`}
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className="text-[10px] uppercase tracking-[0.08em] text-muted">
+                    <p className="text-micro uppercase tracking-[0.08em] text-muted">
                       En stock
                     </p>
                     <p
                       className={cn(
-                        "text-[15px] font-semibold tabular-nums",
+                        "text-title font-semibold tabular-nums",
                         out ? "text-danger" : "text-ink",
                       )}
                     >
@@ -252,7 +478,8 @@ export default function CataloguePage() {
                     </p>
                   </div>
                 </div>
-              </button>
+                </button>
+              </div>
             );
           })}
         </div>

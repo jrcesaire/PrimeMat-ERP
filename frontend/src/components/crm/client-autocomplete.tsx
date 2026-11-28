@@ -11,7 +11,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { UserPlus, PencilLine } from "lucide-react";
+import { CheckCircle2, UserPlus, PencilLine } from "lucide-react";
 import { apiClient } from "@/lib/api/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -116,9 +116,15 @@ export function ClientAutocomplete({
     setOpen(false);
   };
 
+  /** Un contact est déjà choisi : plus aucune proposition de création. */
+  const selected = value !== null;
+
 
   const createPartner = async (detailed: boolean) => {
     if (!query.trim() || busy) return;
+    // Garde-fou : un client sélectionné ne doit jamais être recréé (le nom
+    // déjà porté par la fiche ne doit pas générer un doublon).
+    if (value !== null) return;
     setBusy(true);
     try {
       const res = await apiClient.post("/crm/partners", {
@@ -171,7 +177,16 @@ export function ClientAutocomplete({
     <div ref={boxRef} className="relative">
       <Input
         value={query}
-        onChange={(e) => setQuery(e.target.value)}
+        onChange={(e) => {
+          const next = e.target.value;
+          setQuery(next);
+          // Modifier le texte après sélection invalide le choix : l'utilisateur
+          // peut alors créer ou choisir un autre contact.
+          if (value !== null && next !== selectedName) {
+            onChange(null);
+            setSelectedName(null);
+          }
+        }}
         onFocus={() => {
           if (query.trim().length >= 2) {
             setOpen(true);
@@ -187,77 +202,86 @@ export function ClientAutocomplete({
         placeholder="Tapez le nom du client…"
       />
       {open && (
-        <div className="absolute z-20 mt-1 w-full rounded-md border border-line bg-surface shadow-lg">
+        <div className="absolute z-20 mt-1 w-full rounded-control border border-line bg-surface shadow-lg">
           {results.length > 0 ? (
             results.map((p) => (
               <button
                 key={p.id}
                 type="button"
                 onClick={() => select(p)}
-                className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-subtle"
+                className="flex w-full items-center justify-between px-3 py-2 text-left text-body hover:bg-subtle"
               >
                 <span className="font-medium text-ink">{p.name}</span>
-                <span className="text-xs text-muted">{p.phone ?? ""}</span>
+                <span className="text-small text-muted">{p.phone ?? ""}</span>
               </button>
             ))
           ) : (
-            <div className="px-3 py-2 text-xs text-faint">
+            <div className="px-3 py-2 text-small text-faint">
               Aucun client trouvé
             </div>
           )}
           <div className="border-t border-line p-2">
-            <Button
-              size="sm"
-              className="flex w-full items-center gap-2"
-              disabled={busy}
-              onClick={() => createPartner(false)}
-            >
-              <UserPlus className="h-4 w-4" />
-              {query.trim()
-                ? `Créer « ${query.trim()} » et continuer le devis`
-                : "Créer un client et continuer le devis"}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              className="mt-2 flex w-full items-center gap-2"
-              disabled={busy}
-              onClick={() => createPartner(true)}
-            >
-              <PencilLine className="h-4 w-4" />
-              Créer et compléter le contact
-            </Button>
+            {selected ? (
+              <p className="flex items-center gap-2 px-1 py-1 text-small text-success">
+                <CheckCircle2 className="h-4 w-4" />
+                <span className="truncate">{selectedName} sélectionné</span>
+              </p>
+            ) : (
+              <>
+                <Button
+                  size="sm"
+                  className="flex w-full items-center gap-2"
+                  disabled={busy}
+                  onClick={() => createPartner(false)}
+                >
+                  <UserPlus className="h-4 w-4" />
+                  {query.trim()
+                    ? `Créer « ${query.trim()} » et continuer le devis`
+                    : "Créer un client et continuer le devis"}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="mt-2 flex w-full items-center gap-2"
+                  disabled={busy}
+                  onClick={() => createPartner(true)}
+                >
+                  <PencilLine className="h-4 w-4" />
+                  Créer et compléter le contact
+                </Button>
+              </>
+            )}
           </div>
         </div>
       )}
 
       {editing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="w-full max-w-md rounded-lg bg-surface p-5 shadow-xl">
-            <h3 className="mb-4 text-lg font-semibold text-ink">
+          <div className="w-full max-w-md rounded-card bg-surface p-5 shadow-xl">
+            <h3 className="mb-4 text-title font-semibold text-ink">
               Compléter le contact
             </h3>
             <div className="space-y-3">
               <div>
-                <label className="mb-1 block text-xs font-medium text-muted">Nom</label>
+                <label className="mb-1 block text-small font-medium text-muted">Nom</label>
                 <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-muted">Téléphone</label>
+                  <label className="mb-1 block text-small font-medium text-muted">Téléphone</label>
                   <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-muted">E-mail</label>
+                  <label className="mb-1 block text-small font-medium text-muted">E-mail</label>
                   <Input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
                 </div>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-muted">Adresse</label>
+                <label className="mb-1 block text-small font-medium text-muted">Adresse</label>
                 <Input value={form.line_1} onChange={(e) => setForm({ ...form, line_1: e.target.value })} placeholder="Rue, quartier…" />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-muted">Ville</label>
+                <label className="mb-1 block text-small font-medium text-muted">Ville</label>
                 <Input value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
               </div>
             </div>

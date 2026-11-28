@@ -24,6 +24,62 @@ export function usePartners(role?: string) {
   });
 }
 
+/**
+ * Liste paginée de partenaires (lot L1-bis).
+ *
+ * `usePartners()` reste utilisée par les écrans qui veulent toute la liste
+ * (sélecteurs, tableaux de bord) ; cette version sert au tableau : total dans
+ * `X-Total-Count`, tri et recherche délégués au serveur.
+ */
+export function usePartnersPage({
+  page = 1,
+  pageSize = 20,
+  role,
+  search,
+  sort,
+  order = "asc",
+  enabled = true,
+}: {
+  page?: number;
+  pageSize?: number;
+  role?: string;
+  search?: string;
+  sort?: string | null;
+  order?: "asc" | "desc";
+  /** Ne lance la requête qu'en mode tableau. */
+  enabled?: boolean;
+} = {}) {
+  return useQuery({
+    queryKey: [
+      CRM_KEYS.partners,
+      "page",
+      page,
+      pageSize,
+      role ?? "",
+      search ?? "",
+      sort ?? "",
+      order,
+    ],
+    queryFn: async (): Promise<{ items: Partner[]; total: number }> => {
+      const params: Record<string, string | number> = {
+        skip: (page - 1) * pageSize,
+        limit: pageSize,
+      };
+      if (role) params.role = role;
+      if (search && search.trim().length >= 2) params.search = search.trim();
+      if (sort) {
+        params.sort = sort;
+        params.order = order;
+      }
+      const res = await apiClient.get("/crm/partners", { params });
+      const items = res.data as Partner[];
+      const raw = Number(res.headers["x-total-count"]);
+      return { items, total: Number.isFinite(raw) ? raw : items.length };
+    },
+    enabled,
+  });
+}
+
 export function usePartner(partnerId: number) {
   return useQuery({
     queryKey: [CRM_KEYS.partners, partnerId],
@@ -81,6 +137,25 @@ export function useUpdatePartner() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [CRM_KEYS.partners] });
+    },
+  });
+}
+
+/**
+ * Supprime un contact (204).
+ *
+ * Le serveur peut refuser (409) lorsqu'un document est rattaché au partenaire :
+ * l'appelant doit afficher le message renvoyé par l'API.
+ */
+export function useDeletePartner() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number): Promise<void> => {
+      await apiClient.delete(`/crm/partners/${id}`);
+    },
+    onSuccess: (_d, id) => {
+      queryClient.invalidateQueries({ queryKey: [CRM_KEYS.partners] });
+      queryClient.removeQueries({ queryKey: [CRM_KEYS.partners, id] });
     },
   });
 }
