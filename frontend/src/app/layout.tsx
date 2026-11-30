@@ -20,8 +20,9 @@ const openSans = Open_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "ERP Matériaux de Construction",
-  description: "ERP modulaire pour la gestion, le négoce et la distribution de matériaux de construction",
+  title: "GEA ERP",
+  description:
+    "GEA ERP — gestion commerciale, stock, achats, facturation et comptabilité",
 };
 
 export default function RootLayout({

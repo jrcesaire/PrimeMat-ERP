@@ -1,8 +1,7 @@
 """
-ERP Matériaux de Construction — Backend.
+GEA ERP — Backend.
 
-ERP modulaire pour la gestion, le négoce et la distribution
-de matériaux de construction.
+ERP de gestion de GEA : ventes, stock, achats, facturation, comptabilité.
 """
 
 __version__ = "0.1.0"

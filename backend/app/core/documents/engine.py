@@ -1087,7 +1087,7 @@ class DocumentEngine:
             writer.add_metadata(
                 {
                     "/Title": str(title),
-                    "/Producer": "ERP Matériaux de construction",
+                    "/Producer": "GEA ERP",
                 }
             )
             tmp = pdf_path + ".meta"

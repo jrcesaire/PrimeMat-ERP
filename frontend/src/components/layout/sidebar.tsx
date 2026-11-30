@@ -202,7 +202,7 @@ export function Sidebar({ collapsed = false }: { collapsed?: boolean }) {
           )}
           {!collapsed && (
             <span className="truncate text-title font-bold tracking-tight text-ink">
-              {company?.name ?? "ERP Matériaux"}
+              {company?.name ?? "GEA ERP"}
             </span>
           )}
         </div>
@@ -249,7 +249,7 @@ export function Sidebar({ collapsed = false }: { collapsed?: boolean }) {
 
       {!collapsed && (
         <div className="border-t border-line px-4 py-3 text-micro text-faint">
-          {company?.name ?? "ERP"} · Gestion multimodulaire
+          {company?.name ?? "GEA ERP"} · Gestion multimodulaire
         </div>
       )}
     </div>

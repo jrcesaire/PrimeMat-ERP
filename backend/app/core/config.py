@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     # ------------------------------------------------------------------ #
     # Application
     # ------------------------------------------------------------------ #
-    app_name: str = "ERP Matériaux de Construction"
+    app_name: str = "GEA ERP"
     app_version: str = "0.1.0"
     debug: bool = False
     environment: Literal["development", "staging", "production"] = "development"
