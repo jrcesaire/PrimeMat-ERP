@@ -7,14 +7,18 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { Layers, PenLine, Undo2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useConfirm } from "@/components/ui/confirm";
 import {
   useCreatePartner,
   usePartner,
+  useRestorePartnerOverride,
   useUpdatePartner,
 } from "@/hooks/useCRM";
+import { canRestoreGroupVersion, socleState } from "@/lib/socle";
 
 export default function NewContactPage() {
   return (
@@ -30,6 +34,8 @@ function NewContactPageInner() {
   const editId = Number(searchParams.get("id")) || null;
   const createPartner = useCreatePartner();
   const updatePartner = useUpdatePartner();
+  const restorePartner = useRestorePartnerOverride();
+  const confirm = useConfirm();
   const { data: existing } = usePartner(editId ?? 0);
 
   const isEdit = !!editId;
@@ -41,6 +47,29 @@ function NewContactPageInner() {
   const [isSupplier, setIsSupplier] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+
+  /** « Rétablir la version groupe » (D-06) : supprime la personnalisation. */
+  const handleRestore = async () => {
+    if (!editId) return;
+    const { confirmed } = await confirm({
+      title: "Rétablir la version groupe ?",
+      description:
+        "Votre personnalisation sera définitivement supprimée : cet " +
+        "établissement reverra la fiche partagée du groupe.",
+      confirmLabel: "Rétablir",
+      cancelLabel: "Annuler",
+      tone: "warning",
+    });
+    if (!confirmed) return;
+    try {
+      await restorePartner.mutateAsync(editId);
+      router.push("/dashboard/contacts");
+    } catch {
+      setError(
+        "Rétablissement impossible : réessayez ou contactez un administrateur.",
+      );
+    }
+  };
 
   // Pré-remplissage en mode édition (une seule fois)
   useEffect(() => {
@@ -90,6 +119,40 @@ function NewContactPageInner() {
         </h1>
         <p className="text-body text-muted">Client ou fournisseur</p>
       </div>
+
+      {/* Socle partagé (D-06) : la nature de la fiche est annoncée avant toute
+          saisie — modifier une fiche du groupe crée une version locale. */}
+      {isEdit && socleState(existing) === "group" && (
+        <div className="flex items-start gap-2 rounded-control bg-info-soft p-3 text-body text-info">
+          <Layers className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            Fiche partagée par tous les établissements. Enregistrer créera une
+            version propre à votre établissement : la fiche du groupe restera
+            inchangée pour les autres sites.
+          </span>
+        </div>
+      )}
+
+      {isEdit && canRestoreGroupVersion(existing) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-primary-soft p-3 text-body text-primary">
+          <span className="flex items-start gap-2">
+            <PenLine className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              Version personnalisée pour votre établissement. Les autres sites
+              voient toujours la fiche du groupe.
+            </span>
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void handleRestore()}
+            disabled={restorePartner.isPending}
+          >
+            <Undo2 className="mr-1 h-4 w-4" />
+            Rétablir la version groupe
+          </Button>
+        </div>
+      )}
 
       <Card className="space-y-4 p-4">
         {error && <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>}

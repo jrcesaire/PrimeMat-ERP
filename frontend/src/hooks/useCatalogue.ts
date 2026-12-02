@@ -224,6 +224,25 @@ export function useDeleteProduct() {
   });
 }
 
+/**
+ * « Rétablir la version groupe » (D-06).
+ *
+ * Supprime la surcharge locale d'un article : le produit redevient celui du
+ * socle, partagé par tous les établissements.
+ */
+export function useRestoreProductOverride() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number): Promise<void> => {
+      await apiClient.delete(`/catalogue/products/${id}/override`);
+    },
+    onSuccess: (_d, id) => {
+      queryClient.invalidateQueries({ queryKey: [CATALOGUE_KEYS.products] });
+      queryClient.removeQueries({ queryKey: [CATALOGUE_KEYS.products, id] });
+    },
+  });
+}
+
 /** Téléverse l'image principale du produit (JPEG/PNG/WebP, ≤ 5 Mo). */
 export function useUploadProductImage() {
   const queryClient = useQueryClient();

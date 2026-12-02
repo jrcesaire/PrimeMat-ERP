@@ -142,10 +142,31 @@ export function useUpdatePartner() {
 }
 
 /**
+ * « Rétablir la version groupe » (D-06).
+ *
+ * Supprime la surcharge locale d'un tiers : la fiche redevient celle du socle,
+ * partagée par tous les établissements.
+ */
+export function useRestorePartnerOverride() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number): Promise<void> => {
+      await apiClient.delete(`/crm/partners/${id}/override`);
+    },
+    onSuccess: (_d, id) => {
+      queryClient.invalidateQueries({ queryKey: [CRM_KEYS.partners] });
+      queryClient.removeQueries({ queryKey: [CRM_KEYS.partners, id] });
+    },
+  });
+}
+
+/**
  * Supprime un contact (204).
  *
- * Le serveur peut refuser (409) lorsqu'un document est rattaché au partenaire :
- * l'appelant doit afficher le message renvoyé par l'API.
+ * Le serveur peut refuser (409) lorsqu'un document est rattaché au partenaire,
+ * ou lorsque la fiche appartient au socle partagé (il faut alors la
+ * personnaliser puis retirer la personnalisation) : l'appelant affiche le
+ * message renvoyé par l'API.
  */
 export function useDeletePartner() {
   const queryClient = useQueryClient();

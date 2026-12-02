@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, Package, Pencil, Plus, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Package, Pencil, Plus, Trash2, Undo2, Upload } from "lucide-react";
 import { BarcodeScanner } from "@/components/catalogue/barcode-scanner";
 import { apiClient, handleApiError } from "@/lib/api/client";
 import { attachHidScanner } from "@/lib/hid-scanner";
@@ -21,6 +21,7 @@ import { ViewSwitcher } from "@/components/ui/view-switcher";
 import { ImportDialog } from "@/components/shared/import-dialog";
 import { ExportButton } from "@/components/shared/export-button";
 import { RowActions, type RowAction } from "@/components/shared/row-actions";
+import { SocleBadge } from "@/components/shared/socle-badge";
 import { useConfirm } from "@/components/ui/confirm";
 import { usePermission } from "@/hooks/useAuth";
 import {
@@ -28,8 +29,10 @@ import {
   useDeleteProduct,
   useProducts,
   useProductsPage,
+  useRestoreProductOverride,
   useUnits,
 } from "@/hooks/useCatalogue";
+import { canRestoreGroupVersion } from "@/lib/socle";
 import { useStockLevels } from "@/hooks/useStock";
 import { useViewPreference } from "@/hooks/useViewPreference";
 import { ProductThumb } from "@/components/catalogue/product-thumb";
@@ -86,6 +89,37 @@ export default function CataloguePage() {
   const canEdit = can("product:edit");
   const canDelete = can("product:delete");
   const deleteProduct = useDeleteProduct();
+  const restoreProduct = useRestoreProductOverride();
+
+  /**
+   * « Rétablir la version groupe » (D-06) : la personnalisation de cet
+   * établissement est supprimée, l'article partagé redevient visible.
+   */
+  const handleRestore = async (product: Product) => {
+    const { confirmed } = await confirm({
+      title: `Rétablir la version groupe de « ${product.name} » ?`,
+      description:
+        "Votre personnalisation sera définitivement supprimée : cet " +
+        "établissement reverra l'article du groupe. Les autres sites ne sont " +
+        "pas concernés.",
+      confirmLabel: "Rétablir",
+      cancelLabel: "Annuler",
+      tone: "warning",
+    });
+    if (!confirmed) return;
+    try {
+      await restoreProduct.mutateAsync(product.id);
+    } catch (error: unknown) {
+      const { message } = handleApiError(error);
+      await confirm({
+        title: "Rétablissement impossible",
+        description: message,
+        confirmLabel: "Fermer",
+        hideCancelButton: true,
+        tone: "warning",
+      });
+    }
+  };
 
   const handleDelete = async (product: Product) => {
     const { confirmed } = await confirm({
@@ -120,6 +154,14 @@ export default function CataloguePage() {
       icon: <Pencil className="h-4 w-4" />,
       hidden: !canEdit,
       onSelect: () => router.push(`/dashboard/catalogue/new?id=${product.id}`),
+    },
+    {
+      // D-06 : uniquement sur un article personnalisé par l'établissement.
+      key: "restore",
+      label: "Rétablir la version groupe",
+      icon: <Undo2 className="h-4 w-4" />,
+      hidden: !canEdit || !canRestoreGroupVersion(product),
+      onSelect: () => void handleRestore(product),
     },
     {
       key: "delete",
@@ -192,6 +234,7 @@ export default function CataloguePage() {
               <p className="truncate text-tiny text-faint">{product.brand}</p>
             )}
           </div>
+          <SocleBadge row={product} />
         </div>
       ),
     },
@@ -447,6 +490,7 @@ export default function CataloguePage() {
                         {p.variants_count > 1 ? "s" : ""}
                       </span>
                     ) : null}
+                    <SocleBadge row={p} />
                   </div>
                 </div>
 

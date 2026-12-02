@@ -10,7 +10,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Mail, Pencil, Phone, Trash2, Upload, Users } from "lucide-react";
+import { Mail, Pencil, Phone, Trash2, Undo2, Upload, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { EntityTable, type EntityColumn } from "@/components/ui/entity-table";
@@ -18,9 +18,17 @@ import { ViewSwitcher } from "@/components/ui/view-switcher";
 import { ImportDialog } from "@/components/shared/import-dialog";
 import { ExportButton } from "@/components/shared/export-button";
 import { RowActions, type RowAction } from "@/components/shared/row-actions";
+import { SocleBadge } from "@/components/shared/socle-badge";
 import { useConfirm } from "@/components/ui/confirm";
 import { usePermission } from "@/hooks/useAuth";
-import { CRM_KEYS, useDeletePartner, usePartners, usePartnersPage } from "@/hooks/useCRM";
+import {
+  CRM_KEYS,
+  useDeletePartner,
+  usePartners,
+  usePartnersPage,
+  useRestorePartnerOverride,
+} from "@/hooks/useCRM";
+import { canRestoreGroupVersion } from "@/lib/socle";
 import { useViewPreference } from "@/hooks/useViewPreference";
 import { handleApiError } from "@/lib/api/client";
 import { NO_SORT, type SortState } from "@/lib/table";
@@ -119,6 +127,37 @@ export default function ContactsPage() {
   const canEdit = can("partner:edit");
   const canDelete = can("partner:delete");
   const deletePartner = useDeletePartner();
+  const restorePartner = useRestorePartnerOverride();
+
+  /**
+   * « Rétablir la version groupe » (D-06) : la personnalisation de cet
+   * établissement est supprimée, la fiche partagée redevient visible.
+   */
+  const handleRestore = async (partner: Partner) => {
+    const { confirmed } = await confirm({
+      title: `Rétablir la version groupe de « ${partner.name} » ?`,
+      description:
+        "Votre personnalisation sera définitivement supprimée : la fiche du " +
+        "groupe redevient celle que voit cet établissement. Les autres sites " +
+        "ne sont pas concernés.",
+      confirmLabel: "Rétablir",
+      cancelLabel: "Annuler",
+      tone: "warning",
+    });
+    if (!confirmed) return;
+    try {
+      await restorePartner.mutateAsync(partner.id);
+    } catch (error: unknown) {
+      const { message } = handleApiError(error);
+      await confirm({
+        title: "Rétablissement impossible",
+        description: message,
+        confirmLabel: "Fermer",
+        hideCancelButton: true,
+        tone: "warning",
+      });
+    }
+  };
 
   const handleDelete = async (partner: Partner) => {
     const { confirmed } = await confirm({
@@ -155,6 +194,14 @@ export default function ContactsPage() {
       onSelect: () => router.push(`/dashboard/contacts/new?id=${partner.id}`),
     },
     {
+      // D-06 : uniquement sur une fiche personnalisée par l'établissement.
+      key: "restore",
+      label: "Rétablir la version groupe",
+      icon: <Undo2 className="h-4 w-4" />,
+      hidden: !canEdit || !canRestoreGroupVersion(partner),
+      onSelect: () => void handleRestore(partner),
+    },
+    {
       key: "delete",
       label: "Supprimer",
       icon: <Trash2 className="h-4 w-4" />,
@@ -183,6 +230,7 @@ export default function ContactsPage() {
               <span className="block truncate text-tiny text-faint">{partner.code}</span>
             )}
           </span>
+          <SocleBadge row={partner} />
         </div>
       ),
     },
@@ -318,8 +366,9 @@ export default function ContactsPage() {
                   <p className="truncate text-body font-semibold text-ink">
                     {partner.name}
                   </p>
-                  <span className="mt-0.5 inline-flex">
+                  <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
                     <RoleChip role={partner.role} />
+                    <SocleBadge row={partner} />
                   </span>
                 </div>
               </div>

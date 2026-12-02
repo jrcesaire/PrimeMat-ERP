@@ -6,10 +6,20 @@ import { RowsSkeleton } from "@/components/ui/skeleton";
 
 import Link from "next/link";
 import { use } from "react";
-import { ArrowLeft, Pencil } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, Pencil, Undo2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { useProduct, useCategoryTree, useProductAttributes, useUnits } from "@/hooks/useCatalogue";
+import { useConfirm } from "@/components/ui/confirm";
+import { SocleBadge } from "@/components/shared/socle-badge";
+import {
+  useProduct,
+  useCategoryTree,
+  useProductAttributes,
+  useRestoreProductOverride,
+  useUnits,
+} from "@/hooks/useCatalogue";
+import { canRestoreGroupVersion } from "@/lib/socle";
 import { VariantsSection } from "@/components/catalogue/variants-section";
 import { ProductThumb } from "@/components/catalogue/product-thumb";
 import { formatCurrency } from "@/lib/utils";
@@ -63,6 +73,40 @@ export default function ProductDetailPage({
 }) {
   const { id: idParam } = use(params);
   const id = Number(idParam) || 0;
+  const router = useRouter();
+  const confirm = useConfirm();
+  const restoreProduct = useRestoreProductOverride();
+
+  /**
+   * « Rétablir la version groupe » (D-06) : la surcharge locale est supprimée,
+   * donc son identifiant n'existe plus — on revient à la liste, qui réaffiche
+   * l'article du groupe.
+   */
+  const handleRestore = async (name: string) => {
+    const { confirmed } = await confirm({
+      title: `Rétablir la version groupe de « ${name} » ?`,
+      description:
+        "Votre personnalisation sera définitivement supprimée : cet " +
+        "établissement reverra l'article du groupe. Les autres sites ne sont " +
+        "pas concernés.",
+      confirmLabel: "Rétablir",
+      cancelLabel: "Annuler",
+      tone: "warning",
+    });
+    if (!confirmed) return;
+    try {
+      await restoreProduct.mutateAsync(id);
+      router.push("/dashboard/catalogue");
+    } catch {
+      await confirm({
+        title: "Rétablissement impossible",
+        description: "Réessayez ou contactez un administrateur.",
+        confirmLabel: "Fermer",
+        hideCancelButton: true,
+        tone: "warning",
+      });
+    }
+  };
   const { data: product, isLoading } = useProduct(id);
   const { data: tree = [] } = useCategoryTree();
   const { data: attributes = [] } = useProductAttributes(id);
@@ -98,6 +142,7 @@ export default function ProductDetailPage({
             <ArrowLeft className="mr-1 inline h-4 w-4" /> Retour au catalogue
           </Link>
           <h1 className="mt-1 text-page font-semibold leading-tight text-ink">{product.name}</h1>
+          <SocleBadge row={product} className="mt-1" />
           <p className="text-body text-muted">
             {product.reference}
             {category ? ` · ${category.name}` : ""}
@@ -110,6 +155,24 @@ export default function ProductDetailPage({
           </Button>
         </Link>
       </div>
+
+      {canRestoreGroupVersion(product) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-primary-soft p-3 text-body text-primary">
+          <span>
+            Version personnalisée pour votre établissement. Les autres sites
+            voient toujours l&apos;article du groupe.
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void handleRestore(product.name)}
+            disabled={restoreProduct.isPending}
+          >
+            <Undo2 className="mr-1 h-4 w-4" />
+            Rétablir la version groupe
+          </Button>
+        </div>
+      )}
 
       <Card className="grid grid-cols-2 gap-6 p-4 sm:grid-cols-3">
         <div>

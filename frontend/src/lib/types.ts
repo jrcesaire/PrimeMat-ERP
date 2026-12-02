@@ -297,6 +297,10 @@ export interface Product {
   inventory_warehouse_id?: number | null;
   inventory_responsible_id?: number | null;
   company_id: number;
+  /** Socle partagé (D-06) : `null` = ligne du groupe, visible de tous les sites. */
+  agency_id?: number | null;
+  /** Identifiant de la ligne du socle dont cet enregistrement est la version locale. */
+  override_of_id?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -607,6 +611,10 @@ export interface Partner {
   updated_at: string;
   contacts: Contact[];
   addresses: PartnerAddress[];
+  /** Socle partagé (D-06) : `null` = fiche du groupe, visible de tous les sites. */
+  agency_id?: number | null;
+  /** Identifiant de la fiche du socle dont celle-ci est la version locale. */
+  override_of_id?: number | null;
 }
 
 export interface PartnerCreate {
