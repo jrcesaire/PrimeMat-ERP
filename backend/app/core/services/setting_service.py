@@ -307,7 +307,9 @@ DEFAULT_SETTINGS: dict[str, dict[str, Any]] = {
 }
 
 _CACHE_TTL = 60.0
-_CACHE: dict[tuple[int | None, str], tuple[float, Any]] = {}
+#: Cache par (entreprise, établissement, clé) — la portée fait partie de la clé
+#: depuis que les paramètres sont hiérarchiques (D-07).
+_CACHE: dict[tuple[int | None, int | None, str], tuple[float, Any]] = {}
 
 
 def clear_cache() -> None:
@@ -321,48 +323,100 @@ class SettingService:
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def get(self, key: str, default: Any = None) -> Any:
-        """Récupère la valeur d'un paramètre (cache + entreprise + global).
+    async def resolve(
+        self, key: str, default: Any = None
+    ) -> tuple[Any, tuple[int | None, int | None] | None]:
+        """Valeur **effective** d'un paramètre et portée de la règle retenue.
 
-        Le cache est indexé par ``(company_id, key)`` pour éviter qu'une
-        entreprise lise le paramètre (déjà chargé) d'une autre.
+        Cascade (D-07) : établissement → entreprise → global, la valeur la plus
+        spécifique l'emporte. Le second élément est le couple
+        ``(company_id, agency_id)`` de la ligne gagnante — ``agency_id`` non nul
+        signifie que l'établissement actif a sa propre valeur ; ``None`` signifie
+        qu'aucune règle n'existe (valeur par défaut du code).
         """
         # 1) Contexte tenant courant (défini par l'authentification)
-        from app.core.tenant import get_current_company
+        from app.core.tenant import get_current_agency, get_current_company
 
         cid = get_current_company()
+        aid = get_current_agency()
 
-        # 2) Cache par (entreprise, clé) — entrées expirées après ``_CACHE_TTL``
-        #    pour qu'une modification faite par un autre process (worker Celery,
-        #    second worker uvicorn) soit prise en compte sans redémarrage.
-        cache_key = (cid, key)
+        # 2) Cache par (entreprise, établissement, clé)
+        cache_key = (cid, aid, key)
         cached = _CACHE.get(cache_key)
         if cached is not None:
-            stored_at, stored_val = cached
+            stored_at, stored = cached
             if (time.monotonic() - stored_at) < _CACHE_TTL:
-                return stored_val
+                return stored
             _CACHE.pop(cache_key, None)
 
-        # 3) Lecture DB — filtrée par le listener multi-tenant
-        result = await self.session.execute(
-            select(Setting).where(Setting.key == key).order_by(Setting.company_id)
+        # 3) Lecture DB — la cascade est calculée ici : les filtres automatiques
+        #    masqueraient le niveau global (company_id nul).
+        from app.core.tenant import INCLUDE_ALL_AGENCIES, INCLUDE_ALL_TENANTS
+
+        rows = (
+            await self.session.execute(
+                select(Setting)
+                .where(Setting.key == key)
+                .execution_options(
+                    **{INCLUDE_ALL_TENANTS: True, INCLUDE_ALL_AGENCIES: True}
+                )
+            )
+        ).scalars().all()
+
+        row = self._pick(rows, cid, aid)
+        if row is None:
+            fallback = (
+                DEFAULT_SETTINGS[key]["value"]
+                if key in DEFAULT_SETTINGS
+                else default
+            )
+            result: tuple[Any, tuple[int | None, int | None] | None] = (
+                fallback,
+                None,
+            )
+        else:
+            value = self._deserialize(row.value, row.type)
+            if key == "doc_nomenclature":
+                # Point unique de normalisation : les consommateurs reçoivent
+                # toujours un dictionnaire, jamais une chaîne doublement encodée.
+                value = as_mapping(value)
+            result = (value, (row.company_id, row.agency_id))
+
+        _CACHE[cache_key] = (time.monotonic(), result)
+        return result
+
+    async def get(self, key: str, default: Any = None) -> Any:
+        """Valeur effective du paramètre (global → entreprise → établissement)."""
+        value, _ = await self.resolve(key, default)
+        return value
+
+    @staticmethod
+    def _pick(
+        rows: list[Setting], company_id: int | None, agency_id: int | None
+    ) -> Setting | None:
+        """Règle la plus spécifique visible dans le contexte (D-07).
+
+        Les lignes d'un autre établissement sont écartées ; celles d'une autre
+        entreprise aussi, sauf pour un superadministrateur (contexte ``None``),
+        qui conserve son accès à tout.
+        """
+        candidates = [
+            row
+            for row in rows
+            if (company_id is None or row.company_id in (None, company_id))
+            and (agency_id is None or row.agency_id in (None, agency_id))
+        ]
+        if not candidates:
+            return None
+        # Score : entreprise (+1), établissement (+2) → la surcharge du site
+        # l'emporte sur la règle de l'entreprise, qui l'emporte sur le global.
+        return max(
+            candidates,
+            key=lambda row: (
+                (row.company_id is not None) + (row.agency_id is not None),
+                row.id,
+            ),
         )
-        setting: Setting | None = result.scalars().first()
-
-        if setting is None:
-            if key in DEFAULT_SETTINGS:
-                val = DEFAULT_SETTINGS[key]["value"]
-                _CACHE[cache_key] = (time.monotonic(), val)
-                return val
-            return default
-
-        val = self._deserialize(setting.value, setting.type)
-        if key == "doc_nomenclature":
-            # Point unique de normalisation : les consommateurs reçoivent
-            # toujours un dictionnaire, jamais une chaîne doublement encodée.
-            val = as_mapping(val)
-        _CACHE[cache_key] = (time.monotonic(), val)
-        return val
 
     async def update(
         self,
@@ -372,12 +426,18 @@ class SettingService:
         is_public: bool | None = None,
         description: str | None = None,
         company_id: int | None = None,
+        agency_id: int | None = None,
     ) -> Setting | None:
-        """Met a jour un parametre existant (None si introuvable)."""
+        """Met a jour un parametre existant (None si introuvable).
+
+        ``agency_id`` cible une **surcharge d'établissement** (D-07) ; laissé à
+        ``None``, la mise à jour porte sur la règle de l'entreprise ou globale.
+        """
         result = await self.session.execute(
             select(Setting).where(
                 Setting.key == key,
                 Setting.company_id == company_id,
+                Setting.agency_id == agency_id,
             )
         )
         setting: Setting | None = result.scalars().first()
@@ -392,9 +452,7 @@ class SettingService:
             setting.description = description
         await self.session.commit()
         await self.session.refresh(setting)
-        # Invalide les entrées de cache de cette clé (toutes entreprises)
-        for ck in [k for k in _CACHE if k[1] == key]:
-            _CACHE.pop(ck, None)
+        self._clear_cache(key)
         return setting
 
     async def set(
@@ -405,13 +463,21 @@ class SettingService:
         is_public: bool = False,
         description: str | None = None,
         company_id: int | None = None,
+        agency_id: int | None = None,
     ) -> Setting:
-        """Crée ou met à jour un paramètre."""
+        """Crée ou met à jour un paramètre.
+
+        ``agency_id`` écrit une **surcharge d'établissement** (D-07) : le site
+        actif lira cette valeur, les autres continueront de lire la règle de
+        l'entreprise. Laissé à ``None``, la portée reste l'entreprise (ou le
+        global si ``company_id`` est nul).
+        """
         serialized = self._serialize(value, type)
         result = await self.session.execute(
             select(Setting).where(
                 Setting.key == key,
                 Setting.company_id == company_id,
+                Setting.agency_id == agency_id,
             )
         )
         setting: Setting | None = result.scalars().first()
@@ -423,6 +489,7 @@ class SettingService:
                 is_public=is_public,
                 description=description,
                 company_id=company_id,
+                agency_id=agency_id,
             )
             self.session.add(setting)
         else:
@@ -433,27 +500,69 @@ class SettingService:
                 setting.description = description
         await self.session.commit()
         await self.session.refresh(setting)
-        # Invalide les entrées de cache de cette clé (toutes entreprises)
-        for ck in [k for k in _CACHE if k[1] == key]:
-            _CACHE.pop(ck, None)
+        self._clear_cache(key)
         return setting
+
+    async def reset(
+        self,
+        key: str,
+        company_id: int | None = None,
+        agency_id: int | None = None,
+    ) -> bool:
+        """Supprime une règle **exactement** ciblée (D-07).
+
+        « Revenir au réglage du groupe » : supprime la surcharge de
+        l'établissement, la cascade reprend au niveau supérieur. Retourne
+        ``False`` si la règle n'existait pas.
+        """
+        result = await self.session.execute(
+            select(Setting).where(
+                Setting.key == key,
+                Setting.company_id == company_id,
+                Setting.agency_id == agency_id,
+            )
+        )
+        setting: Setting | None = result.scalars().first()
+        if setting is None:
+            return False
+        await self.session.delete(setting)
+        await self.session.commit()
+        self._clear_cache(key)
+        return True
+
+    @staticmethod
+    def _clear_cache(key: str) -> None:
+        """Invalide toutes les portées d'une clé (toutes entreprises/sites)."""
+        for ck in [k for k in _CACHE if k[2] == key]:
+            _CACHE.pop(ck, None)
 
     async def get_all(
         self,
         company_id: int | None = None,
         public_only: bool = False,
+        agency_id: int | None = None,
     ) -> dict[str, Any]:
-        """Retourne tous les paramètres sous forme de dictionnaire."""
-        stmt = select(Setting)
-        if company_id is not None:
-            stmt = stmt.where((Setting.company_id == company_id) | (Setting.company_id.is_(None)))
+        """Tous les paramètres **résolus** (cascade D-07), par clé."""
+        from app.core.tenant import INCLUDE_ALL_AGENCIES, INCLUDE_ALL_TENANTS
+
+        stmt = select(Setting).execution_options(
+            **{INCLUDE_ALL_TENANTS: True, INCLUDE_ALL_AGENCIES: True}
+        )
         if public_only:
             stmt = stmt.where(Setting.is_public.is_(True))
-        result = await self.session.execute(stmt.order_by(Setting.key))
+        rows = (await self.session.execute(stmt.order_by(Setting.key))).scalars().all()
+
+        by_key: dict[str, list[Setting]] = {}
+        for row in rows:
+            by_key.setdefault(row.key, []).append(row)
+
         output: dict[str, Any] = {}
-        for s in result.scalars().all():
-            value = self._deserialize(s.value, s.type)
-            output[s.key] = as_mapping(value) if s.key == "doc_nomenclature" else value
+        for key, candidates in by_key.items():
+            chosen = self._pick(candidates, company_id, agency_id)
+            if chosen is None:
+                continue
+            value = self._deserialize(chosen.value, chosen.type)
+            output[key] = as_mapping(value) if key == "doc_nomenclature" else value
         return output
 
     def _serialize(self, value: Any, type: str) -> str:

@@ -103,17 +103,17 @@ export function useSequences() {
 }
 
 /**
- * Code de numérotation de l'établissement actif (``YOP``).
+ * Établissement de la numérotation : identifiant et code court.
  *
  * Même requête que `useSequences` (clé partagée) : aucun appel supplémentaire.
  */
-export function useSequenceAgencyCode(): string {
+export function useSequenceScope(): { id: number | null; code: string } {
   const { data } = useQuery({
     queryKey: SEQUENCES_KEY,
     queryFn: fetchSequences,
-    select: (payload) => payload.agency_code,
+    select: (payload) => ({ id: payload.agency_id, code: payload.agency_code }),
   });
-  return data ?? "";
+  return data ?? { id: null, code: "" };
 }
 
 export const DEFAULT_NOMENCLATURE: DocNomenclature = {
@@ -150,27 +150,80 @@ export function asNomenclatureMap(value: unknown): NomenclatureMap {
   return data as NomenclatureMap;
 }
 
+/** Réponse de ``/core/settings/doc_nomenclature`` : valeur effective + portée. */
+interface NomenclaturePayload {
+  config: NomenclatureMap;
+  /** ``agency`` | ``company`` | ``global`` | ``default`` (aucune règle). */
+  scope: string;
+}
+
+async function fetchNomenclature(): Promise<NomenclaturePayload> {
+  const res = await apiClient.get("/core/settings/doc_nomenclature");
+  return {
+    config: asNomenclatureMap(res.data?.value),
+    scope: (res.data?.scope ?? "") as string,
+  };
+}
+
 export function useNomenclature() {
   return useQuery({
     queryKey: NOMENCLATURE_KEY,
-    queryFn: async (): Promise<NomenclatureMap> => {
-      const res = await apiClient.get("/core/settings/doc_nomenclature");
-      return asNomenclatureMap(res.data?.value);
-    },
+    queryFn: fetchNomenclature,
+    select: (payload) => payload.config,
   });
 }
 
+/**
+ * Niveau de la règle appliquée (D-07) : ``global``, ``company``, ``agency`` ou
+ * ``default`` (aucune règle en base, valeurs du code).
+ */
+export function useNomenclatureScope(): string {
+  const { data } = useQuery({
+    queryKey: NOMENCLATURE_KEY,
+    queryFn: fetchNomenclature,
+    select: (payload) => payload.scope,
+  });
+  return data ?? "";
+}
+
+/**
+ * Enregistre la nomenclature.
+ *
+ * ``agencyId`` renseigné → **surcharge de cet établissement** (D-07) ; omis, la
+ * règle écrite reste au niveau de l'entreprise.
+ */
 export function useSaveNomenclature() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (config: NomenclatureMap) => {
+    mutationFn: async ({
+      config,
+      agencyId,
+    }: {
+      config: NomenclatureMap;
+      agencyId?: number | null;
+    }) => {
       await apiClient.post("/core/settings/", {
         key: "doc_nomenclature",
         // Le service sérialise une seule fois les paramètres de type « json ».
         value: config,
         type: "json",
         is_public: true,
+        ...(agencyId ? { agency_id: agencyId } : {}),
       });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: NOMENCLATURE_KEY });
+      queryClient.invalidateQueries({ queryKey: SEQUENCES_KEY });
+    },
+  });
+}
+
+/** « Revenir au réglage du groupe » : supprime la surcharge du site (D-07). */
+export function useResetNomenclature() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (): Promise<void> => {
+      await apiClient.delete("/core/settings/doc_nomenclature/override");
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: NOMENCLATURE_KEY });

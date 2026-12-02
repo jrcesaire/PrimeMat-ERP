@@ -11,7 +11,7 @@ référentiels PRD/TRD/AFD/DBD/BSD/IPD ont été alignés en conséquence.
 | **D-04** | Consolidation | **Activatable** : le superadmin voit les rapports agrégés, peut isoler un ou plusieurs établissements sur son tableau de bord, avec une tuile « CA agrégé » et des cases à cocher par établissement | `reporting` : option `include_all_agencies` ; tableau de bord : filtre multi-établissement (phase 5) |
 | **D-05** | Isolation progressive | **A** — le périmètre s'étend par domaine, sans big-bang | Phase 1 = facturation/trésorerie/comptabilité (fait), phase 2 = ventes/achats/stock/livraison, phase 3 = socle surchargeable |
 | **D-06** | Écriture sur le socle | **A — copy-on-write** : éditer un tiers/produit hérité crée une surcharge locale | Phase 3 **livrée** : pastille « Groupe / Personnalisé » (listes Clients et Catalogue, fiches) et action « Rétablir la version groupe » |
-| **D-07** | Paramètres | **A — configuration hiérarchique** : global → entreprise → établissement, la valeur la plus spécifique gagne | `settings.agency_id` (phase 5) ; `SettingService.get` résoudra la cascade |
+| **D-07** | Paramètres | **A — configuration hiérarchique** : global → entreprise → établissement, la valeur la plus spécifique gagne | `settings.agency_id` + résolution dans `SettingService.resolve` ; unicité `(company, agency, key)` ; API `GET /settings/{key}` expose `scope` et `DELETE /settings/{key}/override` — **livrée** |
 | **D-08** | Paie | **B — centralisée** : la paie reste au niveau entreprise | Aucun `agency_id` sur `payroll_*` ; les bulletins ne sont pas filtrés par site |
 | **D-09** | Contrôle croisé | **B — rôle « Auditeur groupe »** en lecture seule sur tous les établissements | Permission `agency:view_all` + rôle système `group_auditor` (droits de consultation uniquement) |
 | **D-10** | Jetons antérieurs | **B — invalidation forcée** | `users.token_version` ; claim `tv` obligatoire dans les jetons ; un jeton sans `tv` ou avec une version périmée est refusé (`401`) |
@@ -30,12 +30,12 @@ référentiels PRD/TRD/AFD/DBD/BSD/IPD ont été alignés en conséquence.
 | Décision | Reste à faire | Phase |
 |---|---|---|
 | D-04 | Option `include_all_agencies` sur les rapports + tuile CA agrégé et filtre multi-sites | 5 |
-| D-07 | `settings.agency_id` + résolution hiérarchique | 5 |
 
-**D-03, D-05 et D-06 sont livrées** : numérotation par établissement
+**D-03, D-05, D-06 et D-07 sont livrées** : numérotation par établissement
 (`sequences.agency_id`, préfixe `short_code`), axe opérationnel (ventes, achats,
-livraison, stock) et socle surchargeable (tiers, catalogue) — voir phases 1 à 3
-de `06-IPD.md`.
+livraison, stock), socle surchargeable (tiers, catalogue) et paramètres
+hiérarchiques (global → entreprise → établissement) — voir phases 1 à 3 de
+`06-IPD.md`.
 
 ## Hypothèses de travail confirmées
 

@@ -13,10 +13,11 @@
 import { NumberInput } from "@/components/ui/number-input";
 
 import { useEffect, useState } from "react";
-import { Hash, Loader2 } from "lucide-react";
+import { Hash, Loader2, PenLine, Undo2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { useModuleStates } from "@/hooks/useModules";
 import {
   DEFAULT_NOMENCLATURE,
@@ -24,8 +25,10 @@ import {
   DOC_MODEL_LABELS,
   MODEL_MODULE,
   useNomenclature,
+  useNomenclatureScope,
+  useResetNomenclature,
   useSaveNomenclature,
-  useSequenceAgencyCode,
+  useSequenceScope,
   useSequences,
   previewReference,
   type DocNomenclature,
@@ -54,11 +57,16 @@ export function SequencesTab() {
     isError: stateUnavailable,
   } = useSequences();
   const { data: moduleStates } = useModuleStates();
-  // Code court de l'établissement actif : segment inséré dans les numéros.
-  const agencyCode = useSequenceAgencyCode();
+  // Établissement actif (code court + identifiant) et portée de la nomenclature.
+  const agency = useSequenceScope();
+  const agencyCode = agency.code;
+  const nomenclatureScope = useNomenclatureScope();
+  const resetNomenclature = useResetNomenclature();
   const save = useSaveNomenclature();
   const [draft, setDraft] = useState<Record<string, DocNomenclature>>({});
   const [saved, setSaved] = useState(false);
+  // D-07 : enregistrer la règle pour ce site plutôt que pour l'entreprise.
+  const [scopeToAgency, setScopeToAgency] = useState(false);
 
   useEffect(() => {
     if (config) setDraft({ ...config });
@@ -125,9 +133,21 @@ export function SequencesTab() {
       };
     }
     if (Object.keys(payload).length === 0) return;
-    await save.mutateAsync(payload);
+    await save.mutateAsync({
+      config: payload,
+      // Surcharge d'établissement si l'option est cochée (D-07), sinon règle
+      // d'entreprise/globale comme auparavant.
+      agencyId: scopeToAgency ? agency.id : null,
+    });
     setSaved(true);
     setTimeout(() => setSaved(false), 3000);
+  };
+
+  /** « Revenir au réglage du groupe » : supprime la surcharge du site. */
+  const handleResetScope = async () => {
+    setSaved(false);
+    await resetNomenclature.mutateAsync();
+    setScopeToAgency(false);
   };
 
   const loading = isLoading || loadingSequences;
@@ -156,6 +176,25 @@ export function SequencesTab() {
           <Hash className="h-3.5 w-3.5" />
           Numérotation de l&apos;établissement actif — code{" "}
           <span className="font-mono font-semibold">{agencyCode}</span>
+        </p>
+      )}
+      {nomenclatureScope === "agency" && (
+        <p className="mb-5 flex flex-wrap items-center gap-3 rounded-control bg-primary-soft px-3 py-2 text-small text-primary">
+          <PenLine className="h-3.5 w-3.5 shrink-0" />
+          <span>
+            Réglages propres à cet établissement
+            {agencyCode ? ` (${agencyCode})` : ""}. Les autres sites conservent la
+            règle du groupe.
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void handleResetScope()}
+            disabled={resetNomenclature.isPending}
+          >
+            <Undo2 className="mr-1 h-4 w-4" />
+            Revenir au réglage du groupe
+          </Button>
         </p>
       )}
       {stateUnavailable && (
@@ -282,10 +321,20 @@ export function SequencesTab() {
         </div>
       )}
 
-      <div className="mt-5 flex items-center gap-3">
+      <div className="mt-5 flex flex-wrap items-center gap-4">
         <Button onClick={handleSave} disabled={save.isPending || loading}>
           {save.isPending ? "Enregistrement…" : "Enregistrer les séquences"}
         </Button>
+        {agencyCode && (
+          <label className="flex items-center gap-2 text-body text-muted">
+            <Switch
+              checked={scopeToAgency}
+              onCheckedChange={setScopeToAgency}
+              label="Enregistrer pour cet établissement uniquement"
+            />
+            Enregistrer pour cet établissement uniquement
+          </label>
+        )}
         {saved && (
           <span className="text-body text-success">
             Séquences enregistrées ✓ — appliquées aux prochains numéros.

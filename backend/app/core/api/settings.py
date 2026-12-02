@@ -136,6 +136,9 @@ class SettingUpsert(BaseModel):
     is_public: bool = False
     description: str | None = None
     company_id: int | None = None
+    #: Renseigné → **surcharge propre à cet établissement** (D-07). Nul → règle
+    #: de l'entreprise (ou globale si ``company_id`` est nul aussi).
+    agency_id: int | None = None
 
 
 @router.get("/")
@@ -161,6 +164,7 @@ async def list_settings(
             "is_public": s.is_public,
             "description": s.description,
             "company_id": s.company_id,
+            "agency_id": s.agency_id,
         }
         for s in settings_list
     ]
@@ -423,24 +427,54 @@ async def get_setting(
     key: str,
     _: User = Depends(get_current_active_user),
 ):
-    """Retourne la valeur d'un paramètre par clé."""
+    """Valeur **effective** d'un paramètre et portée de la règle appliquée.
+
+    Cascade D-07 : la surcharge de l'établissement actif l'emporte sur la règle
+    de l'entreprise, elle-même prioritaire sur le paramètre global.
+    """
     from app.core.services.setting_service import SettingService
 
     svc = SettingService(session)
-    value = await svc.get(key)
+    value, scope = await svc.resolve(key)
     if value is None:
         raise HTTPException(status_code=404, detail=f"Paramètre '{key}' introuvable")
-    return {"key": key, "value": value}
+    company_id, agency_id = scope if scope else (None, None)
+    if agency_id is not None:
+        level = "agency"
+    elif company_id is not None:
+        level = "company"
+    elif scope is not None:
+        level = "global"
+    else:
+        level = "default"
+    return {
+        "key": key,
+        "value": value,
+        # ``scope`` = niveau de la règle retenue ; ``default`` = aucune règle en
+        # base, la valeur provient des réglages par défaut du code.
+        "scope": level,
+        "company_id": company_id,
+        "agency_id": agency_id,
+    }
 
 
 @router.post("/", status_code=status.HTTP_201_CREATED)
 async def create_setting(
     session: SessionDep,
     body: SettingUpsert,
-    _: User = Depends(require_permission("setting", "create")),
+    user: User = Depends(require_permission("setting", "create")),
 ):
-    """Crée ou met à jour un paramètre (body JSON — compatible longues valeurs)."""
+    """Crée ou met à jour un paramètre (body JSON — compatible longues valeurs).
+
+    ``agency_id`` renseigné → surcharge de l'établissement (D-07) ; l'entreprise
+    est alors déduite du contexte si elle n'est pas fournie.
+    """
     from app.core.services.setting_service import SettingService
+    from app.core.tenant import get_current_company
+
+    company_id = body.company_id
+    if body.agency_id is not None and company_id is None:
+        company_id = get_current_company() or user.company_id
 
     svc = SettingService(session)
     setting = await svc.set(
@@ -449,7 +483,8 @@ async def create_setting(
         body.type,
         body.is_public,
         body.description,
-        body.company_id,
+        company_id,
+        body.agency_id,
     )
     return setting
 
@@ -465,7 +500,45 @@ async def update_setting(
     from app.core.services.setting_service import SettingService
 
     svc = SettingService(session)
-    setting = await svc.update(key, body.value, body.type, body.is_public, body.description)
+    setting = await svc.update(
+        key,
+        body.value,
+        body.type,
+        body.is_public,
+        body.description,
+        body.company_id,
+        body.agency_id,
+    )
     if setting is None:
         raise HTTPException(status_code=404, detail=f"Paramètre '{key}' introuvable")
     return setting
+
+
+@router.delete("/{key}/override", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_setting_override(
+    session: SessionDep,
+    key: str,
+    user: User = Depends(require_permission("setting", "edit")),
+):
+    """« Revenir au réglage du groupe » : supprime la surcharge du site actif.
+
+    La cascade reprend alors au niveau entreprise (ou global). Aucune autre
+    portée n'est touchée : la règle du groupe reste en place pour les autres
+    établissements.
+    """
+    from app.core.services.setting_service import SettingService
+    from app.core.tenant import get_current_agency, get_current_company
+
+    agency_id = get_current_agency()
+    if agency_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Aucun établissement actif : aucune surcharge à supprimer",
+        )
+    company_id = get_current_company() or user.company_id
+    if not await SettingService(session).reset(key, company_id, agency_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Aucune surcharge de '{key}' pour cet établissement",
+        )
+    return None

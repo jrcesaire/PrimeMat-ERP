@@ -603,6 +603,98 @@ async def main() -> int:  # noqa: PLR0915
             str(yop_quote.get("last_number")),
         )
 
+        # ------------------------------------------------------------ #
+        # 11. Paramètres hiérarchiques (D-07)
+        # ------------------------------------------------------------ #
+        print("\n[11] Paramètres : global → entreprise → établissement")
+
+        probe = "d07_probe"
+        me = (await client.get("/api/v1/core/auth/me", headers=auth)).json()
+        company_id = me.get("company_id")
+        check("company_id du profil disponible", company_id is not None, str(company_id))
+
+        # 1) Niveau global (aucune portée).
+        r = await client.post(
+            "/api/v1/core/settings/",
+            headers=auth,
+            json={"key": probe, "value": "global", "type": "string"},
+        )
+        check("règle globale créée", r.status_code == 201, r.text[:200])
+        r = await client.get(f"/api/v1/core/settings/{probe}", headers=auth)
+        check(
+            "le paramètre global est lu",
+            r.json().get("value") == "global" and r.json().get("scope") == "global",
+            r.text[:200],
+        )
+
+        # 2) Niveau entreprise — plus spécifique, il prend la main.
+        r = await client.post(
+            "/api/v1/core/settings/",
+            headers=auth,
+            json={
+                "key": probe,
+                "value": "entreprise",
+                "type": "string",
+                "company_id": company_id,
+            },
+        )
+        check("règle d'entreprise créée", r.status_code == 201, r.text[:200])
+        r = await client.get(f"/api/v1/core/settings/{probe}", headers=auth)
+        check(
+            "le siège lit la règle de l'entreprise",
+            r.json().get("value") == "entreprise" and r.json().get("scope") == "company",
+            r.text[:200],
+        )
+
+        # 3) Surcharge propre à Yopougon — la plus spécifique.
+        r = await client.post(
+            "/api/v1/core/settings/",
+            headers=b_auth,
+            json={
+                "key": probe,
+                "value": "yopougon",
+                "type": "string",
+                "agency_id": agency_b,
+            },
+        )
+        check("surcharge d'établissement créée", r.status_code == 201, r.text[:200])
+
+        r = await client.get(f"/api/v1/core/settings/{probe}", headers=b_auth)
+        check(
+            "le site lit sa surcharge",
+            r.json().get("value") == "yopougon" and r.json().get("scope") == "agency",
+            r.text[:200],
+        )
+
+        r = await client.get(f"/api/v1/core/settings/{probe}", headers=auth)
+        check(
+            "la règle du groupe reste inchangée",
+            r.json().get("value") == "entreprise" and r.json().get("scope") == "company",
+            r.text[:200],
+        )
+
+        # Retour au réglage du groupe.
+        r = await client.delete(
+            f"/api/v1/core/settings/{probe}/override", headers=b_auth
+        )
+        check("suppression de la surcharge → 204", r.status_code == 204, r.text[:200])
+
+        r = await client.get(f"/api/v1/core/settings/{probe}", headers=b_auth)
+        check(
+            "le site retombe sur la règle de l'entreprise",
+            r.json().get("value") == "entreprise" and r.json().get("scope") == "company",
+            r.text[:200],
+        )
+
+        r = await client.delete(
+            f"/api/v1/core/settings/{probe}/override", headers=b_auth
+        )
+        check(
+            "plus de surcharge à supprimer → 404",
+            r.status_code == 404,
+            str(r.status_code),
+        )
+
     await engine.dispose()
     path = os.path.join(BACKEND, DB_NAME)
     if os.path.exists(path):
