@@ -32,6 +32,18 @@ PENDING_AGENCY_ALLOWED_SUFFIXES: tuple[str, ...] = (
     "/core/auth/refresh",
 )
 
+#: Préfixes d'*administration du groupe*, également ouverts avant le choix.
+#:
+#: Ces routes ne portent aucune donnée métier : elles décrivent la structure du
+#: groupe (établissements) et ses comptes. Elles sont déjà protégées par le RBAC
+#: (`agency:*`, `user:*`), pas par l'établissement actif — un administrateur
+#: doit donc pouvoir gérer le groupe depuis l'écran de sélection, notamment
+#: créer le site qu'il s'apprête à rejoindre.
+PENDING_AGENCY_ALLOWED_PREFIXES: tuple[str, ...] = (
+    f"{settings.api_v1_prefix}/core/agencies",
+    f"{settings.api_v1_prefix}/core/users",
+)
+
 
 def _agency_required() -> HTTPException:
     return HTTPException(
@@ -73,9 +85,14 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
 
-    # Choix d'établissement en attente : seules les routes de sélection passent.
+    # Choix d'établissement en attente : seules les routes de sélection et
+    # l'administration du groupe passent.
     if payload.get("pending_agency"):
-        if not request.url.path.endswith(PENDING_AGENCY_ALLOWED_SUFFIXES):
+        path = request.url.path
+        allowed = path.endswith(PENDING_AGENCY_ALLOWED_SUFFIXES) or path.startswith(
+            PENDING_AGENCY_ALLOWED_PREFIXES
+        )
+        if not allowed:
             raise _agency_required()
 
     user_id = payload.get("sub")

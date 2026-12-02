@@ -166,6 +166,25 @@ async def main() -> int:  # noqa: PLR0915
         pending_auth = {"Authorization": f"Bearer {body['access_token']}"}
 
         r = await client.get("/api/v1/core/agencies/", headers=pending_auth)
+        check(
+            "paramètres du groupe accessibles avant le choix",
+            r.status_code == 200,
+            str(r.status_code),
+        )
+        check(
+            "liste des établissements servie",
+            isinstance(r.json(), list) and len(r.json()) >= 2,
+            r.text[:200],
+        )
+
+        r = await client.get("/api/v1/core/users/", headers=pending_auth)
+        check(
+            "comptes du groupe accessibles avant le choix",
+            r.status_code == 200,
+            str(r.status_code),
+        )
+
+        r = await client.get("/api/v1/crm/partners", headers=pending_auth)
         check("route métier bloquée (403)", r.status_code == 403, str(r.status_code))
         check(
             "code machine agency_required",

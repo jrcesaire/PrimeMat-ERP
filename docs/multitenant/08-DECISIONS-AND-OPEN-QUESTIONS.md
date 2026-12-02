@@ -15,6 +15,7 @@ référentiels PRD/TRD/AFD/DBD/BSD/IPD ont été alignés en conséquence.
 | **D-08** | Paie | **B — centralisée** : la paie reste au niveau entreprise | Aucun `agency_id` sur `payroll_*` ; les bulletins ne sont pas filtrés par site |
 | **D-09** | Contrôle croisé | **B — rôle « Auditeur groupe »** en lecture seule sur tous les établissements | Permission `agency:view_all` + rôle système `group_auditor` (droits de consultation uniquement) |
 | **D-10** | Jetons antérieurs | **B — invalidation forcée** | `users.token_version` ; claim `tv` obligatoire dans les jetons ; un jeton sans `tv` ou avec une version périmée est refusé (`401`) |
+| **D-11** | Administrer le groupe avant d'avoir choisi un site | **A — accès depuis l'écran de sélection** : le jeton « en attente de choix » autorise les routes d'*administration du groupe*, pas les routes métier | `PENDING_AGENCY_ALLOWED_PREFIXES` = `/core/agencies`, `/core/users` (déjà gardées par `agency:*` / `user:*`) ; panneau « Paramètres du groupe » modal sur `/select-agency`, affiché aux porteurs de `agency:view` / `agency:create` |
 
 ## Rôles système résultants
 

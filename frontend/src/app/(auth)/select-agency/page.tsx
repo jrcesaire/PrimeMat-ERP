@@ -6,19 +6,37 @@
  * (`requires_agency_selection = true`) : tant que le choix n'est pas fait,
  * l'API refuse toute route métier (`403 agency_required`). La sélection
  * renvoie une nouvelle paire de jetons, puis redirige vers le tableau de bord.
+ *
+ * Les profils habilités (`agency:view` / superadministrateur) disposent en plus
+ * d'un accès aux **paramètres du groupe** : le panneau « Établissements »
+ * s'ouvre ici, sans passer par le tableau de bord — utile pour créer le site
+ * que l'on s'apprête à rejoindre. Les routes `/core/agencies` et `/core/users`
+ * sont ouvertes à un jeton « en attente de choix » (cf. `dependencies/auth.py`).
  */
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, Loader2, MapPin, ShieldCheck, Star } from "lucide-react";
+import {
+  Building2,
+  Loader2,
+  MapPin,
+  Settings,
+  ShieldCheck,
+  Star,
+  X,
+} from "lucide-react";
 
+import { EstablishmentsTab } from "@/components/settings/establishments-tab";
 import {
   useAgencies,
   useCurrentUser,
   useSelectAgency,
 } from "@/hooks/useAuth";
-import { shouldLeaveAgencySelection } from "@/lib/agency-selection";
+import {
+  canOpenGroupSettings,
+  shouldLeaveAgencySelection,
+} from "@/lib/agency-selection";
 import { handleApiError } from "@/lib/api/client";
 
 export default function SelectAgencyPage() {
@@ -26,6 +44,8 @@ export default function SelectAgencyPage() {
   const { data: user } = useCurrentUser();
   const { data: agencies, isLoading, isError, error } = useAgencies();
   const selectAgency = useSelectAgency();
+  // Paramètres du groupe : panneau modal, sans quitter le choix du site.
+  const [showSettings, setShowSettings] = useState(false);
 
   // Accès direct alors qu'un établissement est déjà actif : rien à choisir.
   useEffect(() => {
@@ -44,6 +64,11 @@ export default function SelectAgencyPage() {
     : isError
       ? handleApiError(error).message
       : null;
+
+  const canManageSettings = canOpenGroupSettings(user);
+  const canAssignUsers =
+    user?.is_superuser === true ||
+    (user?.permissions ?? []).includes("user:edit");
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-10">
@@ -135,7 +160,63 @@ export default function SelectAgencyPage() {
             Contactez votre administrateur.
           </div>
         )}
+
+        {/* Administration du groupe : accessible sans avoir choisi un site,
+            pour créer ou corriger un établissement avant d'y entrer. */}
+        {canManageSettings && (
+          <div className="mt-8 flex flex-col items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowSettings(true)}
+              className="inline-flex items-center gap-2 rounded-control border border-line bg-surface px-4 py-2 text-body text-muted transition-colors hover:border-primary hover:text-ink"
+            >
+              <Settings className="h-4 w-4" />
+              Paramètres du groupe
+            </button>
+            <p className="text-small text-faint">
+              Gérer les établissements et les comptes, sans choisir de site.
+            </p>
+          </div>
+        )}
       </div>
+
+      {showSettings && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Paramètres des établissements"
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4 sm:p-8"
+          onClick={() => setShowSettings(false)}
+        >
+          <div
+            className="w-full max-w-5xl rounded-card bg-canvas p-6 shadow-xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mb-5 flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-title font-semibold text-ink">
+                  Paramètres du groupe
+                </h2>
+                <p className="text-body text-muted">
+                  Création, identité et affectation des comptes du groupe.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSettings(false)}
+                aria-label="Fermer les paramètres"
+                className="rounded p-1.5 text-faint transition-colors hover:bg-subtle hover:text-muted"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <EstablishmentsTab
+              isSuperuser={user?.is_superuser === true}
+              canAssign={canAssignUsers}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

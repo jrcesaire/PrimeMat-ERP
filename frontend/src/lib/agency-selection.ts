@@ -59,3 +59,28 @@ export function shouldLeaveAgencySelection(
   if (user.requires_agency_selection) return false;
   return typeof user.agency_id === "number";
 }
+
+/** Profil minimal suffisant pour décider de l'accès aux réglages du groupe. */
+export interface SettingsScope {
+  is_superuser?: boolean;
+  permissions?: string[] | null;
+}
+
+/**
+ * L'utilisateur peut-il ouvrir les paramètres du groupe avant d'avoir choisi
+ * un établissement ?
+ *
+ * Même règle que le rail des Paramètres : superadministrateur, ou détenteur de
+ * `agency:view` / `agency:create` (rôles `group_admin`, `group_auditor`). Les
+ * autres profils voient simplement les cartes de choix.
+ */
+export function canOpenGroupSettings(
+  user: SettingsScope | null | undefined,
+): boolean {
+  if (!user) return false;
+  if (user.is_superuser === true) return true;
+  const permissions = user.permissions ?? [];
+  return (
+    permissions.includes("agency:view") || permissions.includes("agency:create")
+  );
+}

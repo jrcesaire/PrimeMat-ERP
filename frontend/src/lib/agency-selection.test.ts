@@ -3,6 +3,7 @@
  */
 import {
   AGENCY_SELECTION_PATH,
+  canOpenGroupSettings,
   COMPANY_SETUP_PATH,
   isAgencyPending,
   resolvePostLoginRoute,
@@ -62,5 +63,26 @@ describe("shouldLeaveAgencySelection", () => {
 
   it("ne redirige pas sans profil chargé", () => {
     expect(shouldLeaveAgencySelection(null)).toBe(false);
+  });
+});
+
+describe("canOpenGroupSettings", () => {
+  it("ouvre les réglages au superadministrateur", () => {
+    expect(canOpenGroupSettings({ is_superuser: true })).toBe(true);
+  });
+
+  it("les ouvre aux porteurs de `agency:view` / `agency:create`", () => {
+    expect(canOpenGroupSettings({ permissions: ["agency:view"] })).toBe(true);
+    expect(canOpenGroupSettings({ permissions: ["agency:create"] })).toBe(true);
+  });
+
+  it("les refuse aux profils sans droit sur les établissements", () => {
+    expect(canOpenGroupSettings({ permissions: ["invoice:view"] })).toBe(false);
+    expect(canOpenGroupSettings({ permissions: [] })).toBe(false);
+  });
+
+  it("ne montre rien sans profil chargé", () => {
+    expect(canOpenGroupSettings(null)).toBe(false);
+    expect(canOpenGroupSettings(undefined)).toBe(false);
   });
 });
