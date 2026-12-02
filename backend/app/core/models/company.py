@@ -140,9 +140,14 @@ class Company(Base):
 
 class Agency(Base):
     """
-    Agence / magasin appartenant à une entreprise.
+    Établissement (agence / magasin / site) appartenant à une entreprise.
 
-    Exemple : entreprise 'ABC' → agences 'Cocody', 'Bingerville', 'Yopougon'.
+    Deuxième axe d'isolation : les pièces comptables, la trésorerie et la
+    facturation portent ``agency_id``. Les données du socle (tiers, catalogue)
+    restent au niveau entreprise (``agency_id`` NULL) et sont partagées.
+
+    Exemple : entreprise 'ABC' → établissements 'Cocody' (siège), 'Bingerville',
+    'Yopougon'.
     """
 
     id: Mapped[int] = MappedColumn(Integer, primary_key=True, autoincrement=True)
@@ -152,10 +157,28 @@ class Agency(Base):
     )
     name: Mapped[str] = MappedColumn(String(200), nullable=False)
     code: Mapped[str] = MappedColumn(String(20), nullable=True, index=True)
+    #: Code court (3 alphanumériques) préfixant la numérotation des documents de
+    #: l'établissement (D-03) : `FA-YOP-0001`. Unique par entreprise.
+    short_code: Mapped[str | None] = MappedColumn(String(3), nullable=True, index=True)
     address: Mapped[dict[str, Any]] = MappedColumn(JSON, default=dict)
     phone: Mapped[str | None] = MappedColumn(String(50))
     email: Mapped[str | None] = MappedColumn(String(200))
     is_active: Mapped[bool] = MappedColumn(Boolean, default=True)
+
+    #: Établissement siège — reçoit les données historiques lors des migrations
+    #: et sert de valeur par défaut aux utilisateurs non affectés.
+    is_headquarters: Mapped[bool] = MappedColumn(
+        Boolean, nullable=False, default=False
+    )
+
+    # Identité propre à l'établissement, reprise sur ses documents officiels.
+    logo: Mapped[str | None] = MappedColumn(Text, nullable=True, default=None)
+    slogan: Mapped[str | None] = MappedColumn(String(255), nullable=True, default=None)
+    ncc: Mapped[str | None] = MappedColumn(String(100), nullable=True, default=None)
+    rccm: Mapped[str | None] = MappedColumn(String(100), nullable=True, default=None)
+    share_capital: Mapped[str | None] = MappedColumn(
+        String(100), nullable=True, default=None
+    )
 
     created_at: Mapped[datetime] = MappedColumn(default=datetime.utcnow, nullable=False)
     updated_at: Mapped[datetime] = MappedColumn(
@@ -168,6 +191,10 @@ class Agency(Base):
     company: Mapped["Company"] = relationship("Company", back_populates="agencies")
     users: Mapped[list["User"]] = relationship(
         "User", back_populates="agency",
+        cascade="all, delete-orphan", lazy="selectin",
+    )
+    user_links: Mapped[list["UserAgency"]] = relationship(
+        "UserAgency", back_populates="agency",
         cascade="all, delete-orphan", lazy="selectin",
     )
 

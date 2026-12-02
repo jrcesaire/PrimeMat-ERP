@@ -41,6 +41,7 @@ import type { Company, ModuleInfo } from "@/lib/types";
 import { DocumentsTab } from "@/components/settings/documents-tab";
 import { SequencesTab } from "@/components/settings/sequences-tab";
 import { CatalogueSettings } from "@/components/settings/catalogue-settings";
+import { EstablishmentsTab } from "@/components/settings/establishments-tab";
 import {
   useConfirm,
   confirmDeleteOptions,
@@ -91,6 +92,7 @@ export type SettingsSection =
   | "sequences"
   | "documents"
   | "categories"
+  | "establishments"
   | "modules"
   | "users";
 
@@ -99,6 +101,7 @@ const SECTION_DESCRIPTIONS: Record<SettingsSection, string> = {
   sequences: "Nomenclature des références : matricules, pièces et documents",
   documents: "Filigrane et conditions de vente des documents",
   categories: "Familles, propriétés et unités de mesure du catalogue",
+  establishments: "Succursales : création, identité et affectation des comptes",
   modules: "Activation et désactivation des modules métier",
   users: "Comptes utilisateurs, rôles et droits d'accès",
 };
@@ -124,6 +127,15 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
   const canManageCategories =
     currentUser?.is_superuser === true ||
     permissions.includes("category:view");
+
+  // Établissements : le rail masque déjà l'entrée sans `agency:*` ; l'écran
+  // ajoute le droit d'affecter des comptes (`user:edit`).
+  const canManageEstablishments =
+    currentUser?.is_superuser === true ||
+    permissions.includes("agency:view") ||
+    permissions.includes("agency:create");
+  const canAssignUsers =
+    currentUser?.is_superuser === true || permissions.includes("user:edit");
 
   const { data: appInfo } = useQuery({
     queryKey: ["core", "system", "info"],
@@ -759,6 +771,22 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
 
       {section === "sequences" && <SequencesTab />}
       {section === "documents" && <DocumentsTab />}
+
+      {section === "establishments" && canManageEstablishments && (
+        <EstablishmentsTab
+          isSuperuser={currentUser?.is_superuser === true}
+          canAssign={canAssignUsers}
+        />
+      )}
+
+      {section === "establishments" && !canManageEstablishments && (
+        <Card className="p-6">
+          <p className="text-muted">
+            Accès réservé aux profils autorisés à administrer les
+            établissements.
+          </p>
+        </Card>
+      )}
 
       {section === "categories" && canManageCategories && <CatalogueSettings />}
       {section === "categories" && !canManageCategories && (

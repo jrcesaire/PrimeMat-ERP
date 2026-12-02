@@ -12,11 +12,11 @@ from datetime import date
 from sqlalchemy import Date, ForeignKey, Integer, Numeric, String
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
-from app.core.database import Base, TenantMixin
+from app.core.database import AgencyMixin, Base, TenantMixin
 from app.shared.enums import PaymentMethod, PaymentStatus
 
 
-class Payment(Base, TenantMixin):
+class Payment(Base, TenantMixin, AgencyMixin):
     """Paiement reçu (client) ou émis (fournisseur)."""
 
     reference: Mapped[str] = MappedColumn(String(30), unique=True, index=True)

@@ -20,10 +20,10 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
-from app.core.database import Base, TenantMixin
+from app.core.database import AgencyMixin, Base, TenantMixin
 
 
-class Quote(Base, TenantMixin):
+class Quote(Base, TenantMixin, AgencyMixin):
     """Devis client."""
 
     reference: Mapped[str] = MappedColumn(String(30), unique=True, index=True)
@@ -87,7 +87,7 @@ class Quote(Base, TenantMixin):
         return f"<Quote {self.reference} [{self.status}]>"
 
 
-class QuoteLine(Base, TenantMixin):
+class QuoteLine(Base, TenantMixin, AgencyMixin):
     """
     Ligne de devis.
 

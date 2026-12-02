@@ -197,6 +197,10 @@ class ProductRead(ProductBase):
 
     id: int
     company_id: int
+    #: Établissement propriétaire d'une surcharge locale (``None`` = socle).
+    agency_id: int | None = None
+    #: Ligne socle d'origine lorsqu'il s'agit d'une surcharge locale (D-06).
+    override_of_id: int | None = None
     sale_mode: str = "unit"      # mode effectif résolu depuis la catégorie
     is_bac_sheet: bool = False   # vrai si vendu au mètre linéaire
     variants_count: int = 0

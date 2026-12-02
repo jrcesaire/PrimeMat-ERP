@@ -1,0 +1,44 @@
+# 08 — Décisions d'arbitrage (validées)
+
+Toutes les décisions sont **arbitrées** (2026-12-02). Ce fichier fait foi : les
+référentiels PRD/TRD/AFD/DBD/BSD/IPD ont été alignés en conséquence.
+
+| ID | Sujet | Décision retenue | Conséquence |
+|---|---|---|---|
+| **D-01** | Portée du superadmin | **A** — le rôle *Superadmin* gère tous les établissements ; le rôle *Administrateur* ne gère que l'établissement concerné | Le superadmin voit toutes les entreprises ; un administrateur est borné à son établissement actif (RBAC + périmètre) |
+| **D-02** | Représentation du droit « tous les établissements » | **B — RBAC** : permission `agency:admin_all`, portée par un rôle système `group_admin` | `users.can_admin_all_agencies` **supprimé** ; le droit se donne en attribuant le rôle (traçable, révocable, auditable) |
+| **D-03** | Numérotation | **A** — séquences **indépendantes par établissement**, préfixées par le **code établissement (3 caractères)**, saisi à la création | `agencies.short_code` (3 alphanumériques, unique par entreprise) ; `sequences` recevra l'axe établissement (phase 5) |
+| **D-04** | Consolidation | **Activatable** : le superadmin voit les rapports agrégés, peut isoler un ou plusieurs établissements sur son tableau de bord, avec une tuile « CA agrégé » et des cases à cocher par établissement | `reporting` : option `include_all_agencies` ; tableau de bord : filtre multi-établissement (phase 5) |
+| **D-05** | Isolation progressive | **A** — le périmètre s'étend par domaine, sans big-bang | Phase 1 = facturation/trésorerie/comptabilité (fait), phase 2 = ventes/achats/stock/livraison, phase 3 = socle surchargeable |
+| **D-06** | Écriture sur le socle | **A — copy-on-write** : éditer un tiers/produit hérité crée une surcharge locale | Phase 3 ; badge « hérité / personnalisé » + action « rétablir la version groupe » |
+| **D-07** | Paramètres | **A — configuration hiérarchique** : global → entreprise → établissement, la valeur la plus spécifique gagne | `settings.agency_id` (phase 5) ; `SettingService.get` résoudra la cascade |
+| **D-08** | Paie | **B — centralisée** : la paie reste au niveau entreprise | Aucun `agency_id` sur `payroll_*` ; les bulletins ne sont pas filtrés par site |
+| **D-09** | Contrôle croisé | **B — rôle « Auditeur groupe »** en lecture seule sur tous les établissements | Permission `agency:view_all` + rôle système `group_auditor` (droits de consultation uniquement) |
+| **D-10** | Jetons antérieurs | **B — invalidation forcée** | `users.token_version` ; claim `tv` obligatoire dans les jetons ; un jeton sans `tv` ou avec une version périmée est refusé (`401`) |
+
+## Rôles système résultants
+
+| Rôle (`code`) | Permissions clés | Portée |
+|---|---|---|
+| `admin` | toutes | établissement actif |
+| `group_admin` | `agency:admin_all`, `agency:view_all`, `agency:create`, `agency:edit`, `user:view/create/edit` | tous les établissements de l'entreprise |
+| `group_auditor` | `agency:view_all` + consultations (`invoice:view`, `payment:view`, `expense:view`, `treasury:view`, `journal_entry:view`, `account:view`, `report:view`…) | tous les établissements, **lecture seule** |
+
+## Tâches restantes issues de ces décisions
+
+| Décision | Reste à faire | Phase |
+|---|---|---|
+| D-03 | Préfixe `short_code` dans `SequenceService` + `sequences.agency_id` (le champ `short_code` est en place) | 5 |
+| D-04 | Option `include_all_agencies` sur les rapports + tuile CA agrégé et filtre multi-sites | 5 |
+| D-07 | `settings.agency_id` + résolution hiérarchique | 5 |
+
+**D-05 et D-06 sont livrées** : axe opérationnel (ventes, achats, livraison,
+stock) et socle surchargeable (tiers, catalogue) — voir phases 2 et 3 de
+`06-IPD.md`.
+
+## Hypothèses de travail confirmées
+
+1. Un établissement appartient toujourse à **une seule** entreprise.
+2. Un administrateur (rôle `admin`) administre l'établissement qu'il a sélectionné.
+3. Les données historiques non rattachées sont affectées au **siège**.
+4. Les tâches Celery n'ont pas de contexte d'établissement (comportement explicite).

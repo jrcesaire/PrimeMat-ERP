@@ -35,12 +35,12 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
-from app.core.database import Base, TenantMixin
+from app.core.database import AgencyMixin, Base, TenantMixin
 
 __all__ = ["VATReturn", "VATLine"]
 
 
-class VATReturn(Base, TenantMixin):
+class VATReturn(Base, TenantMixin, AgencyMixin):
     """Déclaration de TVA d'une période."""
 
     __table_args__ = (
@@ -111,7 +111,7 @@ class VATReturn(Base, TenantMixin):
         return f"<VATReturn {self.reference} [{self.status}] due={self.net_due}>"
 
 
-class VATLine(Base, TenantMixin):
+class VATLine(Base, TenantMixin, AgencyMixin):
     """Ligne de déclaration : TVA d'un compte du plan, sur la période."""
 
     __table_args__ = (

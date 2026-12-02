@@ -19,14 +19,14 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
-from app.core.database import Base, TenantMixin
+from app.core.database import AgencyMixin, Base, TenantMixin
 from app.shared.enums import SalesOrderStatus
 
 if TYPE_CHECKING:
     from app.modules.sales.models.pos_session import PosSession
 
 
-class SalesOrder(Base, TenantMixin):
+class SalesOrder(Base, TenantMixin, AgencyMixin):
     """
     Commande client.
 
@@ -95,7 +95,7 @@ class SalesOrder(Base, TenantMixin):
         return f"<SalesOrder {self.reference} [{self.status}]>"
 
 
-class SalesOrderLine(Base, TenantMixin):
+class SalesOrderLine(Base, TenantMixin, AgencyMixin):
     """Ligne de commande avec suivi d'approvisionnement détaillé."""
 
     order_id: Mapped[int] = MappedColumn(

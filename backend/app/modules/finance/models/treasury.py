@@ -30,10 +30,10 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
-from app.core.database import Base, TenantMixin
+from app.core.database import AgencyMixin, Base, TenantMixin
 
 
-class TreasuryAccount(Base, TenantMixin):
+class TreasuryAccount(Base, TenantMixin, AgencyMixin):
     """Compte de tresorerie (banque / caisse / mobile money)."""
 
     __table_args__ = (
@@ -61,7 +61,7 @@ class TreasuryAccount(Base, TenantMixin):
         return f"<TreasuryAccount {self.code} ({self.account_code})>"
 
 
-class BankStatement(Base, TenantMixin):
+class BankStatement(Base, TenantMixin, AgencyMixin):
     """Releve bancaire / etat de caisse."""
 
     account_id: Mapped[int] = MappedColumn(
@@ -91,7 +91,7 @@ class BankStatement(Base, TenantMixin):
         return f"<BankStatement {self.label} ({self.status})>"
 
 
-class BankStatementLine(Base, TenantMixin):
+class BankStatementLine(Base, TenantMixin, AgencyMixin):
     """Ligne de releve — montant signe, rapprochable avec une ecriture."""
 
     statement_id: Mapped[int] = MappedColumn(

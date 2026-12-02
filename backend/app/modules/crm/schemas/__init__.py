@@ -94,6 +94,10 @@ class PartnerUpdate(BaseModel):
 class PartnerRead(PartnerBase):
     id: int
     company_id: int
+    #: Établissement propriétaire d'une surcharge locale (``None`` = socle).
+    agency_id: int | None = None
+    #: Ligne socle d'origine lorsqu'il s'agit d'une surcharge locale (D-06).
+    override_of_id: int | None = None
     is_active: bool
     created_at: datetime
     updated_at: datetime

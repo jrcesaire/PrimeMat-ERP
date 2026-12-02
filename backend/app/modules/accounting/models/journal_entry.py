@@ -13,12 +13,12 @@ from datetime import date
 from sqlalchemy import Date, ForeignKey, Integer, Numeric, String
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
-from app.core.database import Base, TenantMixin
+from app.core.database import AgencyMixin, Base, TenantMixin
 
 __all__ = ["JournalEntry", "JournalEntryLine"]
 
 
-class JournalEntry(Base, TenantMixin):
+class JournalEntry(Base, TenantMixin, AgencyMixin):
     """Écriture comptable (en-tête)."""
 
     reference: Mapped[str] = MappedColumn(String(40), index=True)
@@ -54,7 +54,7 @@ class JournalEntry(Base, TenantMixin):
         return f"<JournalEntry {self.reference} [{self.status}]>"
 
 
-class JournalEntryLine(Base, TenantMixin):
+class JournalEntryLine(Base, TenantMixin, AgencyMixin):
     """Ligne d'une écriture (débit ou crédit)."""
 
     entry_id: Mapped[int] = MappedColumn(

@@ -22,12 +22,12 @@ from decimal import Decimal
 from sqlalchemy import CheckConstraint, Date, ForeignKey, Integer, Numeric, String
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
-from app.core.database import Base, TenantMixin
+from app.core.database import AgencyMixin, Base, TenantMixin
 
 __all__ = ["CreditNote"]
 
 
-class CreditNote(Base, TenantMixin):
+class CreditNote(Base, TenantMixin, AgencyMixin):
     """Avoir / note de crédit client ou fournisseur."""
 
     __tablename__ = "credit_notes"

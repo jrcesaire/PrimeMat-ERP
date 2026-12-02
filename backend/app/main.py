@@ -22,6 +22,7 @@ from app.api.api import api_router, include_module_routers
 from app.core.config import settings
 from app.core.database import close_db, init_db
 from app.core.modules import ModuleRegistry
+from app.core.tenant import reset_tenant_context
 
 logging.basicConfig(
     level=logging.INFO if settings.debug else logging.WARNING,
@@ -133,6 +134,21 @@ app = FastAPI(
     ),
     lifespan=lifespan,
 )
+
+# Isolation multi-tenant — remise à zéro du contexte à chaque requête.
+#
+# Les ContextVar sont portées par la tâche asyncio : sans remise à zéro, le
+# contexte d'une requête pourrait survivre à la suivante (client ASGI partagé,
+# serveur mono-worker) et filtrer les données du mauvais établissement. Ce
+# middleware garantit un contexte « neutre » à l'entrée et à la sortie.
+@app.middleware("http")
+async def tenant_context_isolation(request, call_next):  # noqa: ANN001
+    reset_tenant_context()
+    try:
+        return await call_next(request)
+    finally:
+        reset_tenant_context()
+
 
 # CORS — origines explicites (jamais `*` avec allow_credentials)
 app.add_middleware(

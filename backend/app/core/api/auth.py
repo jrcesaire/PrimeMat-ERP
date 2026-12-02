@@ -16,12 +16,14 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.core.database import AsyncSession, get_session
 from app.core.dependencies.auth import get_current_active_user
+from app.core.models.company import Agency
 from app.core.models.role import Permission, Role, RolePermission
 from app.core.models.user import User, UserRole
-from app.core.models.user import User
+from app.core.schemas.agency import AgencySelectRequest, AgencySummary
 from app.core.schemas.auth import LoginRequest, RefreshRequest, Token
+from app.core.schemas.company import AgencyRead
 from app.core.schemas.user import UserReadWithRoles
-from app.core.services.auth_service import AuthService
+from app.core.services.auth_service import AgencyForbidden, AuthService
 
 logger = logging.getLogger(__name__)
 
@@ -127,7 +129,57 @@ async def login(
             detail="Entreprise invalide pour cet utilisateur",
         )
 
-    return await auth_service.get_tokens(user)
+    # Périmètre d'établissements : sélection automatique si l'utilisateur n'en
+    # a qu'un, sinon le jeton est émis « en attente de choix ».
+    agency_id, pending_agency, agencies = await auth_service.login_scope(user)
+    return await auth_service.get_tokens(
+        user,
+        agency_id=agency_id,
+        pending_agency=pending_agency,
+        agencies=agencies,
+    )
+
+
+@router.get("/agencies", response_model=list[AgencySummary])
+async def list_my_agencies(
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Établissements que l'utilisateur courant peut sélectionner."""
+    auth_service = AuthService(session)
+    agencies = await auth_service.allowed_agencies(current_user)
+    return auth_service.summarize(
+        agencies, can_admin=await auth_service.is_group_admin(current_user)
+    )
+
+
+@router.post("/select-agency", response_model=Token)
+async def select_agency(
+    body: AgencySelectRequest,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Choisit (ou change) l'établissement actif et réémet les jetons.
+
+    L'affectation est vérifiée en base : un établissement hors périmètre est
+    refusé sans révéler son existence.
+    """
+    auth_service = AuthService(session)
+    try:
+        agency_id = await auth_service.resolve_agency_id(current_user, body.agency_id)
+    except AgencyForbidden as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "agency_forbidden", "message": str(exc)},
+        ) from exc
+
+    agencies = await auth_service.allowed_agencies(current_user)
+    logger.info(
+        "Établissement %s sélectionné par %s", agency_id, current_user.email
+    )
+    return await auth_service.get_tokens(
+        current_user, agency_id=agency_id, agencies=agencies
+    )
 
 
 @router.post("/refresh", response_model=Token)
@@ -153,10 +205,15 @@ async def logout(request: Request):
 
 @router.get("/me", response_model=UserReadWithRoles)
 async def me(
+    request: Request,
     current_user: User = Depends(get_current_active_user),
     session: AsyncSession = Depends(get_session),
 ):
-    """Retourne le profil complet de l'utilisateur courant (avec rôles)."""
+    """Retourne le profil complet de l'utilisateur courant (avec rôles).
+
+    Inclut le périmètre d'établissements : établissement actif (jeton),
+    établissements autorisés et indicateur « choix en attente ».
+    """
     # Charge les rôles
     role_result = await session.execute(
         select(Role)
@@ -208,6 +265,15 @@ async def me(
             "permissions": role_perms_by_role.get(role.id, []),
         })
 
+    # Périmètre d'établissements : établissement actif + liste autorisée.
+    auth_service = AuthService(session)
+    agency_id = getattr(request.state, "agency_id", None)
+    agencies = await auth_service.allowed_agencies(current_user)
+    active_agency = next((a for a in agencies if a.id == agency_id), None)
+    if active_agency is None and agency_id is not None:
+        # Superadministrateur : établissement hors de son entreprise.
+        active_agency = await session.get(Agency, agency_id)
+
     return UserReadWithRoles(
         id=current_user.id,
         email=current_user.email,
@@ -217,10 +283,17 @@ async def me(
         is_active=current_user.is_active,
         is_verified=current_user.is_verified,
         company_id=current_user.company_id,
-        agency_id=current_user.agency_id,
+        agency_id=agency_id if agency_id is not None else current_user.agency_id,
         is_superuser=current_user.is_superuser,
         created_at=current_user.created_at,
         updated_at=current_user.updated_at,
         roles=role_reads,
         permissions=permissions_code,
+        agency=AgencyRead.model_validate(active_agency) if active_agency else None,
+        agencies=auth_service.summarize(
+            agencies, can_admin=await auth_service.is_group_admin(current_user)
+        ),
+        requires_agency_selection=bool(
+            getattr(request.state, "pending_agency", False)
+        ),
     )

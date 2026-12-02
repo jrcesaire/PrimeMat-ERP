@@ -38,6 +38,9 @@ def create_access_token(
     expires_delta: timedelta | None = None,
     *,
     company_id: int | None = None,
+    agency_id: int | None = None,
+    pending_agency: bool = False,
+    token_version: int | None = None,
     scopes: list[str] | None = None,
 ) -> str:
     """
@@ -46,8 +49,13 @@ def create_access_token(
     Le token contient :
     - ``sub`` : identifiant de l'utilisateur
     - ``company_id`` : entreprise courante
+    - ``agency_id`` : établissement actif (``None`` si choix en attente)
+    - ``pending_agency`` : ``True`` tant que l'établissement n'a pas été choisi
     - ``scopes`` : permissions accordées
     - ``exp`` / ``iat`` : date d'expiration / d'émission
+
+    L'établissement est porté par le jeton — jamais par un en-tête HTTP — afin
+    qu'un client ne puisse pas changer de périmètre sans nouvelle authentification.
     """
     expire = datetime.now(tz=timezone.utc) + (
         expires_delta or timedelta(minutes=settings.access_token_expire_minutes)
@@ -61,6 +69,12 @@ def create_access_token(
     }
     if company_id is not None:
         to_encode["company_id"] = company_id
+    if agency_id is not None:
+        to_encode["agency_id"] = agency_id
+    if pending_agency:
+        to_encode["pending_agency"] = True
+    if token_version is not None:
+        to_encode["tv"] = token_version
     if scopes:
         to_encode["scopes"] = scopes
     return jwt.encode(to_encode, settings.secret_key, algorithm=settings.jwt_algorithm)
@@ -69,8 +83,17 @@ def create_access_token(
 def create_refresh_token(
     subject: str | Any,
     expires_delta: timedelta | None = None,
+    *,
+    agency_id: int | None = None,
+    pending_agency: bool = False,
+    token_version: int | None = None,
 ) -> str:
-    """Crée un token de rafraîchissement JWT."""
+    """
+    Crée un token de rafraîchissement JWT.
+
+    Le rafraîchissement conserve le périmètre (établissement actif ou choix en
+    attente) : il ne peut donc jamais l'élargir.
+    """
     expire = datetime.now(tz=timezone.utc) + (
         expires_delta
         or timedelta(days=settings.refresh_token_expire_days)
@@ -82,7 +105,14 @@ def create_refresh_token(
         "iss": settings.jwt_issuer,
         "type": "refresh",
     }
+    if agency_id is not None:
+        to_encode["agency_id"] = agency_id
+    if pending_agency:
+        to_encode["pending_agency"] = True
+    if token_version is not None:
+        to_encode["tv"] = token_version
     return jwt.encode(to_encode, settings.secret_key, algorithm=settings.jwt_algorithm)
+
 
 
 def decode_token(token: str) -> dict[str, Any]:

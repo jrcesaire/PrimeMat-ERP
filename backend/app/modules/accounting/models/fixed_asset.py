@@ -34,12 +34,12 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
-from app.core.database import Base, TenantMixin
+from app.core.database import AgencyMixin, Base, TenantMixin
 
 __all__ = ["FixedAsset", "Depreciation"]
 
 
-class FixedAsset(Base, TenantMixin):
+class FixedAsset(Base, TenantMixin, AgencyMixin):
     """Immobilisation amortissable d'une entreprise."""
 
     __table_args__ = (
@@ -126,7 +126,7 @@ class FixedAsset(Base, TenantMixin):
         return f"<FixedAsset {self.code} {self.name} [{self.status}]>"
 
 
-class Depreciation(Base, TenantMixin):
+class Depreciation(Base, TenantMixin, AgencyMixin):
     """Échéance du plan d'amortissement d'une immobilisation."""
 
     __table_args__ = (

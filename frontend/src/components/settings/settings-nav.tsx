@@ -24,6 +24,11 @@ export const SETTINGS_NAV: SettingsNavItem[] = [
   { section: "general", label: "Général", href: "/dashboard/settings/general" },
   { section: "documents", label: "Documents", href: "/dashboard/settings/documents" },
   { section: "categories", label: "Catégories", href: "/dashboard/settings/categories" },
+  {
+    section: "establishments",
+    label: "Établissements",
+    href: "/dashboard/settings/establishments",
+  },
   { section: "modules", label: "Modules", href: "/dashboard/settings/modules" },
   { section: "users", label: "Utilisateurs", href: "/dashboard/settings/users" },
 ];
@@ -47,6 +52,12 @@ export function useSettingsNav(): SettingsNavItem[] {
   const permissions = currentUser.permissions ?? [];
   const allowed = new Set<SettingsSection>(["general", "documents"]);
   if (permissions.includes("category:view")) allowed.add("categories");
+  if (
+    permissions.includes("agency:view") ||
+    permissions.includes("agency:create")
+  ) {
+    allowed.add("establishments");
+  }
   if (permissions.includes("user:view") || permissions.includes("user:create")) {
     allowed.add("users");
   }

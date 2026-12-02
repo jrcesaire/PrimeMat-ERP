@@ -14,7 +14,15 @@ from app.api.deps import SessionDep
 from app.core.dependencies.auth import get_current_active_user
 from app.core.dependencies.permissions import require_permission
 from app.core.models.user import User
+from app.core.services.copy_on_write import (
+    ensure_local_copy,
+    hide_overridden,
+    local_override,
+    overridden_socle_ids,
+    restore_group_version,
+)
 from app.core.storage import storage
+from app.core.tenant import get_current_agency
 from app.shared.file_import import read_rows_from_bytes
 from app.modules.catalogue.models.variant import (
     ProductProperty,
@@ -105,9 +113,17 @@ async def list_products(
         default_column=Product.name,
     )
     result = await session.execute(stmt.offset(skip).limit(limit))
+    products = list(result.scalars().all())
+    # Socle surchargeable (D-06) : la version groupe est masquée au profit de
+    # la version locale lorsqu'elle existe.
+    agency_id = get_current_agency()
+    if agency_id is not None:
+        products = hide_overridden(
+            products, await overridden_socle_ids(session, Product, agency_id)
+        )
     total = await session.scalar(count_query(select(Product.id).where(*filters)))
     set_total_count(response, total or 0)
-    return list(result.scalars().all())
+    return products
 
 
 # Déclaré AVANT /products/{product_id} : sinon « export » serait capturé
@@ -177,7 +193,70 @@ async def get_product(
     product = await service.get_product(product_id)
     if product is None:
         raise HTTPException(status_code=404, detail="Produit introuvable")
+
+    # Surcharge locale : c'est elle que l'établissement doit voir (D-06).
+    agency_id = get_current_agency()
+    if agency_id is not None:
+        root_id = product.override_of_id or product.id
+        override = await local_override(session, Product, root_id, agency_id)
+        if override is not None:
+            product = override
     return product
+
+
+@router.post(
+    "/products/{product_id}/override",
+    response_model=ProductRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def override_product(
+    session: SessionDep,
+    product_id: int,
+    _: User = Depends(require_permission("product", "edit")),
+):
+    """Crée (ou retourne) la version locale d'un produit du socle (D-06)."""
+    agency_id = get_current_agency()
+    if agency_id is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Aucun établissement actif : impossible de personnaliser",
+        )
+    service = CatalogueService(session)
+    product = await service.get_product(product_id)
+    if product is None:
+        raise HTTPException(status_code=404, detail="Produit introuvable")
+
+    copy = await ensure_local_copy(session, Product, product, agency_id)
+    await session.commit()
+    await session.refresh(copy)
+    return copy
+
+
+@router.delete(
+    "/products/{product_id}/override", status_code=status.HTTP_204_NO_CONTENT
+)
+async def restore_product(
+    session: SessionDep,
+    product_id: int,
+    _: User = Depends(require_permission("product", "edit")),
+):
+    """« Rétablir la version groupe » : supprime la surcharge locale."""
+    agency_id = get_current_agency()
+    if agency_id is None:
+        raise HTTPException(status_code=400, detail="Aucun établissement actif")
+
+    service = CatalogueService(session)
+    product = await service.get_product(product_id)
+    if product is None:
+        raise HTTPException(status_code=404, detail="Produit introuvable")
+
+    root_id = product.override_of_id or product.id
+    if not await restore_group_version(session, Product, root_id, agency_id):
+        raise HTTPException(
+            status_code=404, detail="Aucune personnalisation à rétablir"
+        )
+    await session.commit()
+    return None
 @router.get("/products/{product_id}/qr.png")
 async def product_qr_png(
     session: SessionDep,
@@ -289,14 +368,25 @@ async def update_product(
     body: ProductUpdate,
     _: User = Depends(require_permission("product", "edit")),
 ):
+    """Met à jour un produit — **copy-on-write** sur une ligne du socle (D-06)."""
     service = CatalogueService(session)
-    try:
-        product = await service.update_product(product_id, body)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+    product = await service.get_product(product_id)
     if product is None:
         raise HTTPException(status_code=404, detail="Produit introuvable")
-    return product
+
+    agency_id = get_current_agency()
+    target_id = product.id
+    if agency_id is not None and product.agency_id is None:
+        copy = await ensure_local_copy(session, Product, product, agency_id)
+        target_id = copy.id
+
+    try:
+        updated = await service.update_product(target_id, body)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Produit introuvable")
+    return updated
 
 
 @router.delete("/products/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -307,7 +397,21 @@ async def delete_product(
 ):
     service = CatalogueService(session)
     product = await session.get(Product, product_id)
-    image_key = product.image_key if product else None
+    if product is None:
+        raise HTTPException(status_code=404, detail="Produit introuvable")
+    # Supprimer une ligne du socle depuis un site la retirerait à tous (D-06).
+    if get_current_agency() is not None and product.agency_id is None:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "socle_readonly",
+                "message": (
+                    "Ce produit appartient au socle partagé : personnalisez-le "
+                    "ou supprimez d'abord votre personnalisation."
+                ),
+            },
+        )
+    image_key = product.image_key
     if not await service.delete_product(product_id):
         raise HTTPException(status_code=404, detail="Produit introuvable")
     if image_key:

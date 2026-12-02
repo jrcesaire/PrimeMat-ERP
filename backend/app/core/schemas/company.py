@@ -92,14 +92,58 @@ class CompanyRead(CompanyBase):
 class AgencyBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=200)
     code: str | None = None
+    #: Code court de numérotation (3 alphanumériques, unique par entreprise).
+    short_code: str | None = Field(
+        default=None,
+        max_length=3,
+        description="Code établissement sur 3 caractères (ex. YOP) — préfixe de numérotation.",
+    )
     address: dict[str, Any] = Field(default_factory=dict)
     phone: str | None = None
     email: str | None = None
     is_active: bool = True
+    #: Établissement siège (reçoit les données historiques).
+    is_headquarters: bool = False
+    # Identité propre, reprise sur les documents de l'établissement.
+    logo: str | None = Field(default=None, max_length=800_000)
+    slogan: str | None = Field(default=None, max_length=255)
+    ncc: str | None = Field(default=None, max_length=100)
+    rccm: str | None = Field(default=None, max_length=100)
+    share_capital: str | None = Field(default=None, max_length=100)
 
 
 class AgencyCreate(AgencyBase):
-    pass
+    #: Obligatoire à la création : sert de préfixe de numérotation (D-03).
+    short_code: str = Field(
+        ...,
+        min_length=3,
+        max_length=3,
+        pattern=r"^[A-Za-z0-9]{3}$",
+        description="Code établissement sur 3 caractères alphanumériques.",
+    )
+
+
+class AgencyUpdate(BaseModel):
+    """Mise à jour partielle d'un établissement."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    code: str | None = Field(default=None, max_length=20)
+    short_code: str | None = Field(
+        default=None,
+        min_length=3,
+        max_length=3,
+        pattern=r"^[A-Za-z0-9]{3}$",
+    )
+    address: dict[str, Any] | None = None
+    phone: str | None = None
+    email: str | None = None
+    is_active: bool | None = None
+    is_headquarters: bool | None = None
+    logo: str | None = Field(default=None, max_length=800_000)
+    slogan: str | None = Field(default=None, max_length=255)
+    ncc: str | None = Field(default=None, max_length=100)
+    rccm: str | None = Field(default=None, max_length=100)
+    share_capital: str | None = Field(default=None, max_length=100)
 
 
 class AgencyRead(AgencyBase):

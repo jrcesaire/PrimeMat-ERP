@@ -21,7 +21,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
-from app.core.database import Base, TenantMixin
+from app.core.database import AgencyMixin, Base, TenantMixin
 from app.shared.enums import PosFundMovementType
 
 if TYPE_CHECKING:
@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from app.core.models.user import User
 
 
-class PosFundMovement(Base, TenantMixin):
+class PosFundMovement(Base, TenantMixin, AgencyMixin):
     """Mouvement de fonds manuel enregistré dans une session de caisse."""
 
     __tablename__ = "pos_fund_movements"

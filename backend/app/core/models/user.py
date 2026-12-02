@@ -28,11 +28,27 @@ class User(Base, TenantMixin):
     is_superuser: Mapped[bool] = MappedColumn(Boolean, default=False)
     is_verified: Mapped[bool] = MappedColumn(Boolean, default=False)
 
+    #: Version des jetons émis pour ce compte (D-10). Un jeton dont la claim
+    #: ``tv`` ne correspond pas est refusé : incrémenter cette valeur invalide
+    #: toutes les sessions ouvertes (changement de mot de passe, révocation).
+    token_version: Mapped[int] = MappedColumn(
+        Integer, nullable=False, default=1, server_default="1"
+    )
+
     # Relations
     agency_id: Mapped[int | None] = MappedColumn(
         ForeignKey("agencies.id", ondelete="SET NULL"), nullable=True
     )
     agency: Mapped["Agency | None"] = relationship("Agency", back_populates="users")
+
+    #: Affectations aux établissements (N-N). ``agency_id`` ci-dessus reste
+    #: l'établissement principal, présélectionné à la connexion.
+    agency_links: Mapped[list["UserAgency"]] = relationship(
+        "UserAgency",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+    )
 
     user_roles: Mapped[list["UserRole"]] = relationship(
         "UserRole",

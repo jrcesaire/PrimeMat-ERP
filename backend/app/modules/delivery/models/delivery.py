@@ -19,11 +19,11 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
-from app.core.database import Base, TenantMixin
+from app.core.database import AgencyMixin, Base, TenantMixin
 from app.shared.enums import DeliveryStatus
 
 
-class DeliveryNote(Base, TenantMixin):
+class DeliveryNote(Base, TenantMixin, AgencyMixin):
     """Bon de livraison attaché à une commande client."""
 
     reference: Mapped[str] = MappedColumn(String(30), unique=True, index=True)
@@ -56,7 +56,7 @@ class DeliveryNote(Base, TenantMixin):
         return f"<DeliveryNote {self.reference} [{self.status}]>"
 
 
-class DeliveryLine(Base, TenantMixin):
+class DeliveryLine(Base, TenantMixin, AgencyMixin):
     """Ligne de bon de livraison — quantité commandée vs livrée."""
 
     delivery_id: Mapped[int] = MappedColumn(

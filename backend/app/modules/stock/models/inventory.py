@@ -21,7 +21,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
-from app.core.database import Base, TenantMixin
+from app.core.database import AgencyMixin, Base, TenantMixin
 from app.shared.enums import StockMovementType
 
 
@@ -85,7 +85,7 @@ class StockLevel(Base, TenantMixin):
         return f"<StockLevel wh={self.warehouse_id} p={self.product_id} qoh={self.quantity_on_hand}>"
 
 
-class StockMovement(Base, TenantMixin):
+class StockMovement(Base, TenantMixin, AgencyMixin):
     """
     Mouvement de stock.
 
@@ -121,7 +121,7 @@ class StockMovement(Base, TenantMixin):
         return f"<StockMovement {self.movement_type} p={self.product_id} q={self.quantity}>"
 
 
-class StockReservation(Base, TenantMixin):
+class StockReservation(Base, TenantMixin, AgencyMixin):
     """Réservation de stock pour une commande client."""
 
     level_id: Mapped[int] = MappedColumn(

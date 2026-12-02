@@ -13,11 +13,12 @@ import { useRouter } from "next/navigation";
 import { isAuthenticated } from "@/lib/auth/auth";
 import { AppLauncher } from "@/components/dashboard/AppLauncher";
 import { Header } from "@/components/layout/header";
-import { useCurrentCompany } from "@/hooks/useAuth";
+import { useCurrentCompany, useCurrentUser } from "@/hooks/useAuth";
 
 export default function HomePage() {
   const router = useRouter();
   const { data: company } = useCurrentCompany();
+  const { data: currentUser } = useCurrentUser();
   // Attend le montage client avant de lire localStorage : le serveur et le
   // premier rendu client produisent le même HTML (pas de mismatch).
   const [mounted, setMounted] = useState(false);
@@ -31,6 +32,14 @@ export default function HomePage() {
       router.push("/login");
     }
   }, [router, mounted]);
+
+  // Jeton « en attente de choix » : aucune donnée métier n'est accessible,
+  // l'utilisateur doit d'abord choisir son établissement.
+  useEffect(() => {
+    if (mounted && currentUser?.requires_agency_selection) {
+      router.replace("/select-agency");
+    }
+  }, [router, mounted, currentUser]);
 
   if (!mounted || !isAuthenticated()) return null;
 

@@ -16,19 +16,31 @@ from typing import Any
 from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
-from app.core.database import Base, TenantMixin
+from app.core.database import AgencyMixin, Base, TenantMixin
 from app.shared.enums import AddressType, EntityType, Gender
 from app.modules.catalogue.models.product import ProductCategory
 
 
-class Partner(Base, TenantMixin):
+class Partner(Base, TenantMixin, AgencyMixin):
     """
     Partenaire commercial : client ou fournisseur.
 
     - ``role`` : client, supplier, ou les deux (both)
     - ``entity_type`` : individual / company / professional
     - ``credit_limit`` : limite de crédit
+
+    Socle partagé : ``agency_id`` reste ``NULL`` pour la version groupe. Une
+    modification faite depuis un établissement crée une **surcharge locale**
+    (``override_of_id``) sans jamais altérer la ligne partagée (D-06).
     """
+
+    #: Ligne socle surchargée par cet établissement (``NULL`` = ligne de socle).
+    override_of_id: Mapped[int | None] = MappedColumn(
+        ForeignKey("partners.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+
+    #: Socle partagé : aucune estampille automatique à la création (D-06).
+    __agency_socle__ = True
 
     name: Mapped[str] = MappedColumn(String(200), nullable=False, index=True)
     code: Mapped[str | None] = MappedColumn(String(30), index=True)

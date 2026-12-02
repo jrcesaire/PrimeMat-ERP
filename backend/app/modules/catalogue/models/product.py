@@ -18,7 +18,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 from sqlalchemy import select
 
-from app.core.database import Base, TenantMixin
+from app.core.database import AgencyMixin, Base, TenantMixin
 from app.shared.enums import DocumentStatus, ProductType, SaleMode
 
 
@@ -131,13 +131,25 @@ class UnitConversion(Base, TenantMixin):
     to_unit: Mapped["ProductUnit"] = relationship(
         "ProductUnit", foreign_keys=[to_unit_id], lazy="selectin"
     )
-class Product(Base, TenantMixin):
+class Product(Base, TenantMixin, AgencyMixin):
     """
     Produit du catalogue.
 
     Types de produits : ``STOCKABLE``, ``NON_STOCKABLE``, ``HYBRIDE``, ``SERVICE``.
     Pour les tôles BAC : ``sell_by_length`` active la segmentation par longueur.
+
+    Socle partagé : ``agency_id`` reste ``NULL`` pour la version groupe. Une
+    modification faite depuis un établissement crée une **surcharge locale**
+    (``override_of_id``) sans altérer la ligne partagée (D-06).
     """
+
+    #: Ligne socle surchargée par cet établissement (``NULL`` = ligne de socle).
+    override_of_id: Mapped[int | None] = MappedColumn(
+        ForeignKey("products.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+
+    #: Socle partagé : aucune estampille automatique à la création (D-06).
+    __agency_socle__ = True
 
     reference: Mapped[str] = MappedColumn(String(50), nullable=False, index=True)
     barcode: Mapped[str | None] = MappedColumn(String(50), index=True)

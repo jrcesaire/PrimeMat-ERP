@@ -15,7 +15,7 @@ from datetime import date, datetime
 from sqlalchemy import JSON, Date, DateTime, ForeignKey, Integer, Numeric, String, Text
 from sqlalchemy.orm import Mapped, MappedColumn, mapped_column, relationship
 
-from app.core.database import Base, TenantMixin
+from app.core.database import AgencyMixin, Base, TenantMixin
 from app.core.models.user import User
 from app.modules.crm.models.partner import Partner
 from app.modules.catalogue.models.product import Product
@@ -31,7 +31,7 @@ from app.shared.enums import (
 # ------------------------------------------------------------------ #
 # Demande d'Achat (DA)
 # ------------------------------------------------------------------ #
-class PurchaseRequest(Base, TenantMixin):
+class PurchaseRequest(Base, TenantMixin, AgencyMixin):
     """Demande d'achat soumise par un demandeur, validée par un acheteur."""
 
     number: Mapped[str] = MappedColumn(String(30), unique=True, index=True)
@@ -77,7 +77,7 @@ class PurchaseRequest(Base, TenantMixin):
         return f"<PurchaseRequest {self.number} [{self.status}]>"
 
 
-class PurchaseRequestLine(Base, TenantMixin):
+class PurchaseRequestLine(Base, TenantMixin, AgencyMixin):
     """Ligne d'une demande d'achat."""
 
     request_id: Mapped[int] = mapped_column(
@@ -105,7 +105,7 @@ class PurchaseRequestLine(Base, TenantMixin):
 # ------------------------------------------------------------------ #
 # Bon de Commande (BC)
 # ------------------------------------------------------------------ #
-class PurchaseOrder(Base, TenantMixin):
+class PurchaseOrder(Base, TenantMixin, AgencyMixin):
     """Bon de commande fournisseur."""
 
     number: Mapped[str] = MappedColumn(String(30), unique=True, index=True)
@@ -147,7 +147,7 @@ class PurchaseOrder(Base, TenantMixin):
         return f"<PurchaseOrder {self.number} [{self.status}]>"
 
 
-class PurchaseOrderLine(Base, TenantMixin):
+class PurchaseOrderLine(Base, TenantMixin, AgencyMixin):
     """Ligne d'un bon de commande fournisseur."""
 
     order_id: Mapped[int] = mapped_column(
@@ -193,7 +193,7 @@ class PurchaseOrderLine(Base, TenantMixin):
 # ------------------------------------------------------------------ #
 # Bon de Réception (BR)
 # ------------------------------------------------------------------ #
-class PurchaseReception(Base, TenantMixin):
+class PurchaseReception(Base, TenantMixin, AgencyMixin):
     """Bon de réception fournisseur — alimente le stock à la validation."""
 
     number: Mapped[str] = MappedColumn(String(30), unique=True, index=True)
@@ -224,7 +224,7 @@ class PurchaseReception(Base, TenantMixin):
         return f"<PurchaseReception {self.number} [{self.status}]>"
 
 
-class PurchaseReceptionLine(Base, TenantMixin):
+class PurchaseReceptionLine(Base, TenantMixin, AgencyMixin):
     """Ligne d'un bon de réception — référencée à la ligne de BC."""
 
     reception_id: Mapped[int] = mapped_column(
@@ -257,7 +257,7 @@ class PurchaseReceptionLine(Base, TenantMixin):
 # ------------------------------------------------------------------ #
 # Facture fournisseur
 # ------------------------------------------------------------------ #
-class SupplierInvoice(Base, TenantMixin):
+class SupplierInvoice(Base, TenantMixin, AgencyMixin):
     """Facture fournisseur — rapprochée avec BC et BR (3 voies)."""
 
     reference: Mapped[str] = MappedColumn(String(30), unique=True, index=True)
@@ -306,7 +306,7 @@ class SupplierInvoice(Base, TenantMixin):
         return f"<SupplierInvoice {self.reference} [{self.status}]>"
 
 
-class SupplierInvoiceLine(Base, TenantMixin):
+class SupplierInvoiceLine(Base, TenantMixin, AgencyMixin):
     """Ligne d'une facture fournisseur."""
 
     invoice_id: Mapped[int] = mapped_column(

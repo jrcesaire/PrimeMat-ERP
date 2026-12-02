@@ -1,16 +1,26 @@
 """
-Isolation multi-tenant — contexte « entreprise courante ».
+Isolation multi-tenant — contexte « entreprise / établissement courants ».
+
+Deux axes d'isolation, appliqués du plus large au plus fin :
+
+1. **Entreprise** (``companies``) — axe historique.
+2. **Établissement** (``agencies``) — axe ajouté pour le multi-succursale.
 
 Le contexte est défini par la dépendance d'authentification
-(``get_current_user``) à partir de l'utilisateur authentifié :
+(``get_current_user``) à partir de l'utilisateur authentifié et du jeton :
 
-- superadmin         → ``None``  (aucun filtre, voit tout)
+- superadmin         → ``None`` / ``None``  (aucun filtre, voit tout)
 - utilisateur simple → son ``company_id`` (source de vérité : la base)
+                       + l'établissement actif porté par le jeton
 
 Le listener SQLAlchemy (``database.py``) applique ensuite automatiquement
-``WHERE company_id = ?`` sur toutes les requêtes SELECT des modèles métier,
-empêchant toute fuite de données entre entreprises (y compris via
-``session.get()``).
+``WHERE company_id = ?`` puis ``WHERE agency_id IS NULL OR agency_id = ?``
+sur les modèles concernés, empêchant toute fuite entre entreprises ou
+entre établissements.
+
+Convention d'héritage : une ligne dont ``agency_id`` est ``NULL`` appartient au
+**socle hérité** de l'entreprise (tiers, catalogue, plan comptable…) et reste
+visible de tous ses établissements.
 """
 from __future__ import annotations
 
@@ -20,10 +30,26 @@ _current_company_id: ContextVar[int | None] = ContextVar(
     "current_company_id", default=None
 )
 
+_current_agency_id: ContextVar[int | None] = ContextVar(
+    "current_agency_id", default=None
+)
+
 # Modèles exclus du filtrage automatique :
 # - Role / Permission : partagés entre entreprises (rôles système, catalogues
 #   de permissions) — les filtrer casserait le RBAC des autres tenants.
 TENANT_EXCLUDED_MODELS: frozenset[str] = frozenset({"Permission", "Role"})
+
+# Modèles exclus du **filtrage par établissement** : l'identité (utilisateurs,
+# affectations, établissements, entreprise) est déjà bornée par l'entreprise.
+# Filtrer ``users`` par ``agency_id`` rendrait un compte invisible dès qu'il
+# change d'établissement actif.
+AGENCY_EXCLUDED_MODELS: frozenset[str] = frozenset(
+    {"User", "UserAgency", "Agency", "Company"}
+)
+
+# Options d'exécution permettant de lever ponctuellement un filtre.
+INCLUDE_ALL_TENANTS = "include_all_tenants"
+INCLUDE_ALL_AGENCIES = "include_all_agencies"
 
 
 def set_current_company(company_id: int | None) -> None:
@@ -34,3 +60,24 @@ def set_current_company(company_id: int | None) -> None:
 def get_current_company() -> int | None:
     """Retourne l'entreprise courante (``None`` = pas de filtrage)."""
     return _current_company_id.get()
+
+
+def set_current_agency(agency_id: int | None) -> None:
+    """Définit l'établissement du contexte d'exécution courant.
+
+    ``None`` désactive le filtrage par établissement : c'est le cas des
+    jetons antérieurs à la fonctionnalité, des tâches système et du
+    superadministrateur.
+    """
+    _current_agency_id.set(agency_id)
+
+
+def get_current_agency() -> int | None:
+    """Retourne l'établissement courant (``None`` = pas de filtrage)."""
+    return _current_agency_id.get()
+
+
+def reset_tenant_context() -> None:
+    """Réinitialise les deux axes (fin de requête, tests, tâches)."""
+    _current_company_id.set(None)
+    _current_agency_id.set(None)

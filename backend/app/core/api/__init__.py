@@ -11,6 +11,7 @@ from fastapi import APIRouter
 from app.core.api.auth import router as auth_router
 from app.core.api.setup import router as setup_router
 from app.core.api.users import router as users_router
+from app.core.api.agencies import router as agencies_router
 from app.core.api.companies import router as companies_router
 from app.core.api.notifications import router as notifications_router
 from app.core.api.roles import router as roles_router
@@ -24,6 +25,7 @@ router.include_router(auth_router, prefix="/auth", tags=["auth"])
 
 # Sous-ressources du Core
 router.include_router(users_router, prefix="/users", tags=["users"])
+router.include_router(agencies_router, prefix="/agencies", tags=["agencies"])
 router.include_router(companies_router, prefix="/companies", tags=["companies"])
 router.include_router(roles_router, prefix="/roles", tags=["roles"])
 router.include_router(settings_router, prefix="/settings", tags=["settings"])

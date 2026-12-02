@@ -20,9 +20,30 @@ export interface User {
   updated_at: string;
 }
 
+/** Membre d'un établissement, avec ses rôles de portée groupe (D-02 / D-09). */
+export interface AgencyMember {
+  id: number;
+  email: string;
+  first_name: string;
+  last_name: string;
+  is_active: boolean;
+  is_superuser: boolean;
+  agency_id?: number | null;
+  /** Rôle « Administrateur groupe » (permission `agency:admin_all`). */
+  group_admin: boolean;
+  /** Rôle « Auditeur groupe » (permission `agency:view_all`, lecture seule). */
+  group_auditor: boolean;
+}
+
 export interface UserWithRoles extends User {
   roles: Role[];
   permissions: string[];
+  /** Établissement actif (issu du jeton). */
+  agency?: Agency | null;
+  /** Établissements autorisés pour cet utilisateur. */
+  agencies?: AgencySummary[];
+  /** `true` tant que le choix d'établissement n'est pas fait. */
+  requires_agency_selection?: boolean;
 }
 
 export interface Company {
@@ -72,10 +93,24 @@ export interface Agency {
   company_id: number;
   name: string;
   code?: string;
+  /** Code établissement sur 3 caractères (préfixe de numérotation, D-03). */
+  short_code?: string | null;
   address: Record<string, unknown>;
   phone?: string;
   email?: string;
   is_active: boolean;
+  /** Établissement siège (reçoit les données historiques). */
+  is_headquarters?: boolean;
+  /** Ville (extraite de l'adresse côté serveur). */
+  city?: string | null;
+  /** L'utilisateur administre-t-il tous les établissements ? */
+  can_admin?: boolean;
+  /** Identité propre à l'établissement, reprise sur ses documents. */
+  logo?: string | null;
+  slogan?: string | null;
+  ncc?: string | null;
+  rccm?: string | null;
+  share_capital?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -107,7 +142,35 @@ export interface Token {
   refresh_token: string;
   token_type: string;
   expires_in: number;
+  /**
+   * Établissement actif porté par le jeton (`null` = aucun / choix en attente).
+   * Le serveur revalide cette valeur à chaque requête.
+   */
+  agency_id?: number | null;
+  /** `true` tant que l'utilisateur doit choisir son établissement. */
+  requires_agency_selection?: boolean;
+  /** Établissements autorisés, renseignés à la connexion. */
+  agencies?: AgencySummary[];
 }
+
+/** Établissement proposé à la connexion. */
+export interface AgencySummary {
+  id: number;
+  name: string;
+  code?: string | null;
+  is_headquarters: boolean;
+  is_active: boolean;
+  /** Ville (extraite de l'adresse côté serveur). */
+  city?: string | null;
+  /**
+   * L'utilisateur administre-t-il tous les établissements ?
+   * Absent de la fiche détaillée (`/core/agencies/{id}`), présent dans les
+   * vues de sélection.
+   */
+  can_admin?: boolean;
+}
+
+/** Établissement complet (paramètres, en-tête). */
 
 export interface LoginRequest {
   email: string;

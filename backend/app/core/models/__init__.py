@@ -6,7 +6,7 @@ Exporte tous les modèles pour un import centralisé::
     from app.core.models import User, Company, Role
 """
 from app.core.database import Base, TenantMixin  # noqa: F401
-
+from app.core.models.agency_membership import UserAgency
 from app.core.models.company import Agency, Company
 from app.core.models.currency import Currency
 from app.core.models.tax import Tax
@@ -24,6 +24,7 @@ __all__ = [
     "TenantMixin",
     "Company",
     "Agency",
+    "UserAgency",
     "Currency",
     "Tax",
     "User",

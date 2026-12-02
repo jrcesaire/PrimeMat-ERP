@@ -7,12 +7,24 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { apiClient, handleApiError } from "@/lib/api/client";
 import { setTokens, clearTokens, isAuthenticated } from "@/lib/auth/auth";
-import { Company, LoginRequest, Token, UserWithRoles } from "@/lib/types";
+import {
+  AGENCY_SELECTION_PATH,
+  resolvePostLoginRoute,
+} from "@/lib/agency-selection";
+import {
+  Agency,
+  AgencySummary,
+  Company,
+  LoginRequest,
+  Token,
+  UserWithRoles,
+} from "@/lib/types";
 
 // Keys pour react-query
 export const QUERY_KEYS = {
   user: "user",
   companies: "companies",
+  agencies: "agencies",
   modules: "modules",
   permissions: "permissions",
 };
@@ -29,28 +41,97 @@ export function useLogin() {
     onSuccess: async (token) => {
       setTokens(token);
       queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.user] });
+
+      // Plusieurs établissements : le jeton n'autorise que l'écran de choix.
+      if (token.requires_agency_selection) {
+        router.push(AGENCY_SELECTION_PATH);
+        return;
+      }
+
       // Premier lancement : si l'entreprise n'est pas encore configurée,
       // on redirige vers l'étape 2 du wizard (profil entreprise).
+      let needsCompanySetup = false;
       try {
         const res = await apiClient.get("/core/setup/status");
         const status = res.data as {
           needs_company?: boolean;
           company_code?: string | null;
         };
-        if (status?.needs_company || !status?.company_code) {
-          router.push("/setup/company");
-          return;
-        }
+        needsCompanySetup = Boolean(
+          status?.needs_company || !status?.company_code,
+        );
       } catch {
         // Statut indisponible — comportement normal
       }
-      router.push("/");
+      router.push(resolvePostLoginRoute({ needsCompanySetup }));
     },
     onError: (error) => {
       const err = handleApiError(error);
       console.error("Login failed:", err.message);
     },
   });
+}
+
+/**
+ * Établissements que l'utilisateur courant peut sélectionner.
+ *
+ * Accessible même avec un jeton « en attente de choix » (route autorisée) :
+ * c'est la source de l'écran `/select-agency`.
+ */
+export function useAgencies() {
+  return useQuery({
+    queryKey: [QUERY_KEYS.agencies],
+    queryFn: async (): Promise<AgencySummary[]> => {
+      if (!isAuthenticated()) return [];
+      const response = await apiClient.get("/core/auth/agencies");
+      return response.data;
+    },
+    staleTime: 1000 * 60 * 5,
+  });
+}
+
+/**
+ * Choisit (ou change) l'établissement actif.
+ *
+ * Le serveur réémet une paire de jetons portant l'établissement : on remplace
+ * les jetons locaux puis on invalide les caches liés au périmètre.
+ */
+export function useSelectAgency() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (agencyId: number): Promise<Token> => {
+      const response = await apiClient.post("/core/auth/select-agency", {
+        agency_id: agencyId,
+      });
+      return response.data;
+    },
+    onSuccess: (token) => {
+      setTokens(token);
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.user] });
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.agencies] });
+      router.push("/");
+      router.refresh();
+    },
+  });
+}
+
+/**
+ * Établissement actif et possibilité d'en changer.
+ *
+ * `canSwitch` reste faux pour un utilisateur mono-affectation : aucune notion
+ * de choix ne doit apparaître dans son interface.
+ */
+export function useCurrentAgency(): {
+  agency: Agency | null;
+  canSwitch: boolean;
+} {
+  const { data: user } = useCurrentUser();
+  return {
+    agency: user?.agency ?? null,
+    canSwitch: (user?.agencies?.length ?? 0) > 1,
+  };
 }
 
 export function useLogout() {

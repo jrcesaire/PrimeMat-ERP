@@ -12,6 +12,14 @@ from app.api.deps import SessionDep
 from app.core.dependencies.auth import get_current_active_user
 from app.core.dependencies.permissions import require_permission
 from app.core.models.user import User
+from app.core.services.copy_on_write import (
+    ensure_local_copy,
+    hide_overridden,
+    local_override,
+    overridden_socle_ids,
+    restore_group_version,
+)
+from app.core.tenant import get_current_agency
 from app.modules.crm.models.partner import Partner
 from app.modules.crm.schemas import (
     ContactCreate,
@@ -43,11 +51,20 @@ async def list_partners(
     order: Literal["asc", "desc"] = "asc",
     _: User = Depends(require_permission("partner", "view")),
 ):
-    """Partenaires paginés (total dans ``X-Total-Count``), triables (lot L7)."""
+    """Partenaires paginés (total dans ``X-Total-Count``), triables (lot L7).
+
+    Socle partagé (D-06) : lorsqu'un établissement personnalise un tiers, la
+    version groupe est masquée de sa liste au profit de sa surcharge locale.
+    """
     service = CrmService(session)
     partners = await service.list_partners(
         skip=skip, limit=limit, role=role, search=search, sort=sort, order=order
     )
+    agency_id = get_current_agency()
+    if agency_id is not None:
+        partners = hide_overridden(
+            partners, await overridden_socle_ids(session, Partner, agency_id)
+        )
     set_total_count(
         response, await service.count_partners(role=role, search=search)
     )
@@ -116,6 +133,14 @@ async def get_partner(
     partner = await service.get_partner(partner_id)
     if partner is None:
         raise HTTPException(status_code=404, detail="Partenaire introuvable")
+
+    # Surcharge locale : c'est elle que l'établissement doit voir (D-06).
+    agency_id = get_current_agency()
+    if agency_id is not None:
+        root_id = partner.override_of_id or partner.id
+        override = await local_override(session, Partner, root_id, agency_id)
+        if override is not None:
+            partner = override
     return partner
 
 
@@ -126,11 +151,81 @@ async def update_partner(
     session: SessionDep,
     _: User = Depends(require_permission("partner", "edit")),
 ):
+    """Met à jour un partenaire — **copy-on-write** sur une ligne du socle.
+
+    Modifier un tiers partagé depuis un établissement ne touche jamais la
+    version groupe : une surcharge locale est créée puis modifiée (D-06).
+    """
     service = CrmService(session)
-    partner = await service.update_partner(partner_id, body)
+    partner = await service.get_partner(partner_id)
     if partner is None:
         raise HTTPException(status_code=404, detail="Partenaire introuvable")
-    return partner
+
+    agency_id = get_current_agency()
+    target_id = partner.id
+    if agency_id is not None and partner.agency_id is None:
+        copy = await ensure_local_copy(session, Partner, partner, agency_id)
+        target_id = copy.id
+
+    updated = await service.update_partner(target_id, body)
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Partenaire introuvable")
+    return updated
+
+
+@router.post(
+    "/partners/{partner_id}/override",
+    response_model=PartnerRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def override_partner(
+    partner_id: int,
+    session: SessionDep,
+    _: User = Depends(require_permission("partner", "edit")),
+):
+    """Crée (ou retourne) la version locale d'un tiers du socle."""
+    agency_id = get_current_agency()
+    if agency_id is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Aucun établissement actif : impossible de personnaliser",
+        )
+    service = CrmService(session)
+    partner = await service.get_partner(partner_id)
+    if partner is None:
+        raise HTTPException(status_code=404, detail="Partenaire introuvable")
+
+    copy = await ensure_local_copy(session, Partner, partner, agency_id)
+    await session.commit()
+    await session.refresh(copy)
+    return copy
+
+
+@router.delete(
+    "/partners/{partner_id}/override", status_code=status.HTTP_204_NO_CONTENT
+)
+async def restore_partner(
+    partner_id: int,
+    session: SessionDep,
+    _: User = Depends(require_permission("partner", "edit")),
+):
+    """« Rétablir la version groupe » : supprime la surcharge locale."""
+    agency_id = get_current_agency()
+    if agency_id is None:
+        raise HTTPException(status_code=400, detail="Aucun établissement actif")
+
+    service = CrmService(session)
+    partner = await service.get_partner(partner_id)
+    if partner is None:
+        raise HTTPException(status_code=404, detail="Partenaire introuvable")
+
+    root_id = partner.override_of_id or partner.id
+    if not await restore_group_version(session, Partner, root_id, agency_id):
+        raise HTTPException(
+            status_code=404, detail="Aucune personnalisation à rétablir"
+        )
+    await session.commit()
+    return None
 
 
 @router.delete("/partners/{partner_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -140,7 +235,23 @@ async def delete_partner(
     _: User = Depends(require_permission("partner", "delete")),
 ):
     service = CrmService(session)
-    if not await service.delete_partner(partner_id):
+    partner = await service.get_partner(partner_id)
+    if partner is None:
+        raise HTTPException(status_code=404, detail="Partenaire introuvable")
+    # Supprimer une ligne du socle depuis un site la retirerait à tous : on
+    # exige d'abord le retour à la version groupe (D-06).
+    if get_current_agency() is not None and partner.agency_id is None:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "socle_readonly",
+                "message": (
+                    "Ce tiers appartient au socle partagé : personnalisez-le ou "
+                    "supprimez d'abord votre personnalisation."
+                ),
+            },
+        )
+    if not await service.delete_partner(partner.id):
         raise HTTPException(status_code=404, detail="Partenaire introuvable")
     return None
 

@@ -21,6 +21,28 @@ from app.core.models.user import User, UserRole
 from app.core.schemas.auth import TokenPayload
 
 
+#: Routes accessibles tant que l'établissement n'a pas été choisi.
+#: Toute autre route répond ``403 agency_required`` — un jeton « en attente de
+#: choix » ne doit jamais donner accès aux données métier.
+PENDING_AGENCY_ALLOWED_SUFFIXES: tuple[str, ...] = (
+    "/core/auth/agencies",
+    "/core/auth/select-agency",
+    "/core/auth/me",
+    "/core/auth/logout",
+    "/core/auth/refresh",
+)
+
+
+def _agency_required() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail={
+            "code": "agency_required",
+            "message": "Sélectionnez un établissement pour continuer",
+        },
+    )
+
+
 async def get_current_user(
     request: Request,
     session: AsyncSession = Depends(get_session),
@@ -51,6 +73,11 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
 
+    # Choix d'établissement en attente : seules les routes de sélection passent.
+    if payload.get("pending_agency"):
+        if not request.url.path.endswith(PENDING_AGENCY_ALLOWED_SUFFIXES):
+            raise _agency_required()
+
     user_id = payload.get("sub")
     if user_id is None:
         raise HTTPException(
@@ -78,14 +105,40 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    # Isolation multi-tenant : le contexte est dérivé de l'utilisateur
-    # authentifié (source de vérité : la base, pas le token).
-    from app.core.tenant import set_current_company
+    # D-10 — invalidation forcée : tout jeton émis avant une révocation (ou
+    # avant la mise en service de cette version) est refusé.
+    if int(payload.get("tv") or 0) != int(getattr(user, "token_version", 1) or 1):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session expirée — reconnectez-vous",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
+    # Établissement actif : revalidé en base (affectation, activation) à chaque
+    # requête — un droit retiré prend effet immédiatement.
+    from app.core.services.auth_service import AgencyForbidden, AuthService
+    from app.core.tenant import set_current_agency, set_current_company
+
+    agency_id: int | None = None
+    try:
+        agency_id = await AuthService(session).resolve_agency_id(
+            user, payload.get("agency_id")
+        )
+    except AgencyForbidden as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "agency_forbidden", "message": str(exc)},
+        ) from exc
+
+    # Isolation multi-tenant : entreprise (source de vérité : la base) et
+    # établissement (jeton revalidé).
     set_current_company(None if user.is_superuser else user.company_id)
+    set_current_agency(agency_id)
 
-    # Expose company_id from token for tenant awareness
+    # Expose le périmètre aux handlers et aux logs.
     request.state.company_id = payload.get("company_id")
+    request.state.agency_id = agency_id
+    request.state.pending_agency = bool(payload.get("pending_agency"))
     return user
 
 
@@ -110,6 +163,19 @@ async def get_current_company_id(
     if company_id is None:
         company_id = current_user.company_id
     return company_id
+
+
+async def get_current_agency_id(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+) -> int | None:
+    """Établissement actif du contexte (``None`` = aucun filtrage).
+
+    ``None`` est une valeur légitime : jetons antérieurs à la fonctionnalité,
+    superadministrateur, entreprise sans établissement. Les routes qui exigent
+    un établissement doivent le vérifier explicitement.
+    """
+    return getattr(request.state, "agency_id", None)
 
 
 def get_current_superuser(

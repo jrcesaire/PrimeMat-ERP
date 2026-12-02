@@ -21,11 +21,11 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
-from app.core.database import Base, TenantMixin
+from app.core.database import AgencyMixin, Base, TenantMixin
 from app.shared.enums import InvoiceStatus
 
 
-class Invoice(Base, TenantMixin):
+class Invoice(Base, TenantMixin, AgencyMixin):
     """Facture client (pro forma / émise / payée)."""
 
     reference: Mapped[str] = MappedColumn(String(30), unique=True, index=True)
@@ -82,7 +82,7 @@ class Invoice(Base, TenantMixin):
         return f"<Invoice {self.reference} [{self.status}]>"
 
 
-class InvoiceLine(Base, TenantMixin):
+class InvoiceLine(Base, TenantMixin, AgencyMixin):
     """Ligne de facture — standard ou BAC (cuts)."""
 
     invoice_id: Mapped[int] = MappedColumn(

@@ -11,10 +11,10 @@ from datetime import date
 from sqlalchemy import Date, ForeignKey, Integer, Numeric, String
 from sqlalchemy.orm import Mapped, MappedColumn
 
-from app.core.database import Base, TenantMixin
+from app.core.database import AgencyMixin, Base, TenantMixin
 
 
-class Expense(Base, TenantMixin):
+class Expense(Base, TenantMixin, AgencyMixin):
     """Dépense simple."""
 
     reference: Mapped[str] = MappedColumn(String(30), unique=True, index=True)

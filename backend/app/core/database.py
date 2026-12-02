@@ -15,7 +15,7 @@ import re
 from datetime import datetime
 from typing import Any, AsyncIterator
 
-from sqlalchemy import ForeignKey, Integer, or_
+from sqlalchemy import ForeignKey, Integer, and_, or_
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_engine_from_config,
@@ -31,7 +31,14 @@ from sqlalchemy.orm import (
 from sqlalchemy import event
 
 from app.core.config import settings
-from app.core.tenant import get_current_company, TENANT_EXCLUDED_MODELS
+from app.core.tenant import (
+    AGENCY_EXCLUDED_MODELS,
+    INCLUDE_ALL_AGENCIES,
+    INCLUDE_ALL_TENANTS,
+    TENANT_EXCLUDED_MODELS,
+    get_current_agency,
+    get_current_company,
+)
 
 
 # ------------------------------------------------------------------ #
@@ -118,6 +125,35 @@ class TenantMixin:
 
 
 # ------------------------------------------------------------------ #
+# AgencyMixin — second axe d'isolation (établissement)
+# ------------------------------------------------------------------ #
+class AgencyMixin:
+    """
+    Mixin ajoutant l'axe d'isolation « établissement ».
+
+    ``agency_id`` est **nullable** : une ligne sans établissement appartient au
+    socle hérité de l'entreprise (visible de tous ses établissements). Cette
+    tolérance garantit la compatibilité des données historiques et permet aux
+    tables de référence partagées (tiers, catalogue) de rester au niveau
+    entreprise.
+
+    Le filtrage est appliqué automatiquement par ``_apply_tenant_filter`` et
+    l'estampillage à la création par ``_stamp_agency_on_flush``.
+    """
+
+    __allow_unmapped__ = True
+
+    @declared_attr  # type: ignore[misc]
+    def agency_id(cls) -> Mapped[int | None]:
+        return MappedColumn(
+            Integer,
+            ForeignKey("agencies.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        )
+
+
+# ------------------------------------------------------------------ #
 # Engine & session
 # ------------------------------------------------------------------ #
 engine = async_engine_from_config(
@@ -145,26 +181,35 @@ AsyncSessionLocal = async_sessionmaker(
 @event.listens_for(AsyncSession.sync_session_class, "do_orm_execute")
 def _apply_tenant_filter(orm_exec_state):  # noqa: ANN001
     """
-    Ajoute automatiquement ``WHERE company_id = ?`` à toute requête SELECT
-    ORM ciblant un modèle multi-tenant, si une entreprise est définie dans
-    le contexte d'exécution (utilisateur non-superadmin authentifié).
+    Ajoute automatiquement les filtres d'isolation à toute requête SELECT ORM.
+
+    - ``WHERE company_id = ?`` sur tous les modèles multi-entreprise ;
+    - ``WHERE (agency_id IS NULL OR agency_id = ?)`` sur les modèles portant
+      l'axe établissement, lorsqu'un établissement est actif.
 
     - Superadmin / tâches système / login : contexte ``None`` → pas de filtre.
     - Les chargements de colonnes/relations (selectinload, lazy) ne sont pas
       refiltrés : ils dérivent d'objets parents déjà filtrés.
-    - Opt-out ponctuel : ``.execution_options(include_all_tenants=True)``.
+    - Opt-out ponctuel : ``.execution_options(include_all_tenants=True)`` ou
+      ``.execution_options(include_all_agencies=True)``.
     """
     if not orm_exec_state.is_select:
         return
     if orm_exec_state.is_column_load or orm_exec_state.is_relationship_load:
         return
+
     company_id = get_current_company()
-    if company_id is None:
-        return
-    if orm_exec_state.execution_options.get("include_all_tenants"):
+    agency_id = get_current_agency()
+    options = orm_exec_state.execution_options
+    if options.get(INCLUDE_ALL_TENANTS):
+        company_id = None
+    if options.get(INCLUDE_ALL_AGENCIES):
+        agency_id = None
+    if company_id is None and agency_id is None:
         return
 
-    clauses = []
+    company_clauses = []
+    agency_clauses = []
     seen: set[type] = set()
     for mapper in orm_exec_state.all_mappers:
         cls = mapper.class_
@@ -174,11 +219,55 @@ def _apply_tenant_filter(orm_exec_state):  # noqa: ANN001
         if cls.__name__ in TENANT_EXCLUDED_MODELS:
             continue
         table = cls.__table__
-        if "company_id" in table.columns:
-            clauses.append(table.c.company_id == company_id)
+        if company_id is not None and "company_id" in table.columns:
+            company_clauses.append(table.c.company_id == company_id)
+        if (
+            agency_id is not None
+            and "agency_id" in table.columns
+            and cls.__name__ not in AGENCY_EXCLUDED_MODELS
+        ):
+            # ``agency_id IS NULL`` = socle hérité de l'entreprise, partagé
+            # par tous ses établissements.
+            agency_clauses.append(
+                or_(table.c.agency_id.is_(None), table.c.agency_id == agency_id)
+            )
 
-    if clauses:
-        orm_exec_state.statement = orm_exec_state.statement.where(or_(*clauses))
+    predicates = []
+    if company_clauses:
+        predicates.append(or_(*company_clauses))
+    if agency_clauses:
+        predicates.append(or_(*agency_clauses))
+    if predicates:
+        orm_exec_state.statement = orm_exec_state.statement.where(
+            and_(*predicates)
+        )
+
+
+@event.listens_for(AsyncSession.sync_session_class, "before_flush")
+def _stamp_agency_on_flush(session, flush_context, instances):  # noqa: ANN001
+    """
+    Estampille l'établissement actif sur les objets créés.
+
+    Un service métier n'a donc pas à renseigner ``agency_id`` : la valeur est
+    prise dans le contexte de la requête (donc du jeton), jamais du payload
+    client. Une valeur explicitement fournie est conservée (imports, tâches).
+
+    Les modèles marqués ``__agency_socle__`` (tiers, catalogue) sont **exclus** :
+    une donnée du socle est partagée par défaut ; seule une surcharge locale
+    (copy-on-write, D-06) porte un ``agency_id``.
+    """
+    agency_id = get_current_agency()
+    if agency_id is None:
+        return
+    for obj in session.new:
+        table = getattr(obj, "__table__", None)
+        if table is None or "agency_id" not in table.columns:
+            continue
+        if getattr(type(obj), "__agency_socle__", False):
+            continue
+        if getattr(obj, "agency_id", None) is None:
+            obj.agency_id = agency_id
+
 
 
 async def get_session() -> AsyncIterator[AsyncSession]:

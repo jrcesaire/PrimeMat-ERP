@@ -23,7 +23,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
-from app.core.database import Base, TenantMixin
+from app.core.database import AgencyMixin, Base, TenantMixin
 from app.shared.enums import PosSessionStatus
 
 if TYPE_CHECKING:
@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from app.core.models.user import User
 
 
-class PosSession(Base, TenantMixin):
+class PosSession(Base, TenantMixin, AgencyMixin):
     """Session de caisse journalière."""
 
     __tablename__ = "pos_sessions"

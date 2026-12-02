@@ -15,6 +15,7 @@
  */
 import {
   BookOpen,
+  Building2,
   FileText,
   FolderTree,
   Hash,
@@ -102,6 +103,15 @@ export const SETTINGS_APP_GROUP: SettingsGroup = {
       href: "/dashboard/settings/modules",
       icon: Plug,
       superuserOnly: true,
+    },
+    {
+      key: "establishments",
+      label: "Établissements",
+      description:
+        "Succursales : création, identité et affectation des utilisateurs",
+      href: "/dashboard/settings/establishments",
+      icon: Building2,
+      permissions: ["agency:view", "agency:create"],
     },
     {
       key: "users",

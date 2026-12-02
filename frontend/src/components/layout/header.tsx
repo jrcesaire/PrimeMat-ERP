@@ -25,7 +25,7 @@ import { NAV_ITEMS, isNavGroup } from "@/lib/nav-config";
 import { GlobalSearch } from "@/components/layout/global-search";
 import { ThemeSelector } from "@/components/dashboard/ThemeSelector";
 import { ThemeToggle } from "@/components/dashboard/ThemeToggle";
-import { useCurrentCompany } from "@/hooks/useAuth";
+import { useCurrentCompany, useCurrentAgency } from "@/hooks/useAuth";
 
 /** Écran de repli quand il n'y a aucun écran précédent dans l'application. */
 const FALLBACK_ROUTE = "/";
@@ -50,6 +50,9 @@ export function Header({
   const pathname = usePathname();
   const { data: user } = useCurrentUser();
   const { data: company } = useCurrentCompany();
+  // Établissement actif (porté par le jeton) : c'est lui qui identifie le site
+  // sur lequel l'utilisateur travaille, pas le champ libre de l'entreprise.
+  const { agency, canSwitch } = useCurrentAgency();
   const logoutMutation = useLogout();
 
   // Fil d'Ariane : libellé du module (ou de la sous-page) correspondant à la
@@ -153,7 +156,7 @@ export function Header({
                 {company?.name ?? "Entreprise"}
               </p>
               <p className="truncate text-tiny leading-tight text-muted">
-                {company?.establishment ?? "Espace entreprise"}
+                {agency?.name ?? company?.establishment ?? "Espace entreprise"}
               </p>
             </div>
 
@@ -209,6 +212,13 @@ export function Header({
               <Settings className="mr-2 h-4 w-4" />
               Paramètres
             </DropdownMenuItem>
+            {/* Changement de site : réservé aux comptes multi-établissements. */}
+            {canSwitch && (
+              <DropdownMenuItem onClick={() => router.push("/select-agency")}>
+                <Store className="mr-2 h-4 w-4" />
+                Changer d&apos;établissement
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             {/* La palette de couleurs est réglée depuis le menu du compte. */}
             <div className="px-2 py-1.5">
@@ -226,7 +236,7 @@ export function Header({
           <div className="hidden items-center gap-2 rounded-control bg-primary-soft px-3 py-1.5 lg:flex">
             <Store className="h-4 w-4 text-primary" />
             <span className="max-w-[140px] truncate text-small font-medium text-primary">
-              {company?.establishment ?? company?.name ?? "Site"}
+              {agency?.name ?? company?.establishment ?? company?.name ?? "Site"}
             </span>
           </div>
         )}

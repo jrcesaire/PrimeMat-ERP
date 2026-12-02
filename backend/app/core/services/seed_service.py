@@ -38,7 +38,10 @@ logger = logging.getLogger(__name__)
 # Ressources → actions ouvertes aux rôles métier
 SYSTEM_PERMISSIONS: dict[str, list[str]] = {
     "company": ["view", "create", "edit"],
-    "agency": ["view", "create", "edit"],
+    # ``view_all`` / ``admin_all`` : portée inter-établissements (D-01, D-02, D-09).
+    # - view_all  → consulter tous les établissements (auditeur groupe) ;
+    # - admin_all → administrer tous les établissements (administrateur groupe).
+    "agency": ["view", "view_all", "create", "edit", "admin_all"],
     "user": ["view", "create", "edit", "delete"],
     "role": ["view", "create", "edit", "delete"],
     "permission": ["view"],
@@ -87,6 +90,50 @@ ROLES: list[dict] = [
         "is_system": True,
         "is_global": True,
         "permissions": None,  # toutes
+    },
+    {
+        # D-01 / D-02 : administre **tous** les établissements de l'entreprise.
+        # Le droit est porté par la permission ``agency:admin_all`` (RBAC), plus
+        # par un booléen sur l'utilisateur : il est traçable et révocable.
+        "code": "group_admin",
+        "name": "Administrateur groupe",
+        "description": "Administre tous les établissements de l'entreprise.",
+        "is_system": True,
+        "is_global": True,
+        "permissions": {
+            "agency": ["view", "view_all", "create", "edit", "admin_all"],
+            "user": ["view", "create", "edit"],
+            "role": ["view"],
+            "setting": ["view"],
+            "report": ["view"],
+        },
+    },
+    {
+        # D-09 : contrôle croisé en **lecture seule** sur tous les établissements.
+        "code": "group_auditor",
+        "name": "Auditeur groupe",
+        "description": (
+            "Consulte tous les établissements en lecture seule (contrôle, "
+            "consolidation)."
+        ),
+        "is_system": True,
+        "is_global": True,
+        "permissions": {
+            "agency": ["view", "view_all"],
+            "report": ["view"],
+            "invoice": ["view"],
+            "payment": ["view"],
+            "expense": ["view"],
+            "treasury": ["view"],
+            "journal_entry": ["view"],
+            "account": ["view"],
+            "fiscal_year": ["view"],
+            "purchase_invoice": ["view"],
+            "delivery": ["view"],
+            "partner": ["view"],
+            "product": ["view"],
+            "stock_level": ["view"],
+        },
     },
     {
         "code": "manager",
@@ -327,6 +374,9 @@ async def bootstrap_defaults(
             name=agency_name,
             code=agency_code,
             is_active=True,
+            #: Premier établissement de l'entreprise = siège (reçoit les
+            #: données historiques et sert de défaut aux utilisateurs).
+            is_headquarters=True,
         )
         session.add(agency)
         await session.flush()
@@ -503,6 +553,36 @@ async def _sync_system_permissions(session: AsyncSession) -> list[str]:
                 await session.flush()
                 perm_map[code] = perm
                 added.append(code)
+
+        # 1 bis. Rôles système manquants (ex. group_admin / group_auditor
+        # ajoutés après la première installation). Add-only : un rôle existant
+        # n'est jamais renommé ni supprimé.
+        known_roles = {
+            role.code: role
+            for role in (
+                await session.execute(
+                    select(Role).where(
+                        Role.company_id == company.id, Role.is_system.is_(True)
+                    )
+                )
+            ).scalars().all()
+        }
+        for role_def in ROLES:
+            if role_def["code"] in known_roles:
+                continue
+            role = Role(
+                company_id=company.id,
+                code=role_def["code"],
+                name=role_def["name"],
+                description=role_def.get("description"),
+                is_system=True,
+                is_global=bool(role_def.get("is_global", False)),
+                is_active=True,
+            )
+            session.add(role)
+            await session.flush()
+            known_roles[role.code] = role
+            added.append(f"role:{role.code}")
 
         # 2. Grants des rôles système existants (add-only)
         role_defs = {r["code"]: r for r in ROLES}

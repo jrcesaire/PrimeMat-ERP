@@ -129,6 +129,36 @@ Vérification complète du bootstrap : `python backend/test_bootstrap_e2e.py`
 - **Sauvegarde cloud** : S3, Google Drive, Dropbox, OneDrive via couche d'abstraction
 - **Tâches Celery** : PDF, sauvegardes, rapports planifiés
 
+### ✅ Multi-établissement (phase 1 & 2)
+
+Second axe d'isolation, au-dessus de l'entreprise : chaque **établissement**
+(succursale) dispose de sa comptabilité, de sa trésorerie et de sa facturation,
+tandis que les tiers, le catalogue et les informations générales restent
+partagés.
+
+| Élément | Contenu |
+|---|---|
+| Contexte | `set_current_company` / `set_current_agency` — remis à zéro à chaque requête |
+| Filtrage ORM | `WHERE agency_id IS NULL OR agency_id = :ctx` (NULL = socle hérité) |
+| Estampillage | `before_flush` : l'établissement actif est posé sur les objets créés |
+| Jeton | claims `agency_id`, `pending_agency`, `tv` (version) — revalidés en base à chaque requête |
+| Droits groupe | RBAC : rôles `group_admin` (`agency:admin_all`) et `group_auditor` (`agency:view_all`, lecture seule) |
+| Parcours | `/login` → `/select-agency` (si plusieurs sites) → tableau de bord |
+| API | `/core/auth/agencies`, `/core/auth/select-agency`, `/core/agencies[...]`, `/core/agencies/{id}/roles` |
+| Périmètre isolé | facturation, trésorerie, comptabilité, ventes, achats, livraison, mouvements de stock |
+| Socle | tiers & catalogue partagés et **surchargeables** (copy-on-write) ; entrepôts et niveaux de stock partagés |
+| Migrations | `…_agency_tenant` (axe) → `…_agency_rbac` (RBAC, `token_version`, `short_code`) → `…_agency_ops` (opérationnel) → `…_agency_socle` (surcharge locale) |
+| Tests | `python test_tenant_agency.py` (67 vérifications) ou `pytest -k tenant_agency` |
+
+Écran d'administration : **Paramètres › Établissements** — création d'une
+succursale (avec son code de numérotation sur 3 caractères), identité (nom,
+code, ville, contacts, actif), affectation des utilisateurs et attribution des
+rôles de portée groupe « Administrateur groupe » / « Auditeur groupe »
+(réservée au superadministrateur).
+
+Le dossier de cadrage complet (PRD, TRD, AFD, DBD, BSD, IPD, traçabilité et
+décisions ouvertes) se trouve dans [`docs/multitenant/`](docs/multitenant/README.md).
+
 ### ✅ Modules métier implémentés
 | Module | Endpoints | Fonctionnalités clés |
 |---|---|---|
@@ -342,6 +372,8 @@ permissions, rôles, arborescence de catégories et le compte admin défini dans
 ## Documentation
 
 - [Spécifications fonctionnelles](docs/specifications_core_v2.md)
+- [Dossier multi-établissement](docs/multitenant/README.md) — cadrage, architecture
+  d'isolation, modèle de données, API et plan d'implémentation par phases
 
 ## Licence
 
