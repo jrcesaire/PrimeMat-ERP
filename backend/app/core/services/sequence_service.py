@@ -5,13 +5,17 @@ Nomenclature pilotée par le paramètre ``doc_nomenclature`` (JSON) :
     {"quote": {"prefix": "DEV", "padding": 6, "reset": "month",
                "suffix_type": "mmaa", "suffix_custom": ""}, ...}
 
-Composition : PREFIX-SERIE-SUFFIXE — ex. ``DEV-000123-2609``
-(reset mensuel, suffixe MMYY), ``DEV-000123-2026`` (suffixe AAAA),
-``DEV-000123`` (sans suffixe) ou ``DEV-000123-GEA`` (personnalisé).
+Composition : PREFIX-CODE-SERIE-SUFFIXE — ex. ``DEV-YOP-000123-2609``
+(reset mensuel, suffixe MMYY), ``DEV-YOP-000123-2026`` (suffixe AAAA),
+``DEV-YOP-000123`` (sans suffixe) ou ``DEV-YOP-000123-GEA`` (personnalisé).
+``CODE`` est le **code court de l'établissement actif** (D-03) ; il est omis
+lorsqu'aucun établissement n'est actif (tâches système, tests unitaires) et la
+composition redevient alors ``DEV-000123``.
 
-La table ``sequences`` conserve le compteur et la clé de période :
-le compteur est remis à zéro quand la période (mois / trimestre /
-semestre / année) change.
+La table ``sequences`` conserve le compteur et la clé de période : **un
+compteur par établissement**, le compteur étant remis à zéro quand la période
+(mois / trimestre / semestre / année) change. La nomenclature reste commune à
+l'entreprise et sert de modèle aux compteurs créés par les sites.
 """
 
 from __future__ import annotations
@@ -22,7 +26,9 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.models.company import Agency
 from app.core.models.sequence import Sequence
+from app.core.tenant import INCLUDE_ALL_AGENCIES, get_current_agency
 
 logger = logging.getLogger(__name__)
 
@@ -30,10 +36,30 @@ VALID_RESETS = ("never", "month", "quarter", "semester", "year")
 
 
 class SequenceService:
-    """Génère des numéros de documents uniques."""
+    """Génère des numéros de documents uniques, par établissement."""
 
     def __init__(self, session: AsyncSession):
         self.session = session
+        #: Code court par établissement (évite une requête par numéro).
+        self._agency_codes: dict[int, str] = {}
+
+    async def agency_code(self, agency_id: int | None = None) -> str:
+        """Code de numérotation (3 caractères) de l'établissement.
+
+        ``""`` sans établissement actif : la composition reste alors celle
+        d'avant le multi-établissement (``DEV-000123``).
+        """
+        target = agency_id if agency_id is not None else get_current_agency()
+        if target is None:
+            return ""
+        if target in self._agency_codes:
+            return self._agency_codes[target]
+        result = await self.session.execute(
+            select(Agency.short_code).where(Agency.id == target)
+        )
+        code = (result.scalar_one_or_none() or "").strip().upper()
+        self._agency_codes[target] = code
+        return code
 
     async def next_value(
         self,
@@ -41,7 +67,7 @@ class SequenceService:
         prefix: str | None = None,
         company_id: int = 1,
     ) -> str:
-        """Prochaine référence complète — ex. ``DEV-000001-2609``.
+        """Prochaine référence complète — ex. ``DEV-YOP-000001-2609``.
 
         ``prefix`` sert de repli si aucune nomenclature n'est configurée.
         """
@@ -50,7 +76,7 @@ class SequenceService:
         current = self._advance(seq, cfg) + seq.number_increment
         seq.last_number = current
         await self.session.flush()
-        return self._compose(cfg, seq, current)
+        return self._compose(cfg, seq, current, await self.agency_code())
 
     async def next_number(self, model: str, company_id: int) -> str:
         """Compatibilité — identique à ``next_value`` (config-driven)."""
@@ -59,18 +85,14 @@ class SequenceService:
         current = self._advance(seq, cfg) + seq.number_increment
         seq.last_number = current
         await self.session.flush()
-        return self._compose(cfg, seq, current)
+        return self._compose(cfg, seq, current, await self.agency_code())
 
     async def preview(self, model: str, company_id: int = 1) -> str:
         """Aperçu de la prochaine référence SANS consommer le compteur."""
-        result = await self.session.execute(
-            select(Sequence).where(
-                Sequence.model == model,
-                Sequence.company_id == company_id,
-                Sequence.is_active.is_(True),
-            )
-        )
-        seq: Sequence | None = result.scalars().first()
+        seq = await self._find(model, company_id)
+        # Site jamais utilisé : l'aperçu reprend la nomenclature modèle, comme
+        # le fera la création du compteur au premier document.
+        template = None if seq is not None else await self._template(model, company_id)
         cfg = await self._get_config(model)
         reset = str(cfg.get("reset") or "never").lower()
         if reset not in VALID_RESETS:
@@ -79,8 +101,16 @@ class SequenceService:
         key = self._period_key(reset, date.today())
         if key is not None and (seq is None or (seq.date_ranges or {}).get("last_period") != key):
             current = 0
-        increment = seq.number_increment if seq else 1
-        return self._compose(cfg, seq, current + increment)
+        increment = seq.number_increment if seq else (template.number_increment if template else 1)
+        if not increment:
+            increment = 1
+        return self._compose(
+            cfg,
+            seq,
+            current + increment,
+            await self.agency_code(),
+            template,
+        )
 
     # ------------------------------------------------------------------ #
     # Nomenclature (configuration par type de document)
@@ -141,14 +171,25 @@ class SequenceService:
             return today.strftime("%Y")
         return None
 
-    def _compose(self, cfg: dict, seq: Sequence | None, current: int) -> str:
-        """Compose la référence : PREFIX-SERIE[-SUFFIXE]."""
+    def _compose(
+        self,
+        cfg: dict,
+        seq: Sequence | None,
+        current: int,
+        agency_code: str = "",
+        fallback: Sequence | None = None,
+    ) -> str:
+        """Compose la référence : [PREFIX]-[CODE]-SERIE[-SUFFIXE]."""
+        source = seq if seq is not None else fallback
         prefix = str(cfg.get("prefix") or "").strip().strip("-")
-        if not prefix and seq is not None:
-            prefix = (seq.prefix or "").strip().strip("-")
-        padding = int(cfg.get("padding") or (seq.number_padding if seq else 6) or 6)
+        if not prefix and source is not None:
+            prefix = (source.prefix or "").strip().strip("-")
+        padding = int(cfg.get("padding") or (source.number_padding if source else 6) or 6)
         number_str = str(current).rjust(padding, "0")
-        body = f"{prefix}-{number_str}" if prefix else number_str
+        # Code court de l'établissement (D-03) : segment distinct du préfixe,
+        # pour que deux sites ne puissent jamais produire le même numéro.
+        code = (agency_code or "").strip().strip("-").upper()
+        body = "-".join(part for part in (prefix, code, number_str) if part)
         suffix = self._resolve_suffix(cfg)
         return f"{body}-{suffix}" if suffix else body
 
@@ -169,28 +210,54 @@ class SequenceService:
                 current = 0
         return current
 
-    async def _get_or_create(self, model: str, company_id: int, prefix: str | None) -> Sequence:
-        result = await self.session.execute(
-            select(Sequence)
-            .where(
-                Sequence.model == model,
-                Sequence.company_id == company_id,
-                Sequence.is_active.is_(True),
-            )
-            .with_for_update()
+    async def _find(
+        self, model: str, company_id: int, *, for_update: bool = False
+    ) -> Sequence | None:
+        """Compteur de l'établissement actif (le filtre tenant s'applique)."""
+        stmt = select(Sequence).where(
+            Sequence.model == model,
+            Sequence.company_id == company_id,
+            Sequence.is_active.is_(True),
         )
-        seq: Sequence | None = result.scalars().first()
+        if for_update:
+            stmt = stmt.with_for_update()
+        result = await self.session.execute(stmt)
+        return result.scalars().first()
+
+    async def _template(self, model: str, company_id: int) -> Sequence | None:
+        """Nomenclature de référence : premier compteur connu de l'entreprise.
+
+        Lecture volontairement **hors périmètre établissement** : le site qui
+        n'a pas encore de compteur doit hériter des réglages configurés
+        (préfixe, longueur, réinitialisation) — jamais de son compteur.
+        """
+        stmt = (
+            select(Sequence)
+            .where(Sequence.model == model, Sequence.company_id == company_id)
+            .order_by(Sequence.id)
+            .limit(1)
+            .execution_options(**{INCLUDE_ALL_AGENCIES: True})
+        )
+        result = await self.session.execute(stmt)
+        return result.scalars().first()
+
+    async def _get_or_create(self, model: str, company_id: int, prefix: str | None) -> Sequence:
+        seq = await self._find(model, company_id, for_update=True)
         if seq is None:
+            template = await self._template(model, company_id)
             seq = Sequence(
                 company_id=company_id,
+                # Estampillé aussi par le listener de flush ; explicite pour les
+                # sessions sans contexte d'établissement (tâches, tests).
+                agency_id=get_current_agency(),
                 model=model,
-                name=f"Sequence {model}",
-                prefix=(prefix or model.upper())[:10],
-                suffix="",
-                number_padding=4,
-                number_increment=1,
+                name=template.name if template else f"Sequence {model}",
+                prefix=((template.prefix if template else "") or prefix or model.upper())[:10],
+                suffix=(template.suffix if template else "") or "",
+                number_padding=(template.number_padding if template else 4) or 4,
+                number_increment=(template.number_increment if template else 1) or 1,
                 last_number=0,
-                reset="never",
+                reset=(template.reset if template else "never") or "never",
                 is_active=True,
             )
             self.session.add(seq)

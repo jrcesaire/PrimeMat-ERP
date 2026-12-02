@@ -77,14 +77,43 @@ export interface SequenceEntry {
 
 export const SEQUENCES_KEY = ["settings", "sequences"];
 
+/** Réponse de ``/core/settings/sequences`` : compteurs du site actif (D-03). */
+export interface SequencesPayload {
+  agency_id: number | null;
+  /** Code court de l'établissement, segment inséré dans les numéros. */
+  agency_code: string;
+  sequences: SequenceEntry[];
+}
+
+async function fetchSequences(): Promise<SequencesPayload> {
+  const res = await apiClient.get("/core/settings/sequences");
+  return {
+    agency_id: (res.data?.agency_id ?? null) as number | null,
+    agency_code: (res.data?.agency_code ?? "") as string,
+    sequences: (res.data?.sequences ?? []) as SequenceEntry[],
+  };
+}
+
 export function useSequences() {
   return useQuery({
     queryKey: SEQUENCES_KEY,
-    queryFn: async (): Promise<SequenceEntry[]> => {
-      const res = await apiClient.get("/core/settings/sequences");
-      return (res.data?.sequences ?? []) as SequenceEntry[];
-    },
+    queryFn: fetchSequences,
+    select: (payload) => payload.sequences,
   });
+}
+
+/**
+ * Code de numérotation de l'établissement actif (``YOP``).
+ *
+ * Même requête que `useSequences` (clé partagée) : aucun appel supplémentaire.
+ */
+export function useSequenceAgencyCode(): string {
+  const { data } = useQuery({
+    queryKey: SEQUENCES_KEY,
+    queryFn: fetchSequences,
+    select: (payload) => payload.agency_code,
+  });
+  return data ?? "";
 }
 
 export const DEFAULT_NOMENCLATURE: DocNomenclature = {

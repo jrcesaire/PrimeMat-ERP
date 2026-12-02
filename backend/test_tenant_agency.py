@@ -558,6 +558,51 @@ async def main() -> int:  # noqa: PLR0915
             r.text[:200],
         )
 
+        # ------------------------------------------------------------ #
+        # 10. Numérotation par établissement (D-03)
+        # ------------------------------------------------------------ #
+        print("\n[10] Numérotation préfixée par le code de l'établissement")
+
+        r = await client.get("/api/v1/core/agencies/", headers=auth)
+        codes = {row["id"]: (row.get("short_code") or "") for row in r.json()}
+        hq_code = codes.get(hq_id) or ""
+        check("le siège porte un code de numérotation", bool(hq_code), str(hq_code))
+
+        r = await client.get("/api/v1/core/settings/sequences", headers=auth)
+        payload = r.json()
+        hq_quote = next(
+            (s for s in payload.get("sequences", []) if s.get("model") == "quote"), {}
+        )
+        hq_preview = hq_quote.get("next_reference") or ""
+        check(
+            "aperçu du siège préfixé par son code",
+            bool(hq_code) and f"-{hq_code}-" in hq_preview,
+            hq_preview,
+        )
+        check(
+            "code de l'établissement exposé par l'API",
+            payload.get("agency_code") == hq_code,
+            str(payload.get("agency_code")),
+        )
+
+        r = await client.get("/api/v1/core/settings/sequences", headers=b_auth)
+        payload = r.json()
+        yop_quote = next(
+            (s for s in payload.get("sequences", []) if s.get("model") == "quote"), {}
+        )
+        yop_preview = yop_quote.get("next_reference") or ""
+        check("aperçu du site préfixé par YOP", "-YOP-" in yop_preview, yop_preview)
+        check(
+            "numérotation distincte entre les deux sites",
+            bool(hq_preview) and yop_preview != hq_preview,
+            f"{hq_preview} / {yop_preview}",
+        )
+        check(
+            "compteur du site encore vierge",
+            yop_quote.get("last_number") == 0,
+            str(yop_quote.get("last_number")),
+        )
+
     await engine.dispose()
     path = os.path.join(BACKEND, DB_NAME)
     if os.path.exists(path):

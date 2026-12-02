@@ -25,6 +25,7 @@ import {
   MODEL_MODULE,
   useNomenclature,
   useSaveNomenclature,
+  useSequenceAgencyCode,
   useSequences,
   previewReference,
   type DocNomenclature,
@@ -53,6 +54,8 @@ export function SequencesTab() {
     isError: stateUnavailable,
   } = useSequences();
   const { data: moduleStates } = useModuleStates();
+  // Code court de l'établissement actif : segment inséré dans les numéros.
+  const agencyCode = useSequenceAgencyCode();
   const save = useSaveNomenclature();
   const [draft, setDraft] = useState<Record<string, DocNomenclature>>({});
   const [saved, setSaved] = useState(false);
@@ -136,11 +139,25 @@ export function SequencesTab() {
         Séquences en vigueur
       </h2>
       <p className="mb-5 text-body text-muted">
-        Format : <span className="font-mono">PRÉFIXE-SERIE-SUFFIXE</span> — ex.{" "}
-        <span className="font-mono">MAT-0001</span> (matricule d&apos;un salarié) ou{" "}
-        <span className="font-mono">FAC-000123-2609</span>. Seules les séquences
-        réellement utilisées par les modules <strong>activés</strong> sont listées.
+        Format : <span className="font-mono">PRÉFIXE-CODE-SERIE-SUFFIXE</span> — ex.{" "}
+        <span className="font-mono">
+          MAT{agencyCode ? `-${agencyCode}` : ""}-0001
+        </span>{" "}
+        (matricule d&apos;un salarié) ou{" "}
+        <span className="font-mono">
+          FAC{agencyCode ? `-${agencyCode}` : ""}-000123-2609
+        </span>
+        . Chaque établissement possède sa propre série, préfixée par son code.
+        Seules les séquences réellement utilisées par les modules{" "}
+        <strong>activés</strong> sont listées.
       </p>
+      {agencyCode && (
+        <p className="mb-5 inline-flex items-center gap-2 rounded-chip bg-info-soft px-3 py-1 text-small text-info">
+          <Hash className="h-3.5 w-3.5" />
+          Numérotation de l&apos;établissement actif — code{" "}
+          <span className="font-mono font-semibold">{agencyCode}</span>
+        </p>
+      )}
       {stateUnavailable && (
         <p className="mb-5 rounded-control bg-warning-soft px-3 py-2 text-small text-warning">
           L&apos;état des compteurs est indisponible : les séquences restent

@@ -7,10 +7,10 @@ from typing import Any
 from sqlalchemy import JSON, Date, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
-from app.core.database import Base, TenantMixin
+from app.core.database import AgencyMixin, Base, TenantMixin
 
 
-class Sequence(Base, TenantMixin):
+class Sequence(Base, TenantMixin, AgencyMixin):
     """
     Séquence de numérotation pour les documents.
 
@@ -22,6 +22,13 @@ class Sequence(Base, TenantMixin):
     - ``number_padding`` : zéro-fill (0001 vs 1)
     - ``number_increment`` : pas de numérotation
     - ``reset`` : reset annuel (year, month) ou jamais
+
+    **Compteur par établissement** (D-03) : l'axe ``agency_id`` est porté par la
+    ligne de séquence, si bien que chaque site possède sa propre série. La
+    nomenclature (préfixe, longueur, réinitialisation, suffixe) reste, elle,
+    commune à l'entreprise : elle est recopiée à la création du compteur du
+    site. Le numéro produit reprend le code court de l'établissement —
+    ``DEV-YOP-000123-2612``.
     """
 
     model: Mapped[str] = MappedColumn(String(50), nullable=False, index=True)

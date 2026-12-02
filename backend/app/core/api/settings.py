@@ -75,7 +75,7 @@ async def list_sequences(
         SettingService,
         as_mapping,
     )
-    from app.core.tenant import get_current_company
+    from app.core.tenant import get_current_agency, get_current_company
 
     # Nomenclature **effective** = valeurs par défaut + surcharges enregistrées.
     # `as_mapping` tolère une valeur vide, partielle, doublement encodée ou
@@ -85,9 +85,14 @@ async def list_sequences(
     config = {**defaults, **stored}
     company_id = get_current_company() or 1
 
+    # Compteurs **de l'établissement actif** (D-03) : le filtre tenant restreint
+    # la lecture ; le code court sert à expliquer la prochaine référence.
+    agency_id = get_current_agency()
+    sequence_service = SequenceService(session)
+    agency_code = await sequence_service.agency_code(agency_id) if agency_id else ""
+
     rows = (await session.execute(select(Sequence))).scalars().all()
     by_model = {row.model: row for row in rows}
-    sequence_service = SequenceService(session)
 
     sequences: list[dict] = []
     for model, cfg in config.items():
@@ -112,7 +117,12 @@ async def list_sequences(
                 "next_reference": preview,
             }
         )
-    return {"company_id": company_id, "sequences": sequences}
+    return {
+        "company_id": company_id,
+        "agency_id": agency_id,
+        "agency_code": agency_code,
+        "sequences": sequences,
+    }
 
 
 class SettingUpsert(BaseModel):

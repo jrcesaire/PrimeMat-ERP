@@ -17,6 +17,7 @@ Crée :
 from __future__ import annotations
 
 import logging
+import re
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,6 +27,21 @@ from app.core.data.countries_currencies import CURRENCIES
 from app.core.security import hash_password
 
 logger = logging.getLogger(__name__)
+
+
+def _default_short_code(company_code: str | None, agency_name: str) -> str:
+    """Code de numérotation (3 caractères) du premier établissement (D-03).
+
+    Reprend le code de l'entreprise (``GEA``) — c'est le siège — et bascule sur
+    les premières lettres de son nom quand l'entreprise n'a pas de code
+    exploitable. Complété par ``X`` pour garantir exactement 3 caractères.
+    """
+    company_letters = re.sub(r"[^A-Za-z]", "", (company_code or "")).upper()
+    if len(company_letters) >= 3:
+        return company_letters[:3]
+    name_letters = re.sub(r"[^A-Za-z]", "", (agency_name or "")).upper()
+    base = (company_letters + name_letters) or "HQX"
+    return base[:3].ljust(3, "X")
 
 # ------------------------------------------------------------------ #
 # Référentiels
@@ -373,6 +389,10 @@ async def bootstrap_defaults(
             company_id=company.id,
             name=agency_name,
             code=agency_code,
+            #: Code de numérotation (D-03) : sans lui, le siège émettrait des
+            #: numéros sans segment d'établissement — impossible à distinguer
+            #: de ceux d'un site. Dérivé du code entreprise, à défaut du nom.
+            short_code=_default_short_code(company.code, agency_name),
             is_active=True,
             #: Premier établissement de l'entreprise = siège (reçoit les
             #: données historiques et sert de défaut aux utilisateurs).
