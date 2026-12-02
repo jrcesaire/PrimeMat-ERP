@@ -16,6 +16,7 @@ import { LayoutGrid, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { DashboardKpis } from "@/components/dashboard/DashboardKpis";
+import { ConsolidatedRevenue } from "@/components/dashboard/ConsolidatedRevenue";
 import { RevenueChart } from "@/components/dashboard/RevenueChart";
 import { SalesChannels } from "@/components/dashboard/SalesChannels";
 import { RecentOrders } from "@/components/dashboard/RecentOrders";
@@ -64,6 +65,9 @@ export default function DashboardPage() {
 
       {/* Indicateurs clés — visibles dès l'ouverture du tableau de bord. */}
       <DashboardKpis />
+
+      {/* Consolidation multi-établissements (D-04) — profils de portée groupe. */}
+      <ConsolidatedRevenue />
 
       {/* Activité commerciale */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">

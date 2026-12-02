@@ -8,7 +8,7 @@ référentiels PRD/TRD/AFD/DBD/BSD/IPD ont été alignés en conséquence.
 | **D-01** | Portée du superadmin | **A** — le rôle *Superadmin* gère tous les établissements ; le rôle *Administrateur* ne gère que l'établissement concerné | Le superadmin voit toutes les entreprises ; un administrateur est borné à son établissement actif (RBAC + périmètre) |
 | **D-02** | Représentation du droit « tous les établissements » | **B — RBAC** : permission `agency:admin_all`, portée par un rôle système `group_admin` | `users.can_admin_all_agencies` **supprimé** ; le droit se donne en attribuant le rôle (traçable, révocable, auditable) |
 | **D-03** | Numérotation | **A** — séquences **indépendantes par établissement**, préfixées par le **code établissement (3 caractères)**, saisi à la création | `agencies.short_code` ; `sequences.agency_id` : un compteur par site, nomenclature commune recopiée au premier document (`DEV-YOP-000123`) — **livrée** |
-| **D-04** | Consolidation | **Activatable** : le superadmin voit les rapports agrégés, peut isoler un ou plusieurs établissements sur son tableau de bord, avec une tuile « CA agrégé » et des cases à cocher par établissement | `reporting` : option `include_all_agencies` ; tableau de bord : filtre multi-établissement (phase 5) |
+| **D-04** | Consolidation | **Activatable** : le superadmin voit les rapports agrégés, peut isoler un ou plusieurs établissements sur son tableau de bord, avec une tuile « CA agrégé » et des cases à cocher par établissement | `resolve_report_scope` + `AnalyticsService(agency_ids=…)` ; `/reporting/kpis|sales-trend|…` acceptent `include_all_agencies` / `agency_ids` ; `/reporting/agencies[-summary]` et tuile « CA agrégé » du tableau de bord — **livrée** |
 | **D-05** | Isolation progressive | **A** — le périmètre s'étend par domaine, sans big-bang | Phase 1 = facturation/trésorerie/comptabilité (fait), phase 2 = ventes/achats/stock/livraison, phase 3 = socle surchargeable |
 | **D-06** | Écriture sur le socle | **A — copy-on-write** : éditer un tiers/produit hérité crée une surcharge locale | Phase 3 **livrée** : pastille « Groupe / Personnalisé » (listes Clients et Catalogue, fiches) et action « Rétablir la version groupe » |
 | **D-07** | Paramètres | **A — configuration hiérarchique** : global → entreprise → établissement, la valeur la plus spécifique gagne | `settings.agency_id` + résolution dans `SettingService.resolve` ; unicité `(company, agency, key)` ; API `GET /settings/{key}` expose `scope` et `DELETE /settings/{key}/override` — **livrée** |
@@ -27,15 +27,20 @@ référentiels PRD/TRD/AFD/DBD/BSD/IPD ont été alignés en conséquence.
 
 ## Tâches restantes issues de ces décisions
 
-| Décision | Reste à faire | Phase |
-|---|---|---|
-| D-04 | Option `include_all_agencies` sur les rapports + tuile CA agrégé et filtre multi-sites | 5 |
+**Aucune** : les onze décisions (D-01 à D-11) sont livrées — axe d'isolation,
+RBAC groupe, jetons, numérotation par établissement, socle surchargeable,
+paramètres hiérarchiques et consolidation des rapports.
 
-**D-03, D-05, D-06 et D-07 sont livrées** : numérotation par établissement
-(`sequences.agency_id`, préfixe `short_code`), axe opérationnel (ventes, achats,
-livraison, stock), socle surchargeable (tiers, catalogue) et paramètres
-hiérarchiques (global → entreprise → établissement) — voir phases 1 à 3 de
-`06-IPD.md`.
+| Décision | Livraison |
+|---|---|
+| D-01 à D-02, D-09 à D-10 | Phase 1-1 bis : `AgencyMixin`, `agency_id`/`pending_agency`/`tv`, rôles groupe |
+| D-03 | `sequences.agency_id` + préfixe `short_code` (`DEV-YOP-000123`) |
+| D-04 | `include_all_agencies` / `agency_ids` sur les rapports, tuile « CA agrégé » |
+| D-05 | 18 tables opérationnelles isolées (ventes, achats, livraison, stock) |
+| D-06 | Copy-on-write tiers/catalogue + pastilles et rétablissement |
+| D-07 | `settings.agency_id` + cascade global → entreprise → établissement |
+| D-08 | Paie centralisée (aucun `agency_id`) |
+| D-11 | Paramètres du groupe accessibles depuis l'écran de sélection |
 
 ## Hypothèses de travail confirmées
 

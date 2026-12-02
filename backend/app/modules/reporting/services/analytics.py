@@ -11,11 +11,13 @@ CA facturé = statuts ``posted | paid | partially_paid``.
 from __future__ import annotations
 
 from datetime import date
-from typing import Any
+from typing import Any, Sequence
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.models.company import Agency
+from app.core.tenant import INCLUDE_ALL_AGENCIES
 from app.modules.catalogue.models.product import Product, ProductCategory
 from app.modules.crm.models.partner import Partner
 from app.modules.finance.models.expense import Expense
@@ -46,36 +48,58 @@ def _last_months(n: int) -> list[str]:
 
 
 class AnalyticsService:
-    """Agrégats BI de l'entreprise courante (filtrage tenant automatique)."""
+    """Agrégats BI — établissement actif par défaut, consolidation sur demande.
 
-    def __init__(self, session: AsyncSession):
+    ``agency_ids=None`` : le filtre tenant automatique borne au site actif.
+    ``agency_ids=[...]`` : agrégation explicite de ces établissements (D-04) ;
+    le filtre automatique est levé pour laisser la requête couvrir la sélection.
+    """
+
+    def __init__(
+        self, session: AsyncSession, agency_ids: Sequence[int] | None = None
+    ):
         self.session = session
+        self.agency_ids: list[int] | None = (
+            None if agency_ids is None else [int(agency) for agency in agency_ids]
+        )
+
+    def _scoped(self, stmt, model: type):  # noqa: ANN001, ANN201
+        """Restreint une requête aux établissements agrégés (D-04)."""
+        if self.agency_ids is None:
+            return stmt
+        return stmt.execution_options(**{INCLUDE_ALL_AGENCIES: True}).where(
+            model.agency_id.in_(self.agency_ids)
+        )
 
     # ------------------------------------------------------------------ #
     # Sources brutes
     # ------------------------------------------------------------------ #
     async def _revenue_invoices(self) -> list[Invoice]:
         result = await self.session.execute(
-            select(Invoice).where(Invoice.status.in_(_REVENUE_STATUSES))
+            self._scoped(
+                select(Invoice).where(Invoice.status.in_(_REVENUE_STATUSES)), Invoice
+            )
         )
         return list(result.scalars().all())
 
     async def _all_invoices(self) -> list[Invoice]:
-        result = await self.session.execute(select(Invoice))
+        result = await self.session.execute(self._scoped(select(Invoice), Invoice))
         return list(result.scalars().all())
 
     async def _payments_in(self) -> list[Payment]:
         result = await self.session.execute(
-            select(Payment).where(Payment.direction == "in")
+            self._scoped(select(Payment).where(Payment.direction == "in"), Payment)
         )
         return list(result.scalars().all())
 
     async def _expenses(self) -> list[Expense]:
-        result = await self.session.execute(select(Expense))
+        result = await self.session.execute(self._scoped(select(Expense), Expense))
         return list(result.scalars().all())
 
     async def _orders(self) -> list[SalesOrder]:
-        result = await self.session.execute(select(SalesOrder))
+        result = await self.session.execute(
+            self._scoped(select(SalesOrder), SalesOrder)
+        )
         return list(result.scalars().all())
 
     # ------------------------------------------------------------------ #
@@ -120,6 +144,65 @@ class AnalyticsService:
         }
 
     # ------------------------------------------------------------------ #
+    # Consolidation par établissement (D-04)
+    # ------------------------------------------------------------------ #
+    async def agencies_summary(self) -> list[dict[str, Any]]:
+        """CA facturé, encaissements et dépenses **par établissement**.
+
+        Les lignes sont construites à partir des établissements autorisés : un
+        site sans activité apparaît à zéro plutôt que d'être omis, pour que la
+        consolidation reste lisible.
+        """
+        invoices = await self._revenue_invoices()
+        payments = await self._payments_in()
+        expenses = await self._expenses()
+
+        # Colonnes seules : évite de charger les relations de l'établissement
+        # (utilisateurs, liens) pour un simple agrégat.
+        agency_rows = (
+            await self.session.execute(
+                select(
+                    Agency.id,
+                    Agency.name,
+                    Agency.short_code,
+                    Agency.is_headquarters,
+                ).order_by(Agency.is_headquarters.desc(), Agency.name)
+            )
+        ).all()
+        wanted = set(self.agency_ids) if self.agency_ids is not None else None
+
+        summary: dict[int, dict[str, Any]] = {}
+        for agency_id, name, short_code, is_headquarters in agency_rows:
+            if wanted is not None and agency_id not in wanted:
+                continue
+            summary[agency_id] = {
+                "agency_id": agency_id,
+                "name": name,
+                "short_code": short_code or "",
+                "is_headquarters": bool(is_headquarters),
+                "invoiced": 0.0,
+                "collected": 0.0,
+                "expenses": 0.0,
+                "invoice_count": 0,
+            }
+
+        for invoice in invoices:
+            bucket = summary.get(invoice.agency_id or 0)
+            if bucket is None:
+                continue
+            bucket["invoiced"] += float(invoice.amount_total or 0)
+            bucket["invoice_count"] += 1
+        for payment in payments:
+            bucket = summary.get(payment.agency_id or 0)
+            if bucket is not None:
+                bucket["collected"] += float(payment.amount or 0)
+        for expense in expenses:
+            bucket = summary.get(expense.agency_id or 0)
+            if bucket is not None:
+                bucket["expenses"] += float(expense.amount or 0)
+        return list(summary.values())
+
+    # ------------------------------------------------------------------ #
     # Tendance mensuelle (CA facturé / encaissé / dépenses)
     # ------------------------------------------------------------------ #
     async def sales_trend(self, months: int = 6) -> list[dict[str, Any]]:
@@ -159,7 +242,10 @@ class AnalyticsService:
     async def top_products(self, limit: int = 10) -> list[dict[str, Any]]:
         limit = max(1, min(limit, 50))
         invoice_ids = (await self.session.execute(
-            select(Invoice.id).where(Invoice.status.in_(_REVENUE_STATUSES))
+            self._scoped(
+                select(Invoice.id).where(Invoice.status.in_(_REVENUE_STATUSES)),
+                Invoice,
+            )
         )).scalars().all()
         if not invoice_ids:
             return []

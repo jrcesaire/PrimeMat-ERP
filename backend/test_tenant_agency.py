@@ -695,6 +695,63 @@ async def main() -> int:  # noqa: PLR0915
             str(r.status_code),
         )
 
+        # ------------------------------------------------------------ #
+        # 12. Consolidation multi-établissements (D-04)
+        # ------------------------------------------------------------ #
+        print("\n[12] Consolidation des rapports par établissement")
+
+        r = await client.get("/api/v1/reporting/agencies", headers=auth)
+        payload = r.json()
+        check(
+            "établissements proposés à la consolidation",
+            r.status_code == 200 and len(payload.get("agencies", [])) == 2,
+            r.text[:200],
+        )
+        check(
+            "profil superadmin autorisé à agréger",
+            payload.get("can_aggregate") is True,
+            str(payload.get("can_aggregate")),
+        )
+
+        r = await client.get("/api/v1/reporting/agencies-summary", headers=auth)
+        rows = r.json() if r.status_code == 200 else []
+        check(
+            "résumé par établissement → 2 lignes",
+            r.status_code == 200 and len(rows) == 2,
+            r.text[:200],
+        )
+        check(
+            "les deux établissements sont nommés",
+            {row.get("agency_id") for row in rows} == {hq_id, agency_b},
+            str(rows),
+        )
+
+        r = await client.get(
+            f"/api/v1/reporting/agencies-summary?agency_ids={agency_b}",
+            headers=auth,
+        )
+        rows = r.json() if r.status_code == 200 else []
+        check(
+            "sélection restreinte à un site",
+            len(rows) == 1 and rows[0].get("agency_id") == agency_b,
+            r.text[:200],
+        )
+
+        r = await client.get(
+            "/api/v1/reporting/kpis?include_all_agencies=1", headers=auth
+        )
+        check("KPI consolidés → 200", r.status_code == 200, r.text[:200])
+        aggregated = r.json() if r.status_code == 200 else {}
+
+        r = await client.get("/api/v1/reporting/kpis", headers=b_auth)
+        site_kpis = r.json() if r.status_code == 200 else {}
+        check(
+            "l'agrégat couvre au moins le site actif",
+            float(aggregated.get("total_expenses", 0))
+            >= float(site_kpis.get("total_expenses", 0)),
+            f"{aggregated.get('total_expenses')} / {site_kpis.get('total_expenses')}",
+        )
+
     await engine.dispose()
     path = os.path.join(BACKEND, DB_NAME)
     if os.path.exists(path):

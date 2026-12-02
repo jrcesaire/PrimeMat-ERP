@@ -148,7 +148,7 @@ partagés.
 | Périmètre isolé | facturation, trésorerie, comptabilité, ventes, achats, livraison, mouvements de stock |
 | Socle | tiers & catalogue partagés et **surchargeables** (copy-on-write) ; entrepôts et niveaux de stock partagés |
 | Migrations | `…_agency_tenant` (axe) → `…_agency_rbac` (RBAC, `token_version`, `short_code`) → `…_agency_ops` (opérationnel) → `…_agency_socle` (surcharge locale) → `…_agency_sequences` (compteurs par site) → `…_agency_settings` (paramètres hiérarchiques) |
-| Tests | `python test_tenant_agency.py` (87 vérifications) ou `pytest -k tenant_agency` |
+| Tests | `python test_tenant_agency.py` (94 vérifications) ou `pytest -k tenant_agency` |
 
 Écran d'administration : **Paramètres › Établissements** — création d'une
 succursale (avec son code de numérotation sur 3 caractères), identité (nom,
