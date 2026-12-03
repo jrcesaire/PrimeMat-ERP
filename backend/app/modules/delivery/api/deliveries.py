@@ -12,7 +12,11 @@ from app.core.dependencies.company import require_company_profile
 from app.core.dependencies.permissions import require_permission
 from app.core.models.company import Company
 from app.core.models.user import User
-from app.modules.delivery.schemas import DeliveryFromOrder, DeliveryRead
+from app.modules.delivery.schemas import (
+    DeliveryFromOrder,
+    DeliveryRead,
+    DeliveryScheduleUpdate,
+)
 from app.modules.delivery.services.delivery_service import DeliveryService
 from app.modules.delivery.services.export_service import DeliveryExportService
 from app.shared.file_export import export_response
@@ -83,6 +87,9 @@ async def list_planned_deliveries(
                 if delivery.expected_date
                 else None
             ),
+            # « À préciser » : le client a payé mais n'est pas prêt à
+            # réceptionner (ou la marchandise n'est pas disponible).
+            "date_to_confirm": delivery.expected_date is None,
             "partner": delivery.partner.name if delivery.partner else None,
             "address": delivery.shipping_address,
             "invoice_reference": delivery.source_invoice_reference,
@@ -143,6 +150,39 @@ async def update_delivery_status(
     if delivery is None:
         raise HTTPException(status_code=404, detail="Bon de livraison introuvable")
     return delivery
+
+
+@router.patch("/notes/{delivery_id}/schedule", response_model=DeliveryRead)
+async def update_delivery_schedule(
+    delivery_id: int,
+    body: DeliveryScheduleUpdate,
+    session: SessionDep,
+    user: User = Depends(require_permission("delivery", "edit")),
+):
+    """Fixe la date de livraison prévue d'un bon.
+
+    ``expected_date`` à **null** bascule le bon en « à préciser » (client pas
+    encore prêt à réceptionner, marchandise indisponible, paiement d'avance…).
+    La date programmée par le premier encaissement n'est jamais déplacée par un
+    paiement ultérieur : seule cette route la modifie.
+    """
+    if "expected_date" not in body.model_fields_set:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Champ « expected_date » requis — utilisez null pour "
+                "« à préciser »."
+            ),
+        )
+    service = DeliveryService(session)
+    if await service.get_delivery(delivery_id) is None:
+        raise HTTPException(status_code=404, detail="Bon de livraison introuvable")
+    try:
+        return await service.set_expected_date(
+            delivery_id, body.expected_date, user_id=user.id
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.post("/notes/{delivery_id}/back-to-draft", response_model=DeliveryRead)

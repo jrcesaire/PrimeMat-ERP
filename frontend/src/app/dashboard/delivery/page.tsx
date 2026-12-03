@@ -6,7 +6,7 @@ import { RowsSkeleton } from "@/components/ui/skeleton";
 
 import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { CalendarClock, Printer } from "lucide-react";
+import { CalendarClock, Pencil } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ExportButton } from "@/components/shared/export-button";
@@ -18,6 +18,7 @@ import {
   useBackToDraftDelivery,
   useDeleteDelivery,
 } from "@/hooks/useOperations";
+import { useUpdateDeliverySchedule } from "@/hooks/usePlannedDeliveries";
 import { useOrders } from "@/hooks/useSales";
 import { useClients } from "@/hooks/useCRM";
 import { usePermission } from "@/hooks/useAuth";
@@ -64,6 +65,32 @@ export default function DeliveryPage() {
   const [orderId, setOrderId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<DeliveryView>(viewFromPath(pathname));
+
+  // Édition de la date prévue : date choisie, ou « à préciser » (null).
+  const updateSchedule = useUpdateDeliverySchedule();
+  const [editingDateId, setEditingDateId] = useState<number | null>(null);
+  const [draftDate, setDraftDate] = useState("");
+
+  const handleSaveDate = async (
+    deliveryId: number,
+    expectedDate: string | null,
+  ) => {
+    try {
+      await updateSchedule.mutateAsync({ deliveryId, expectedDate });
+      setEditingDateId(null);
+    } catch (err: unknown) {
+      const detail = (err as { response?: { data?: { detail?: string } } })
+        ?.response?.data?.detail;
+      alert(
+        typeof detail === "string" ? detail : "Date de livraison non enregistrée",
+      );
+    }
+  };
+
+  // La date d'un bon livré, complété ou annulé n'est plus modifiable.
+  const canReschedule = (status: string) =>
+    canEditDelivery && !["delivered", "completed", "cancelled"].includes(status);
+
 
   const handleBackToDraft = async (reference: string, deliveryId: number) => {
     const { confirmed } = await confirm(
@@ -223,7 +250,70 @@ export default function DeliveryPage() {
                     <td className="px-4 py-3">{clientName(d.partner_id)}</td>
                     <td className="px-4 py-3"><StatusBadge status={d.status} /></td>
                     <td className="px-4 py-3 text-muted">
-                      {d.expected_date ? formatDate(d.expected_date) : "—"}
+                      {editingDateId === d.id ? (
+                        <div
+                          className="flex flex-wrap items-center gap-1"
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          <input
+                            type="date"
+                            autoFocus
+                            value={draftDate}
+                            disabled={updateSchedule.isPending}
+                            onChange={(event) => setDraftDate(event.target.value)}
+                            aria-label={`Date de livraison prévue pour ${d.reference}`}
+                            className="rounded-control border border-line bg-canvas px-2 py-1 text-tiny text-ink"
+                          />
+                          <button
+                            type="button"
+                            disabled={updateSchedule.isPending || !draftDate}
+                            onClick={() => handleSaveDate(d.id, draftDate)}
+                            className="rounded-control bg-primary-soft px-2 py-1 text-micro font-medium text-primary disabled:opacity-50"
+                          >
+                            OK
+                          </button>
+                          <button
+                            type="button"
+                            disabled={updateSchedule.isPending}
+                            onClick={() => handleSaveDate(d.id, null)}
+                            title="Laisser la date « à préciser »"
+                            className="rounded-control bg-subtle px-2 py-1 text-micro text-muted hover:text-ink disabled:opacity-50"
+                          >
+                            À préciser
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingDateId(null)}
+                            aria-label="Annuler"
+                            className="px-1 text-micro text-faint hover:text-ink"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="inline-flex items-center gap-2">
+                          <span className={cn(!d.expected_date && "italic")}>
+                            {d.expected_date
+                              ? formatDate(d.expected_date)
+                              : "À préciser"}
+                          </span>
+                          {canReschedule(d.status) && (
+                            <button
+                              type="button"
+                              title="Modifier la date prévue"
+                              aria-label={`Modifier la date prévue de ${d.reference}`}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setDraftDate(d.expected_date ?? "");
+                                setEditingDateId(d.id);
+                              }}
+                              className="inline-flex h-6 w-6 items-center justify-center rounded-control text-faint hover:bg-subtle hover:text-ink"
+                            >
+                              <Pencil className="h-3 w-3" />
+                            </button>
+                          )}
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-1">

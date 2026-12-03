@@ -181,8 +181,10 @@ class PaymentService:
             )
             await self.session.rollback()
 
-        # Livraison planifiée : tout encaissement rattaché à une facture (acompte
-        # ou solde) programme la livraison — 72 h après le paiement par défaut.
+        # Livraison planifiée : le **premier** encaissement rattaché à une
+        # facture (acompte) programme la livraison à 72 h. Les paiements
+        # suivants ne déplacent plus l'échéance — le solde est souvent réglé à
+        # la livraison.
         if is_receipt and payment.invoice_id:
             await self._plan_delivery(payment)
 

@@ -2,9 +2,13 @@
 
 Vérifie la règle métier sur une vraie session SQLAlchemy :
 
-- un encaissement (acompte ou solde) programme une livraison à **J+3** (72 h) ;
+- le **premier** encaissement (acompte) programme une livraison à **J+3** (72 h) ;
 - le bon porte la facture d'origine et son adresse de livraison ;
-- un second encaissement **replanifie** le même bon au lieu d'en créer un autre ;
+- un encaissement **ultérieur** (solde) ne crée pas de doublon **et ne déplace
+  pas l'échéance** — le solde peut être réglé à la livraison ;
+- la date prévue est **modifiable** à tout moment, y compris pour la basculer
+  en **« à préciser »** (client pas prêt, marchandise indisponible) ;
+- un bon « à préciser » n'est ni daté ni compté en retard par la suite ;
 - un bon déjà livré n'est pas réutilisé : une nouvelle planification est créée.
 """
 
@@ -117,24 +121,69 @@ async def _scenario() -> None:
             assert len(planned.lines) == 1
             assert float(planned.lines[0].quantity_ordered) == 10
 
-            # 2) Solde encaissé plus tard → même bon, date repoussée.
+            # 2) Solde encaissé plus tard → même bon, date **inchangée**.
             later = PAID_AT + timedelta(days=1)
-            replanned = await service.plan_from_invoice(invoice.id, paid_at=later)
-            assert replanned is not None and replanned.id == planned.id
-            assert replanned.expected_date == (later + timedelta(hours=PLANNING_DELAY_HOURS)).date()
+            settled = await service.plan_from_invoice(invoice.id, paid_at=later)
+            assert settled is not None and settled.id == planned.id
+            assert settled.expected_date == planned.expected_date, (
+                "un encaissement ultérieur ne doit pas repousser l'échéance"
+            )
             rows = (await session.execute(select(DeliveryNote))).scalars().all()
             assert len(rows) == 1
 
-            # 3) Le programme du tableau de bord le présente (ouvert).
-            upcoming = await service.list_planned()
-            assert [item.id for item in upcoming] == [planned.id]
-            assert upcoming[0].days_left if hasattr(upcoming[0], "days_left") else True
+            # 3) La date prévue reste éditable manuellement.
+            custom = date(2026, 12, 20)
+            edited = await service.set_expected_date(planned.id, custom)
+            assert edited.expected_date == custom
+            assert edited.date_to_confirm is False
 
-            # 4) Un bon livré quitte le programme et n'est pas réutilisé.
+            # 4) … et peut basculer en « à préciser » (null).
+            undefined = await service.set_expected_date(planned.id, None)
+            assert undefined.expected_date is None
+            assert undefined.date_to_confirm is True
+
+            # 5) Un encaissement postérieur ne redate pas un bon « à préciser ».
+            still = await service.plan_from_invoice(
+                invoice.id, paid_at=later + timedelta(days=5)
+            )
+            assert still.id == planned.id
+            assert still.expected_date is None
+
+            # 6) Une seconde facture datée passe devant le bon « à préciser ».
+            invoice2 = Invoice(
+                reference="FA-2026-0002",
+                partner_id=partner.id,
+                status="paid",
+                invoice_date=date(2026, 12, 3),
+                amount_total=500,
+                paid_amount=500,
+                company_id=company.id,
+                agency_id=agency.id,
+            )
+            session.add(invoice2)
+            await session.commit()
+            dated = await service.plan_from_invoice(invoice2.id, paid_at=PAID_AT)
+            assert dated is not None and dated.expected_date is not None
+
+            upcoming = await service.list_planned()
+            assert [item.id for item in upcoming] == [dated.id, planned.id]
+            # Un bon sans date n'est jamais en retard : `days_left` vaut null.
+            assert upcoming[1].expected_date is None
+
+            # 7) Un bon livré quitte le programme et n'est pas réutilisé.
             await service.update_status(planned.id, DeliveryStatus.DELIVERED.value)
-            assert await service.list_planned() == []
+            assert [item.id for item in await service.list_planned()] == [dated.id]
+
+            # 8) Sa date n'est plus modifiable une fois livré.
+            try:
+                await service.set_expected_date(planned.id, custom)
+            except ValueError:
+                pass
+            else:  # pragma: no cover — la garde doit refuser
+                raise AssertionError("un bon livré ne doit plus être replanifiable")
+
             again = await service.plan_from_invoice(invoice.id, paid_at=later)
-            assert again is not None and again.id != planned.id
+            assert again is not None and again.id not in (planned.id, dated.id)
     finally:
         reset_tenant_context()
         _CACHE.clear()

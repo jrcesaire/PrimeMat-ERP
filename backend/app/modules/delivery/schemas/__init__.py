@@ -48,6 +48,8 @@ class DeliveryRead(BaseModel):
     planned_at: datetime | None = None
     source_invoice_id: int | None = None
     source_invoice_reference: str | None = None
+    #: Vrai quand la date prévue est volontairement « à préciser ».
+    date_to_confirm: bool = False
     lines: list[DeliveryLineRead] = []
 
 
@@ -57,6 +59,18 @@ class DeliveryFromOrder(BaseModel):
     order_id: int
     expected_date: date | None = None
     notes: str | None = None
+
+
+class DeliveryScheduleUpdate(BaseModel):
+    """Body : fixer la date de livraison prévue d'un bon.
+
+    ``expected_date`` **null** bascule le bon en « à préciser » (client pas
+    encore prêt à réceptionner, marchandise indisponible…). Le champ doit être
+    présent dans la requête : l'absence est refusée en 422, pour ne pas rendre
+    un effacement accidentel impossible à distinguer d'un oubli.
+    """
+
+    expected_date: date | None = None
 
 
 class DeliveryStatusUpdate(BaseModel):

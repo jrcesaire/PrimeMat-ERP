@@ -110,7 +110,13 @@ class DeliveryService:
                 selectinload(DeliveryNote.lines),
                 selectinload(DeliveryNote.partner),
             )
-            .order_by(DeliveryNote.expected_date.asc(), DeliveryNote.id.asc())
+            .order_by(
+                # Les bons « à préciser » (date nulle) ferment la marche, mais
+                # restent visibles : ils ne doivent jamais passer pour du retard.
+                DeliveryNote.expected_date.is_(None),
+                DeliveryNote.expected_date.asc(),
+                DeliveryNote.id.asc(),
+            )
             .limit(limit)
         )
         return list((await self.session.execute(stmt)).scalars().all())
@@ -118,17 +124,25 @@ class DeliveryService:
     async def plan_from_invoice(
         self, invoice_id: int, paid_at: datetime | None = None
     ) -> DeliveryNote | None:
-        """Planifie la livraison d'une facture qui vient d'être encaissée.
+        """Programme la livraison d'une facture lors de son **premier** encaissement.
 
-        Déclenchée par **tout** encaissement rattaché à une facture (acompte
-        comme solde) : la date attendue vaut ``paiement + 72 h`` par défaut,
-        délai lu dans le paramètre ``delivery_planning_delay_hours`` (donc
-        surchargeable par établissement, cf. D-07).
+        Règle métier :
 
-        Idempotent : un bon déjà planifié et encore ouvert est **replanifié**
-        (un acompte puis le solde repoussent la date sans créer de doublon).
-        Un bon livré ou annulé n'est pas réutilisé — une nouvelle planification
-        est créée.
+        - le **premier** encaissement (acompte) ouvre le bon et fixe la date
+          attendue à ``paiement + 72 h``, délai lu dans le paramètre
+          ``delivery_planning_delay_hours`` (donc surchargeable par
+          établissement, cf. D-07) ;
+        - les encaissements **suivants** (solde, complément) ne touchent plus à
+          la date : le solde est fréquemment réglé **à la livraison**, il ne
+          doit donc jamais repousser l'échéance. Le bon est simplement renvoyé
+          tel quel, sans doublon ;
+        - la date reste **modifiable à tout moment** via
+          :meth:`set_expected_date`, y compris pour la basculer en
+          **« à préciser »** (``None``) — client pas encore prêt à réceptionner,
+          marchandise indisponible, paiement d'avance…
+
+        Un bon livré ou annulé n'est pas réutilisé : une nouvelle
+        planification est créée au paiement suivant.
         """
         from app.modules.crm.models.partner import Partner
         from app.modules.invoicing.models.invoice import Invoice
@@ -163,10 +177,17 @@ class DeliveryService:
             )
         ).scalars().first()
         if existing is not None:
-            existing.expected_date = expected
-            existing.planned_at = paid_at
-            await self.session.commit()
-            await self.session.refresh(existing)
+            # Un encaissement ultérieur ne déplace **plus** l'échéance : c'est
+            # le premier paiement (acompte) qui a déclenché le processus, et le
+            # solde peut très bien être réglé à la livraison. La date ne change
+            # que sur décision explicite — `set_expected_date` (PATCH …/schedule).
+            logger.info(
+                "Livraison %s déjà planifiée pour la facture %s — date conservée "
+                "(%s)",
+                existing.reference,
+                invoice.reference,
+                existing.expected_date or "à préciser",
+            )
             return existing
 
         partner = (
@@ -213,6 +234,66 @@ class DeliveryService:
         self.session.add(delivery)
         await self.session.commit()
         await self.session.refresh(delivery)
+        return delivery
+
+    async def set_expected_date(
+        self,
+        delivery_id: int,
+        expected_date: date | None,
+        user_id: int | None = None,
+    ) -> DeliveryNote:
+        """Fixe — ou efface — la date de livraison prévue d'un bon.
+
+        ``expected_date=None`` bascule le bon en **« à préciser »** : le client a
+        payé mais n'est pas encore prêt à réceptionner, ou la marchandise n'est
+        pas disponible sur-le-champ. Le bon reste dans le programme du tableau
+        de bord, simplement sans échéance — il n'est donc jamais compté en
+        retard, et un encaissement ultérieur ne le redate pas.
+
+        Lève ``ValueError`` si le bon est livré, complété ou annulé.
+        """
+        delivery = await self.session.get(DeliveryNote, delivery_id)
+        if delivery is None:
+            raise ValueError(f"Bon de livraison {delivery_id} introuvable")
+        if delivery.status in (
+            DeliveryStatus.DELIVERED.value,
+            DeliveryStatus.COMPLETED.value,
+            DeliveryStatus.CANCELLED.value,
+        ):
+            raise ValueError(
+                "La date prévue d'un bon livré, complété ou annulé n'est plus "
+                f"modifiable (statut actuel : {delivery.status})."
+            )
+
+        previous = delivery.expected_date
+        if previous == expected_date:
+            return delivery
+        delivery.expected_date = expected_date
+
+        from app.core.services.audit_service import AuditService
+
+        await AuditService(self.session).log(
+            "delivery.schedule",
+            "delivery",
+            delivery.id,
+            company_id=delivery.company_id,
+            user_id=user_id,
+            old_values={
+                "expected_date": previous.isoformat() if previous else None
+            },
+            new_values={
+                "expected_date": (
+                    expected_date.isoformat() if expected_date else None
+                )
+            },
+        )
+        await self.session.commit()
+        await self.session.refresh(delivery)
+        logger.info(
+            "Date de livraison de %s fixée à %s",
+            delivery.reference,
+            expected_date or "« à préciser »",
+        )
         return delivery
 
     async def _planning_delay_hours(self) -> int:

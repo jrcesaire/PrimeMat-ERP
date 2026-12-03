@@ -49,7 +49,7 @@ L'application est conçue comme un ensemble de **modules indépendants et démon
 - Point de vente / PoS (sessions de caisse, clôture automatique, mode immersif, achats de quincaillerie)
 - Stock (entrepôts, mouvements, seuils)
 - Achats (fournisseurs, bons de commande, réceptions, factures fournisseur)
-- Livraison (bons de livraison, transport, **livraisons prévues automatiquement** 72 h après encaissement d'une facture)
+- Livraison (bons de livraison, transport, **livraisons prévues automatiquement** au premier encaissement d'une facture — J+72 h par défaut, date modifiable ou « à préciser » ; un encaissement ultérieur ne déplace jamais l'échéance)
 - Facturation (factures, avoirs, PDF)
 - Paiements (espèces, virement, chèque, Mobile Money)
 - Finance / Trésorerie (comptes, relevés, rapprochement bancaire)

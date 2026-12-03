@@ -61,6 +61,16 @@ class DeliveryNote(Base, TenantMixin, AgencyMixin):
     #: Référence de cette facture, figée pour l'affichage (pas de jointure).
     source_invoice_reference: Mapped[str | None] = MappedColumn(String(30))
 
+    @property
+    def date_to_confirm(self) -> bool:
+        """Vrai quand la date prévue est volontairement **« à préciser »**.
+
+        Sémantique métier : le client a réglé (au moins un acompte) mais n'est
+        pas prêt à réceptionner — ou la marchandise n'est pas disponible. Le bon
+        reste au programme, sans échéance, donc jamais compté en retard.
+        """
+        return self.expected_date is None
+
     lines: Mapped[list["DeliveryLine"]] = relationship(
         "DeliveryLine", back_populates="delivery",
         cascade="all, delete-orphan", lazy="selectin",
