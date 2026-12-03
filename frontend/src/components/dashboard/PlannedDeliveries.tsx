@@ -39,7 +39,9 @@ export function PlannedDeliveries() {
   const { data: deliveries = [], isLoading } = usePlannedDeliveries(8);
 
   return (
-    <aside className="planned-tile rounded-card bg-surface p-4 xl:sticky xl:top-4">
+    // `self-start` est indispensable : un élément de grille est étiré sur toute
+    // la hauteur de la rangée par défaut, ce qui annule `position: sticky`.
+    <aside className="planned-tile rounded-card bg-surface p-4 xl:sticky xl:top-4 xl:self-start">
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-body font-semibold text-ink">
           <Truck className="h-4 w-4 text-primary" />
@@ -68,7 +70,7 @@ export function PlannedDeliveries() {
           automatiquement sa livraison.
         </p>
       ) : (
-        <ul className="mt-4 space-y-2">
+        <ul className="mt-4 max-h-[calc(100vh-14rem)] space-y-2 overflow-y-auto pr-1">
           {deliveries.map((delivery) => {
             const due = dueLabel(delivery.days_left);
             return (
