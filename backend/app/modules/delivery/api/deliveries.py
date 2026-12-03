@@ -52,6 +52,47 @@ async def export_deliveries(
     return export_response(format, "Livraisons", headers, rows)
 
 
+@router.get("/notes/planned")
+async def list_planned_deliveries(
+    session: SessionDep,
+    limit: int = 8,
+    _: User = Depends(require_permission("delivery", "view")),
+):
+    """Livraisons **prévues** — planifiées par un encaissement (D-04 dashboard).
+
+    Déclaré avant ``/notes/{delivery_id}`` pour ne pas être capturé comme un
+    identifiant. Les plus proches d'abord ; ``days_left`` est négatif en retard.
+    """
+    from datetime import date
+
+    deliveries = await DeliveryService(session).list_planned(
+        limit=max(1, min(limit, 20))
+    )
+    today = date.today()
+    return [
+        {
+            "id": delivery.id,
+            "reference": delivery.reference,
+            "expected_date": (
+                delivery.expected_date.isoformat()
+                if delivery.expected_date
+                else None
+            ),
+            "days_left": (
+                (delivery.expected_date - today).days
+                if delivery.expected_date
+                else None
+            ),
+            "partner": delivery.partner.name if delivery.partner else None,
+            "address": delivery.shipping_address,
+            "invoice_reference": delivery.source_invoice_reference,
+            "status": delivery.status,
+            "lines_count": len(delivery.lines),
+        }
+        for delivery in deliveries
+    ]
+
+
 @router.get("/notes/{delivery_id}", response_model=DeliveryRead)
 async def get_delivery(
     delivery_id: int,

@@ -77,6 +77,10 @@ export interface DeliveryNote {
   expected_date: string | null;
   shipped_date: string | null;
   delivered_date: string | null;
+  /** Bon planifié automatiquement après encaissement d'une facture. */
+  is_planned?: boolean;
+  /** Facture à l'origine de la planification (traçabilité). */
+  source_invoice_reference?: string | null;
   lines?: {
     id: number;
     product_id: number | null;

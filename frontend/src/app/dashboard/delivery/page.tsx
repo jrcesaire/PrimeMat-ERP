@@ -6,7 +6,7 @@ import { RowsSkeleton } from "@/components/ui/skeleton";
 
 import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Printer } from "lucide-react";
+import { CalendarClock, Printer } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ExportButton } from "@/components/shared/export-button";
@@ -201,8 +201,24 @@ export default function DeliveryPage() {
                     onClick={() => router.push(`/dashboard/delivery/${d.id}`)}
                     className="cursor-pointer border-b border-line hover:bg-subtle"
                   >
-                    <td className="px-4 py-3 font-medium text-ink hover:text-primary hover:underline">
-                      {d.reference}
+                    <td className="px-4 py-3 font-medium text-ink">
+                      <span className="hover:text-primary hover:underline">
+                        {d.reference}
+                      </span>
+                      {/* Livraison planifiée par l'encaissement d'une facture. */}
+                      {d.is_planned && (
+                        <span
+                          title={
+                            d.source_invoice_reference
+                              ? `Planifiée après encaissement de ${d.source_invoice_reference}`
+                              : "Planifiée après encaissement d'une facture"
+                          }
+                          className="ml-2 inline-flex items-center gap-1 rounded-chip bg-primary-soft px-2 py-0.5 text-micro font-medium text-primary"
+                        >
+                          <CalendarClock className="h-3 w-3" />
+                          Prévue
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3">{clientName(d.partner_id)}</td>
                     <td className="px-4 py-3"><StatusBadge status={d.status} /></td>

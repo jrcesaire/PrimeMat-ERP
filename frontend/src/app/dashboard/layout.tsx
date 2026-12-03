@@ -42,8 +42,12 @@ export default function DashboardLayout({
   const route = (pathname ?? "").replace(/\/+$/, "") || "/";
   const showSidebar = !posFocus && route === DASHBOARD_HOME;
   // Les Paramètres s'étendent sur toute la largeur de l'écran : leur rail et
-  // leurs tableaux n'ont pas de largeur naturelle à respecter.
-  const fullWidth = route === SETTINGS_PREFIX || route.startsWith(`${SETTINGS_PREFIX}/`);
+  // leurs tableaux n'ont pas de largeur naturelle à respecter. Le tableau de
+  // bord aussi : sa colonne de droite (livraisons prévues) a besoin de place.
+  const fullWidth =
+    route === DASHBOARD_HOME ||
+    route === SETTINGS_PREFIX ||
+    route.startsWith(`${SETTINGS_PREFIX}/`);
 
   useEffect(() => {
     try {
@@ -82,7 +86,7 @@ export default function DashboardLayout({
           className={
             posFocus
               ? "min-h-0 flex-1 overflow-hidden"
-              : "flex-1 overflow-y-auto bg-canvas px-6 py-8 lg:px-8"
+              : "flex-1 overflow-y-auto bg-canvas px-4 py-6 lg:px-5"
           }
         >
           {posFocus ? (

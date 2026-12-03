@@ -67,6 +67,27 @@
 
   /* Anneau de focus commun à tous les contrôles. */
   --btn-ring: hsl(var(--primary-hue) / 0.4);
+/* ---------------------------------------------------------------------------
+   Tuile flottante « Livraisons prévues » du tableau de bord
+   ---------------------------------------------------------------------------
+   Thème clair : ombre portée, la tuile se détache du fond.
+   Thème sombre : halo lumineux dans la teinte primaire, pour rester visible
+   sans ajouter de contraste dur sur un fond déjà foncé.
+   --------------------------------------------------------------------------- */
+.planned-tile {
+  border: 1px solid hsl(var(--line));
+  box-shadow:
+    0 18px 40px -20px hsl(var(--ink) / 0.28),
+    0 2px 8px -4px hsl(var(--ink) / 0.14);
+}
+
+.dark .planned-tile {
+  border-color: hsl(var(--primary-hue) / 0.45);
+  box-shadow:
+    0 0 0 1px hsl(var(--primary-hue) / 0.30),
+    0 0 34px -8px hsl(var(--primary-hue) / 0.55);
+}
+
 }
 
 /* Repli si `color-mix()` n'est pas supporté : comportement historique (alpha). */

@@ -7,11 +7,12 @@ longueurs à découper (coupes BAC) pour la préparation.
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 from sqlalchemy import (
     Boolean,
     Date,
+    DateTime,
     ForeignKey,
     Integer,
     Numeric,
@@ -27,8 +28,10 @@ class DeliveryNote(Base, TenantMixin, AgencyMixin):
     """Bon de livraison attaché à une commande client."""
 
     reference: Mapped[str] = MappedColumn(String(30), unique=True, index=True)
-    order_id: Mapped[int] = MappedColumn(
-        ForeignKey("sales_orders.id"), nullable=False, index=True
+    #: Commande d'origine. Nul pour une livraison **planifiée automatiquement**
+    #: après encaissement d'une facture sans commande (vente directe).
+    order_id: Mapped[int | None] = MappedColumn(
+        ForeignKey("sales_orders.id"), nullable=True, index=True
     )
     partner_id: Mapped[int] = MappedColumn(
         ForeignKey("partners.id"), nullable=False, index=True
@@ -42,6 +45,21 @@ class DeliveryNote(Base, TenantMixin, AgencyMixin):
 
     notes: Mapped[str | None] = MappedColumn(String(2000))
     shipping_address: Mapped[str | None] = MappedColumn(String(500))
+
+    # --- Livraison planifiée par l'encaissement (acompte ou solde) --------- #
+    #: Vrai quand le bon a été **créé automatiquement** au paiement d'une
+    #: facture : le tableau de bord le présente comme une livraison à venir.
+    is_planned: Mapped[bool] = MappedColumn(
+        Boolean, default=False, nullable=False, server_default="0", index=True
+    )
+    #: Horodatage du paiement déclencheur (la date attendue en découle).
+    planned_at: Mapped[datetime | None] = MappedColumn(DateTime, nullable=True)
+    #: Facture à l'origine de la planification (traçabilité + idempotence).
+    source_invoice_id: Mapped[int | None] = MappedColumn(
+        ForeignKey("invoices.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    #: Référence de cette facture, figée pour l'affichage (pas de jointure).
+    source_invoice_reference: Mapped[str | None] = MappedColumn(String(30))
 
     lines: Mapped[list["DeliveryLine"]] = relationship(
         "DeliveryLine", back_populates="delivery",

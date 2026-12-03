@@ -1,7 +1,7 @@
 """Schémas Livraison."""
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict
 
@@ -35,13 +35,19 @@ class DeliveryRead(BaseModel):
 
     id: int
     reference: str
-    order_id: int
+    #: Nul pour une livraison planifiée depuis une facture sans commande.
+    order_id: int | None = None
     partner_id: int
     status: str
     delivery_date: date | None
     expected_date: date | None
     notes: str | None
     shipping_address: str | None
+    #: Bon généré automatiquement par un encaissement (acompte ou solde).
+    is_planned: bool = False
+    planned_at: datetime | None = None
+    source_invoice_id: int | None = None
+    source_invoice_reference: str | None = None
     lines: list[DeliveryLineRead] = []
 
 

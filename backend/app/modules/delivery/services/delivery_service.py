@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import date
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +17,24 @@ from app.modules.delivery.models.delivery import (
 from app.shared.enums import DeliveryStatus
 
 logger = logging.getLogger(__name__)
+
+#: Délai par défaut entre l'encaissement et la livraison prévue (heures).
+PLANNING_DELAY_HOURS = 72
+
+
+def _delivery_address(invoice, partner) -> str | None:  # noqa: ANN001
+    """Adresse de livraison : celle figée sur la facture, sinon celle du client."""
+    if getattr(invoice, "delivery_address", None):
+        return invoice.delivery_address
+    for address in getattr(partner, "addresses", None) or []:
+        label = ", ".join(
+            part
+            for part in (getattr(address, "street", None), getattr(address, "city", None))
+            if part
+        )
+        if label:
+            return label
+    return None
 
 
 class DeliveryService:
@@ -70,6 +88,146 @@ class DeliveryService:
             .limit(limit)
         )
         return list(result.scalars().all())
+
+    async def list_planned(self, limit: int = 8) -> list[DeliveryNote]:
+        """Livraisons **planifiées** encore ouvertes, les plus proches d'abord.
+
+        Un bon livré ou annulé quitte le programme. Les retards restent en tête
+        de liste (tri par date attendue), pour ne rien laisser passer.
+        """
+        stmt = (
+            select(DeliveryNote)
+            .where(
+                DeliveryNote.is_planned.is_(True),
+                DeliveryNote.status.in_(
+                    (
+                        DeliveryStatus.PENDING.value,
+                        DeliveryStatus.IN_PROGRESS.value,
+                    )
+                ),
+            )
+            .options(
+                selectinload(DeliveryNote.lines),
+                selectinload(DeliveryNote.partner),
+            )
+            .order_by(DeliveryNote.expected_date.asc(), DeliveryNote.id.asc())
+            .limit(limit)
+        )
+        return list((await self.session.execute(stmt)).scalars().all())
+
+    async def plan_from_invoice(
+        self, invoice_id: int, paid_at: datetime | None = None
+    ) -> DeliveryNote | None:
+        """Planifie la livraison d'une facture qui vient d'être encaissée.
+
+        Déclenchée par **tout** encaissement rattaché à une facture (acompte
+        comme solde) : la date attendue vaut ``paiement + 72 h`` par défaut,
+        délai lu dans le paramètre ``delivery_planning_delay_hours`` (donc
+        surchargeable par établissement, cf. D-07).
+
+        Idempotent : un bon déjà planifié et encore ouvert est **replanifié**
+        (un acompte puis le solde repoussent la date sans créer de doublon).
+        Un bon livré ou annulé n'est pas réutilisé — une nouvelle planification
+        est créée.
+        """
+        from app.modules.crm.models.partner import Partner
+        from app.modules.invoicing.models.invoice import Invoice
+
+        invoice = (
+            await self.session.execute(
+                select(Invoice)
+                .options(selectinload(Invoice.lines))
+                .where(Invoice.id == invoice_id)
+            )
+        ).scalar_one_or_none()
+        if invoice is None:
+            return None
+
+        delay_hours = await self._planning_delay_hours()
+        paid_at = paid_at or datetime.utcnow()
+        expected = (paid_at + timedelta(hours=delay_hours)).date()
+
+        open_statuses = (
+            DeliveryStatus.PENDING.value,
+            DeliveryStatus.IN_PROGRESS.value,
+        )
+        existing = (
+            await self.session.execute(
+                select(DeliveryNote)
+                .where(
+                    DeliveryNote.source_invoice_id == invoice.id,
+                    DeliveryNote.is_planned.is_(True),
+                    DeliveryNote.status.in_(open_statuses),
+                )
+                .order_by(DeliveryNote.id)
+            )
+        ).scalars().first()
+        if existing is not None:
+            existing.expected_date = expected
+            existing.planned_at = paid_at
+            await self.session.commit()
+            await self.session.refresh(existing)
+            return existing
+
+        partner = (
+            await self.session.execute(
+                select(Partner)
+                .options(selectinload(Partner.addresses))
+                .where(Partner.id == invoice.partner_id)
+            )
+        ).scalar_one_or_none()
+        reference = await self.sequences.next_value("delivery", "BL")
+
+        delivery = DeliveryNote(
+            reference=reference,
+            order_id=invoice.order_id,
+            partner_id=invoice.partner_id,
+            status=DeliveryStatus.PENDING.value,
+            expected_date=expected,
+            shipping_address=_delivery_address(invoice, partner),
+            notes=(
+                f"Livraison prévue après encaissement de la facture "
+                f"{invoice.reference}"
+            ),
+            is_planned=True,
+            planned_at=paid_at,
+            source_invoice_id=invoice.id,
+            source_invoice_reference=invoice.reference,
+            company_id=invoice.company_id,
+        )
+        for iline in invoice.lines:
+            delivery.lines.append(
+                DeliveryLine(
+                    product_id=iline.product_id,
+                    variant_id=iline.variant_id,
+                    variant_name=iline.variant_name,
+                    description=iline.description,
+                    quantity=float(iline.quantity or 0),
+                    quantity_ordered=float(iline.quantity or 0),
+                    unit=iline.unit,
+                    sell_by_length=bool(iline.sell_by_length),
+                    company_id=invoice.company_id,
+                )
+            )
+
+        self.session.add(delivery)
+        await self.session.commit()
+        await self.session.refresh(delivery)
+        return delivery
+
+    async def _planning_delay_hours(self) -> int:
+        """Délai (heures) entre l'encaissement et la livraison prévue."""
+        from app.core.services.setting_service import SettingService
+
+        try:
+            value = await SettingService(self.session).get(
+                "delivery_planning_delay_hours", PLANNING_DELAY_HOURS
+            )
+            hours = int(value)
+        except (TypeError, ValueError):
+            return PLANNING_DELAY_HOURS
+        # Bornes de sécurité : 1 h à 30 jours.
+        return max(1, min(hours, 24 * 30))
 
     async def update_status(self, delivery_id: int, status: str) -> DeliveryNote | None:
         """Fait avancer un bon de livraison selon les transitions autorisées.

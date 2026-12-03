@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import date
+from datetime import date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -181,7 +181,36 @@ class PaymentService:
             )
             await self.session.rollback()
 
+        # Livraison planifiée : tout encaissement rattaché à une facture (acompte
+        # ou solde) programme la livraison — 72 h après le paiement par défaut.
+        if is_receipt and payment.invoice_id:
+            await self._plan_delivery(payment)
+
         return payment
+
+    async def _plan_delivery(self, payment: Payment) -> None:
+        """Planifie la livraison de la facture encaissée (jamais bloquant).
+
+        Une erreur de planification ne doit jamais annuler l'encaissement :
+        elle est journalisée et la transaction reste valide.
+        """
+        if not payment.invoice_id:
+            return
+        try:
+            from app.modules.delivery.services.delivery_service import DeliveryService
+
+            paid_at = datetime.combine(
+                payment.payment_date or date.today(), datetime.min.time()
+            )
+            await DeliveryService(self.session).plan_from_invoice(
+                payment.invoice_id, paid_at=paid_at
+            )
+        except Exception:  # pragma: no cover — défensif
+            logger.exception(
+                "Planification de la livraison impossible pour le paiement %s",
+                payment.reference,
+            )
+            await self.session.rollback()
 
     # ------------------------------------------------------------------ #
     # Reprise du document — retour en brouillon / suppression
@@ -396,6 +425,10 @@ class PaymentService:
                 payment.reference,
             )
             await self.session.rollback()
+
+        # Livraison planifiée à la confirmation d'un encaissement (acompte/solde).
+        if payment.direction == "in" and payment.invoice_id:
+            await self._plan_delivery(payment)
 
         logger.info("Paiement %s re-confirmé", payment.reference)
         return payment
