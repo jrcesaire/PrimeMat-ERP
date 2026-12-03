@@ -57,7 +57,7 @@ export function PlannedDeliveries() {
 
       {/* Seule cette zone défile : la tuile garde sa hauteur d'écran et le pied
           reste visible, indépendamment du défilement du tableau de bord. */}
-      <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1">
+      <div className="planned-scroll mt-4 min-h-0 flex-1 overflow-y-auto pr-1">
       {isLoading ? (
         <div className="mt-4 space-y-2">
           {[0, 1, 2].map((index) => (

@@ -88,6 +88,41 @@
     0 0 34px -8px hsl(var(--primary-hue) / 0.55);
 }
 
+/* ---------------------------------------------------------------------------
+   Barre de défilement interne de la tuile
+   ---------------------------------------------------------------------------
+   Masquée au repos (le défilement reste possible à la molette / au clavier),
+   révélée au survol de la tuile. `scrollbar-gutter: stable` réserve la largeur
+   de la gouttière en permanence : rien ne se décale quand la barre apparaît.
+   --------------------------------------------------------------------------- */
+.planned-scroll {
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color 150ms ease;
+}
+
+.planned-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.planned-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.planned-scroll::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border-radius: 9999px;
+}
+
+.planned-tile:hover .planned-scroll {
+  scrollbar-color: hsl(var(--ghost)) transparent;
+}
+
+.planned-tile:hover .planned-scroll::-webkit-scrollbar-thumb {
+  background-color: hsl(var(--ghost));
+}
+
 }
 
 /* Repli si `color-mix()` n'est pas supporté : comportement historique (alpha). */
