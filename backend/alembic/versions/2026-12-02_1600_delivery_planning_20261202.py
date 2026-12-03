@@ -71,7 +71,7 @@ def upgrade() -> None:
                 "is_planned",
                 sa.Boolean(),
                 nullable=False,
-                server_default=sa.text("0"),
+                server_default=sa.false(),
             ),
         )
     if _column(TABLE, "planned_at") is None:
