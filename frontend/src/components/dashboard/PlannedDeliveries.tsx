@@ -41,8 +41,8 @@ export function PlannedDeliveries() {
   return (
     // `self-start` est indispensable : un élément de grille est étiré sur toute
     // la hauteur de la rangée par défaut, ce qui annule `position: sticky`.
-    <aside className="planned-tile rounded-card bg-surface p-4 xl:sticky xl:top-4 xl:self-start">
-      <div className="flex items-center justify-between gap-2">
+    <aside className="planned-tile flex flex-col rounded-card bg-surface p-4 xl:sticky xl:top-4 xl:h-[calc(100vh-8.5rem)] xl:self-start">
+      <div className="flex shrink-0 items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-body font-semibold text-ink">
           <Truck className="h-4 w-4 text-primary" />
           Livraisons prévues
@@ -51,10 +51,13 @@ export function PlannedDeliveries() {
           {deliveries.length}
         </span>
       </div>
-      <p className="mt-1 text-small text-muted">
+      <p className="mt-1 shrink-0 text-small text-muted">
         Planifiées 72 h après encaissement d&apos;un acompte ou du solde.
       </p>
 
+      {/* Seule cette zone défile : la tuile garde sa hauteur d'écran et le pied
+          reste visible, indépendamment du défilement du tableau de bord. */}
+      <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1">
       {isLoading ? (
         <div className="mt-4 space-y-2">
           {[0, 1, 2].map((index) => (
@@ -70,7 +73,7 @@ export function PlannedDeliveries() {
           automatiquement sa livraison.
         </p>
       ) : (
-        <ul className="mt-4 max-h-[calc(100vh-14rem)] space-y-2 overflow-y-auto pr-1">
+        <ul className="space-y-2">
           {deliveries.map((delivery) => {
             const due = dueLabel(delivery.days_left);
             return (
@@ -121,10 +124,11 @@ export function PlannedDeliveries() {
           })}
         </ul>
       )}
+      </div>
 
       <Link
         href="/dashboard/delivery"
-        className="mt-3 flex items-center justify-center gap-1 text-small text-primary hover:underline"
+        className="mt-3 flex shrink-0 items-center justify-center gap-1 border-t border-line pt-2 text-small text-primary hover:underline"
       >
         Voir toutes les livraisons
         <ChevronRight className="h-3 w-3" />
