@@ -1,0 +1,213 @@
+/**
+ * Styles globaux de la console d'administration.
+ *
+ * Les jetons sont ceux de l'ERP, **à une exception près** : la teinte primaire
+ * est le vert de la charte (#21876B) et non le violet. C'est la signature de la
+ * console — un coup d'œil suffit pour savoir si l'on administre ou si l'on
+ * travaille. Le violet reste disponible en `secondary`.
+ *
+ * Aucune règle propre à un écran métier de l'ERP n'est reprise ici : la console
+ * n'en a pas besoin, et un fichier court reste vérifiable.
+ */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Console = vert (administration). Le violet redevient la couleur secondaire.
+   * Luminosité 31 % (et non 33 %) : le vert de charte #21876B ne donnait que
+   * 4,42:1 en texte sur blanc, sous le seuil AA. Le vert reste le même, un cran
+   * plus dense. La teinte claire du thème sombre est définie plus bas. */
+  --primary-hue: 164 61% 31%;
+  --secondary-hue: 250 62% 58%;  /* Violet #6852D6 */
+  --accent-hue: 33 56% 43%;      /* Ocre  #AA7330 */
+
+  /* Neutres — thème clair (identiques à l'ERP)
+   *
+   * `--muted` et `--faint` ont été assombris pour atteindre le **niveau AA**
+   * (≥ 4,5:1 sur blanc) : à 49 % et 56 % de luminosité, le texte secondaire et
+   * les en-têtes de colonnes restaient à 4,5 et 3,5 — mesuré en QA. La
+   * hiérarchie est conservée (muted 43 % < faint 47 %) : le moins important
+   * reste le plus clair, mais il reste lisible. */
+  --ink: 237 24% 19%;
+  --muted: 234 8% 43%;
+  --faint: 234 8% 47%;
+  --ghost: 235 9% 73%;
+  --line: 233 21% 94%;
+  --canvas: 225 29% 97%;
+  --surface: 0 0% 100%;
+  --subtle: 230 27% 96%;
+  --neutral-soft: 232 20% 94%;
+
+  /* États */
+  --success: 164 61% 33%;
+  --success-soft: 149 40% 94%;
+  --warning: 33 56% 43%;
+  --warning-soft: 37 100% 95%;
+  --info: 214 90% 46%;
+  --info-soft: 214 95% 95%;
+  --danger: 10 45% 54%;
+  --danger-soft: 10 60% 96%;
+
+  /* Plateaux de boutons — le survol assombrit, il ne change pas de niveau. */
+  --btn-primary-bg: hsl(var(--primary-hue));
+  --btn-primary-hover: color-mix(in srgb, hsl(var(--primary-hue)) 88%, #000);
+  --btn-primary-active: color-mix(in srgb, hsl(var(--primary-hue)) 78%, #000);
+  --btn-danger-bg: color-mix(in srgb, hsl(var(--danger)) 90%, #000);
+  --btn-danger-hover: color-mix(in srgb, hsl(var(--danger)) 82%, #000);
+  --btn-danger-active: color-mix(in srgb, hsl(var(--danger)) 72%, #000);
+
+  /* Anneau de focus commun à tous les contrôles. */
+  --btn-ring: hsl(var(--primary-hue) / 0.4);
+}
+
+/* Repli si `color-mix()` n'est pas supporté. */
+@supports not (color: color-mix(in srgb, red 50%, black)) {
+  :root {
+    --btn-primary-hover: hsl(var(--primary-hue) / 0.85);
+    --btn-primary-active: hsl(var(--primary-hue) / 0.75);
+    --btn-danger-bg: hsl(var(--danger));
+    --btn-danger-hover: hsl(var(--danger) / 0.85);
+    --btn-danger-active: hsl(var(--danger) / 0.75);
+  }
+}
+
+/**
+ * Thème sombre — suit la **préférence du système**, sans bascule applicative.
+ *
+ * Pourquoi pas un sélecteur de thème : c'est un outil d'administration, pas un
+ * lecteur ; le système sait déjà ce que l'utilisateur veut à 7 h et à 22 h. Une
+ * bascule aurait ajouté un état, un stockage et un bouton de plus.
+ *
+ * Deux règles ont guidé les valeurs, pas l'esthétique :
+ *
+ * 1. **Le contraste prime** — le texte courant garde ≥ 4,5:1 sur `--canvas` et
+ *    sur `--surface`, et le vert primaire est éclairci (33 % → 46 % de
+ *    luminosité) parce que le vert de charte sur fond sombre tombait sous le
+ *    seuil AA pour du petit texte ;
+ * 2. **Les surfaces restent distinctes** — `canvas` < `surface` < `subtle` :
+ *    une carte doit se lire comme un plan au-dessus du fond, sans ombre (le
+ *    design est plat par construction).
+ *
+ * Les états (`success`, `warning`, `info`, `danger`) sont éclaircis et leurs
+ * fonds assombris pour conserver le rapport texte/fond des pastilles.
+ */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+
+    /* Vert de charte éclairci : contraste AA sur les surfaces sombres. */
+    --primary-hue: 164 46% 46%;
+
+    --ink: 225 22% 96%;
+    --muted: 228 13% 74%;
+    --faint: 228 11% 63%;
+    --ghost: 228 9% 46%;
+    --line: 229 16% 25%;
+    --canvas: 230 22% 11%;
+    --surface: 230 20% 14%;
+    --subtle: 230 18% 19%;
+    --neutral-soft: 230 16% 23%;
+
+    --success: 164 42% 58%;
+    --success-soft: 164 38% 17%;
+    --warning: 33 72% 62%;
+    --warning-soft: 33 45% 18%;
+    --info: 214 84% 68%;
+    --info-soft: 214 55% 19%;
+    --danger: 10 70% 68%;
+    --danger-soft: 10 42% 19%;
+
+    /* L'anneau de focus doit rester visible sur les deux fonds. */
+    --btn-ring: hsl(var(--primary-hue) / 0.55);
+
+    /* Le texte posé sur un aplat primaire devient sombre : le vert éclairci
+       n'accepte plus de texte blanc (contraste insuffisant). */
+    --btn-primary-fg: hsl(230 25% 10%);
+  }
+}
+
+body {
+  @apply bg-canvas text-ink antialiased;
+  /* Filet de sécurité typographique : si `next/font` n'a pas chargé Open Sans,
+     le texte reste en sans-serif au lieu de tomber sur Times New Roman. */
+  font-family: var(--font-open-sans, "Open Sans"), ui-sans-serif, system-ui,
+    -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* Les navigateurs imposent `font-weight: bold` sur `th` ; la graisse canonique
+   du design system est 600. */
+th {
+  font-weight: 600;
+}
+
+/* Chiffres alignés partout où ils se comparent (KPI, tableaux, deltas). */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/**
+ * Liseré supérieur de la console : 2 px de la teinte primaire, insérés dans la
+ * coquille. C'est le **seul** élément coloré du chrome — il signale
+ * l'administration sans décorer.
+ */
+.console-edge {
+  box-shadow: inset 0 2px 0 0 hsl(var(--primary-hue));
+}
+
+/* Barre de défilement discrète. */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: hsl(var(--subtle));
+}
+
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--ghost));
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--muted));
+}
+
+/* ===== MODE SOMBRE ===== */
+.dark {
+  color-scheme: dark;
+
+  --ink: 220 22% 93%;
+  --muted: 220 12% 66%;
+  --faint: 220 11% 58%;
+  --ghost: 220 10% 45%;
+  --line: 220 18% 24%;
+  --canvas: 222 40% 9%;
+  --surface: 222 30% 15%;
+  --subtle: 222 26% 19%;
+  --neutral-soft: 222 24% 22%;
+
+  --success-soft: 164 35% 15%;
+  --warning-soft: 33 40% 16%;
+  --danger-soft: 10 32% 17%;
+  /* Le bleu d'information doit être éclairci : sa version claire tomberait à
+     2,9:1 sur une surface sombre. */
+  --info: 214 88% 68%;
+  --info-soft: 214 45% 21%;
+
+  /* Textes d'état : les fonds `*-soft` sont assombris, les textes doivent donc
+     être éclaircis pour rester au-dessus de 4,5:1. */
+  --success-text: 155 55% 68%;
+  --warning-text: 45 96% 64%;
+  --danger-text: 6 78% 82%;
+  --info-text: 213 97% 78%;
+}
+
+.dark .text-success { color: hsl(var(--success-text)); }
+.dark .text-warning { color: hsl(var(--warning-text)); }
+.dark .text-info    { color: hsl(var(--info-text)); }
+.dark .text-danger  { color: hsl(var(--danger-text)); }
+
+.dark ::-webkit-scrollbar-track { background: hsl(var(--canvas)); }
+.dark ::-webkit-scrollbar-thumb { background: hsl(var(--line)); }

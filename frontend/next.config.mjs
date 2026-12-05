@@ -4,7 +4,13 @@ const nextConfig = {
   trailingSlash: false,
   productionBrowserSourceMaps: false,
   experimental: {
-    webpackBuildWorker: true,
+    /**
+     * Désactivé : avec Next 15.5, le worker de build fait échouer la génération
+     * des pages sur Windows (`spawn UNKNOWN`). Le build est identique, un peu
+     * plus lent ; la CI (Linux) n'est pas concernée, mais un poste Windows doit
+     * pouvoir produire un build. Même réglage dans `admin-frontend/`.
+     */
+    webpackBuildWorker: false,
   },
   /**
    * Réglages métier rapatriés dans le module Paramètres : les anciennes routes

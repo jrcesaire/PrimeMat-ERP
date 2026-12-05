@@ -1,4 +1,4 @@
-"""Arrête les serveurs ERP (frontend 3000 + backends 8001/8002).
+"""Arrête les serveurs de développement (frontends 3000/3100 + backends 8001/8002).
 
 Le rechargement automatique (``uvicorn --reload``) fait tourner **deux**
 processus par port : un superviseur qui surveille les fichiers et l'ouvrier
@@ -11,7 +11,7 @@ import subprocess
 import time
 from pathlib import Path
 
-PORTS = (3000, 8001, 8002)
+PORTS = (3000, 3100, 8001, 8002)
 LOGS = Path(__file__).resolve().parents[1] / "logs"
 STATE_FILE = LOGS / "dev_state.json"
 

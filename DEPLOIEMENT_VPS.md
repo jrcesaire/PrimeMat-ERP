@@ -816,7 +816,8 @@ Le renouvellement est assuré par Hestia ; l'alias est conservé si
 | Pare-feu | Vérifier `ufw`/Hestia : n'ouvrir que 22, 80, 443, 8083 (panneau) ; 8090 reste en local |
 | Panneau Hestia | Restreindre l'accès à 8083 par IP, activer 2FA |
 | Secrets | `/root/erp-secrets.env`, `/opt/primemat/.env`, `backend/.env`, `erp-credentials.txt` en `chmod 600` ; jamais dans Git |
-| Next.js | `next@15.1.3` est signalé vulnérable (CVE) : planifier `npm i next@latest` + rebuild |
+| Next.js | **à jour** : `next@15.5.29` (l'avis qui visait 15.1.3 est levé) ; reste un `postcss` embarqué corrigible seulement en Next 16 — décision consignée dans le plan d'administration |
+| Console d'administration | Second vhost `admin.<domaine>` : **liste d'IP** (§16.4), `CORS_ORIGINS` **vide** (même origine), journaux nginx séparés (`admin.access.log`) |
 | Mot de passe admin ERP | Le remplacer après la recette (`PATCH /core/users/<id>` ou UI) |
 | Sauvegardes | cron quotidien + copie hors site (le disque du VPS n'est pas une sauvegarde) |
 | Journalisation | Envisager `SENTRY_DSN` et la rotation des logs Docker (`max-size`) |
@@ -847,7 +848,8 @@ Le renouvellement est assuré par Hestia ; l'alias est conservé si
 11. **Proxy Hestia** : templates `erp.tpl`/`erp.stpl` → alias → `v-change-web-domain-proxy-tpl … erp` → `v-rebuild-web-domain`.
 12. **TLS** : `v-add-letsencrypt-domain <user> <domaine> "<alias>"` → contrôler le SAN.
 13. **Recette** : §11.1 → §11.4 (réseau, login, devis→facture, PDF, `/files`, UI).
-14. **Exploitation** : sauvegardes §12.3, mot de passe root, pare-feu, DNS définitif.
+14. **Console d'admin** : `docker compose up -d admin-frontend admin-nginx` → §16.2 (`deploy-admin-vhost.sh`) → §16.3 (`verify-admin-vhost.sh`) → allowlist §16.4.
+15. **Exploitation** : sauvegardes §12.3, mot de passe root, pare-feu, DNS définitif.
 
 ### Fichiers concernés par les correctifs (à committer ensemble)
 
@@ -887,8 +889,179 @@ backend/alembic/versions/2026-11-27_1000_document_addresses_invoice_edit_2026112
 
 ---
 
-*Document établi après un déploiement réel validé de bout en bout (build,
-migrations, amorçage, proxy Hestia, TLS, parcours devis → facture → PDF).*
+## 16. Console d'administration — second vhost `admin.<domaine>`
+
+La console est un **frontend séparé** (Next.js, port 3000 dans son conteneur),
+servi par son propre nginx publié sur `127.0.0.1:8091`, puis exposé par un
+**second vhost Hestia**. Elle ne partage ni l'origine, ni la session, ni les
+journaux de l'ERP — mais elle consomme la **même API** et les **mêmes comptes**.
+
+### 16.1 Le point bloquant : le nom doit résoudre
+
+Le sous-domaine se crée comme **domaine web Hestia distinct** (un alias
+pointerait vers l'ERP, pas vers la console). Il lui faut donc un enregistrement
+DNS qui pointe vers le VPS :
+
+| Cible | DNS à créer | Remarque |
+|---|---|---|
+| `admin.vmi3772999.contaboserver.net` | `A admin → 62.171.139.163` dans la zone de `vmi3772999.contaboserver.net` | dépend de l'accès à la zone chez l'hébergeur ; **sans cet enregistrement, Let's Encrypt échouera** (le challenge HTTP-01 doit joindre le nom) |
+| `admin.62.171.139.163.nip.io` | aucun | `nip.io` résout `*.<ip>.nip.io` vers l'IP — c'est déjà la méthode employée pour l'ERP (§10.2) |
+
+Contrôle avant tout :
+
+```bash
+dig +short admin.vmi3772999.contaboserver.net   # doit renvoyer 62.171.139.163
+```
+
+Tant que la commande ne renvoie rien, le vhost **existera** (Hestia le crée
+sans DNS) mais le certificat échouera : relancer le script après création de la
+zone. Le HTTP fonctionnera entre-temps.
+
+### 16.2 Déploiement (script idempotent)
+
+```bash
+cd /opt/primemat
+
+# 1. Les conteneurs d'abord — le vhost proxifie vers 8091
+docker compose up -d admin-frontend admin-nginx
+docker compose ps admin-frontend admin-nginx        # aucun "Restarting"
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8091/login   # 200
+
+# 2. Le vhost
+sudo ADMIN_HOST=admin.vmi3772999.contaboserver.net bash scripts/deploy-admin-vhost.sh
+```
+
+Le script fait, dans cet ordre, et **sans jamais masquer un échec** :
+
+1. préflight : `127.0.0.1:8091` répond (sinon il s'arrête avec la commande à lancer) ;
+2. installation de `nginx/hestia/primemat-admin.{tpl,stpl}` dans
+   `/usr/local/hestia/data/templates/web/nginx/` ;
+3. création du domaine web s'il n'existe pas (`v-add-web-domain`) ;
+4. bascule sur le template proxy + `v-rebuild-web-domain` ;
+5. liste d'IP optionnelle (§16.4) ;
+6. certificat Let's Encrypt (`v-add-letsencrypt-domain`) — un échec est
+   signalé avec la cause probable et la conduite à tenir, le script continue ;
+7. `nginx -t` **avant** tout rechargement, puis `systemctl reload nginx`.
+
+### 16.3 Vérification
+
+```bash
+sudo ADMIN_HOST=admin.vmi3772999.contaboserver.net ADMIN_IP=62.171.139.163 \
+     bash scripts/verify-admin-vhost.sh
+```
+
+Neuf contrôles, dont : redirection HTTP → HTTPS, en-têtes de sécurité
+(`X-Robots-Tag`, `X-Frame-Options`, `nosniff`, `Referrer-Policy`, CSP avec
+`frame-ancestors 'none'`), `robots.txt` en `Disallow: /`, API joignable sur la
+même origine, et **refus `401/403` de `/core/admin/overview` sans jeton** — la
+garde est serveur, pas seulement une redirection d'écran.
+
+`ADMIN_IP` permet de tester **avant** la propagation DNS : les requêtes partent
+vers l'IP avec l'en-tête `Host` du sous-domaine.
+
+### 16.4 Liste d'IP (Q-03)
+
+L'allowlist vit dans un fichier inclus **à l'intérieur du `location /`** du
+template, et non au niveau `server` : un `deny all` global bloquerait aussi
+`/.well-known/acme-challenge/` et ferait échouer les renouvellements.
+
+```bash
+sudo ADMIN_HOST=admin.vmi3772999.contaboserver.net \
+     ADMIN_ALLOW_IPS="82.64.10.20 90.12.3.4" bash scripts/deploy-admin-vhost.sh
+```
+
+Le fichier produit est
+`/home/user/conf/web/<hôte>/primemat-admin-ipallow.conf` :
+
+```nginx
+allow 82.64.10.20;
+allow 90.12.3.4;
+deny all;
+```
+
+> Le nom du fichier **n'est pas** `nginx.conf_admin_ipallow.conf` à dessein :
+> Hestia inclut déjà `nginx.conf_*` au niveau `server`. Un fichier portant ce
+> motif verrait son `deny all` s'appliquer aussi à
+> `/.well-known/acme-challenge/`, et le renouvellement du certificat échouerait
+> au bout de 90 jours — panne différée, donc invisible au déploiement.
+
+Sans ce fichier, la console est joignable depuis Internet : la protection reste
+le mot de passe **et** la permission `admin:view`. C'est un choix assumé —
+l'allowlist protège d'une surface d'attaque, elle ne remplace pas
+l'authentification.
+
+### 16.5 Dépannage
+
+| Symptôme | Cause | Correctif |
+|---|---|---|
+| `502 Bad Gateway` sur `admin.…` | conteneur `admin-nginx` arrêté, ou 8091 non publié | `docker compose ps`, `ss -tlnp \| grep 8091` |
+| Page de l'**ERP** sur `admin.…` | le domaine a été créé en **alias** du domaine principal | créer un domaine web distinct, refaire §16.2 |
+| Échec Let's Encrypt | DNS absent (§16.1) | créer l'enregistrement, relancer le script |
+| `403` depuis votre poste | allowlist active sans votre IP | ajouter l'IP, relancer §16.4 |
+| CORS / « Network Error » à la connexion | `CORS_ORIGINS` renseigné côté API | en production la console est en **même origine** : laisser `CORS_ORIGINS` **vide** |
+
+> En production, `NEXT_PUBLIC_API_URL=/api/v1` (relatif) est injecté **au build**
+> par `docker-compose.yml` : le navigateur appelle toujours `admin.<domaine>/api`.
+> Changer d'API impose donc de **reconstruire** l'image `admin-frontend`, pas
+> seulement de redémarrer.
+
+### 16.6 Ce que le premier déploiement réel a appris
+
+Déploiement effectué le 2026-12-05 sur `62.171.139.163`. Quatre pièges, tous
+invisibles avant d'exécuter :
+
+| Piège | Symptôme | Correctif appliqué |
+|---|---|---|
+| `nginx/admin.conf` commençait par un docstring Python (`"""`) | `nginx: [emerg] unexpected """` → conteneur en `Restarting` | commentaires `#` |
+| `npm run start` écoutait `3100` (port de dev) | `502` du vhost qui proxifie vers `3000` | `next start -p 3000` |
+| `worker` et `beat` ont des **images distinctes** | `build backend admin-frontend` les laisse sur l'ancien code | `docker compose build backend worker beat admin-frontend` |
+| `v-list-web-templates-proxy` ne liste **rien** | le script concluait à tort que le template manquait | vérification par fichiers + `proxy_pass` généré |
+| **Les proxys nginx gardent l'IP de l'upstream résolue au démarrage** | après recréation des deux frontends, les **vhosts s'échangent** : `admin.…` sert l'ERP (`<title>GEA ERP</title>`, `robots.txt` → 404) et inversement ; `verify-admin-vhost.sh` tombe à 10/11 sur « robots.txt inattendu » | recréer **aussi** `nginx` et `admin-nginx` (`docker compose up -d --no-deps --force-recreate nginx admin-nginx`) : ils re-résolvent les noms et les vhosts repartent sur la bonne application |
+
+> Le dernier piège est le plus vicieux : il ne produit **aucune erreur** dans les
+> logs, seulement un échange silencieux d'applications. Un `nginx` laissé « Up
+> 47 hours » pendant que ses upstreams sont recréés est un proxy qui pointe vers
+> des adresses recyclées par Docker — c'est-à-dire, souvent, vers l'autre
+> application. Contrôle immédiat qui ne trompe pas : le `<title>` de `/login` et
+> le `robots.txt` de chaque vhost.
+
+**Ordre de déploiement qui a fonctionné** (application plusieurs phases en
+retard) :
+
+```bash
+# 0. sauvegarde (dump + .env + vhosts + compose)
+docker compose exec -T db pg_dump -U erp_user -d erp_db </dev/null | gzip > /root/backup-$(date +%F)/erp_db.sql.gz
+
+# 1. code (archive tar sans node_modules ni .env)
+# 2. images — les QUATRE services backend
+docker compose build backend worker beat admin-frontend
+
+# 3. migrations avec l'image neuve, SANS arrêter le backend en service
+docker compose run -T --rm --no-deps --entrypoint python backend -m alembic upgrade head </dev/null
+
+# 4. recréation — upstreams ET proxys dans le même appel
+docker compose up -d --no-deps backend worker beat frontend admin-frontend nginx admin-nginx
+
+# 5. vhost + TLS
+ADMIN_HOST=... bash scripts/deploy-admin-vhost.sh
+ADMIN_HOST=... ADMIN_IP=62.171.139.163 bash scripts/verify-admin-vhost.sh
+```
+
+> **`</dev/null` sur chaque `docker compose exec`/`run`** : un script transmis
+> par `ssh … 'bash -s'` voit son stdin consommé par le conteneur — les
+> instructions suivantes ne sont alors **jamais exécutées**, sans message
+> d'erreur. Symptôme vécu : la sauvegarde se fait, puis le script « s'arrête »
+> juste après.
+
+
+> **Self-test sur le serveur** : `/etc/hosts` mappe `vmi3772999.contaboserver.net`
+> sur `127.0.0.1`, où nginx **n'écoute pas** (il est lié à l'IP publique). Un
+> `curl https://vmi3772999...` lancé *depuis le VPS* renvoie donc `000` — ce
+> n'est pas une panne. Tester avec `--resolve ...:443:62.171.139.163` ou depuis
+> l'extérieur.
+
+
+
 
 
 

@@ -6,17 +6,30 @@
  * - les styles globaux (Tailwind)
  */
 import type { Metadata } from "next";
-import { Open_Sans } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
 import { Providers } from "./providers";
 
-// Police globale de l'application. La variable CSS alimente `font-sans`
-// (cf. `tailwind.config.js`), donc tout l'ERP en hérite.
-const openSans = Open_Sans({
-  subsets: ["latin"],
+/*
+ * Police de l'application, **auto-hébergée** : le fichier est versionné dans
+ * `src/app/fonts` au lieu d'être téléchargé par `next/font/google` pendant le
+ * build. Le rendu ne dépend donc plus du réseau de la machine qui construit
+ * (poste de développement, intégration, image Docker), et il est identique en
+ * local et en production de test.
+ *
+ * Sous-ensemble latin (interface française), graisses 300 à 800 du fichier
+ * variable. La variable CSS alimente `font-sans` (cf. `tailwind.config.js`),
+ * donc tout l'ERP en hérite.
+ */
+const openSans = localFont({
+  src: "./fonts/OpenSans-latin.woff2",
+  weight: "300 800",
+  style: "normal",
   variable: "--font-open-sans",
   display: "swap",
+  fallback: ["system-ui", "Segoe UI", "Arial", "sans-serif"],
+  adjustFontFallback: "Arial",
 });
 
 export const metadata: Metadata = {

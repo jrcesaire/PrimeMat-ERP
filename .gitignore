@@ -6,6 +6,11 @@ __pycache__/
 *.egg-info/
 .eggs/
 
+# Secrets d'exploitation : ne doivent JAMAIS entrer dans le dépôt (public).
+VPS.txt
+*credentials*.txt
+erp-secrets.env
+
 # Build outputs
 .next/
 out/

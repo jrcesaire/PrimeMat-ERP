@@ -17,6 +17,7 @@ from app.core.api.notifications import router as notifications_router
 from app.core.api.roles import router as roles_router
 from app.core.api.settings import router as settings_router
 from app.core.api.system import router as system_router
+from app.core.api.admin import router as admin_router
 
 router = APIRouter()
 
@@ -35,3 +36,5 @@ router.include_router(notifications_router, prefix="/notifications", tags=["noti
 router.include_router(system_router, prefix="/system", tags=["system"])
 # Setup — configuration initiale (premier lancement, endpoints publics)
 router.include_router(setup_router, prefix="/setup", tags=["setup"])
+# Console d'administration — backoffice séparé, gardé par ``admin:view``
+router.include_router(admin_router, prefix="/admin", tags=["admin"])

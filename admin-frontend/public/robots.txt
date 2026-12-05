@@ -1,0 +1,4 @@
+# Console d'administration — indexation interdite (défense en profondeur :
+# l'en-tête X-Robots-Tag et le vhost nginx portent déjà l'interdiction).
+User-agent: *
+Disallow: /

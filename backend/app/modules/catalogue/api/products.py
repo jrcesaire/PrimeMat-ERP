@@ -72,6 +72,9 @@ from app.modules.catalogue.services.product_image import (
 )
 from app.modules.catalogue.services.export_service import CatalogueExportService
 from app.modules.catalogue.services.import_service import CatalogueImportService
+from app.modules.catalogue.services.product_agency_service import (
+    not_disabled_by_agency,
+)
 from app.shared.file_export import export_response
 from app.shared.pagination import set_total_count
 from app.shared.query import apply_sort, count_query
@@ -100,6 +103,12 @@ async def list_products(
         filters.append(or_(Product.name.ilike(like), Product.reference.ilike(like)))
     if category_id is not None:
         filters.append(Product.category_id == category_id)
+    # T-6.5 : un produit retiré de l'établissement n'apparaît **nulle part**
+    # (catalogue, grille du PoS, sélecteurs de devis/commande). Le filtre est un
+    # NOT EXISTS explicite : pas de jointure imposée à toutes les requêtes.
+    availability = not_disabled_by_agency(get_current_agency())
+    if availability is not None:
+        filters.append(availability)
 
     stmt = apply_sort(
         select(Product).where(*filters),
@@ -154,20 +163,38 @@ async def lookup_product_by_code(
 ):
     """Recherche par scan : code-barres exact, sinon reference.
 
-    Renvoie ``{"found": true, "product": ...}`` ou ``{"found": false}``.
+    Renvoie ``{"found": true, "product": ...}`` ou ``{"found": false}``. Un
+    produit retiré de l'établissement est **introuvable** (R-41), mais la
+    réponse le dit (`disabled: true`) : le vendeur doit comprendre pourquoi le
+    scan échoue, pas croire à une erreur de saisie.
     """
     clean = (code or "").strip()
     if not clean:
         return {"found": False, "code": clean}
-    result = await session.execute(
-        select(Product)
-        .where(or_(Product.barcode == clean, Product.reference == clean))
-        .limit(1)
-    )
-    product = result.scalar_one_or_none()
-    if product is None:
-        return {"found": False, "code": clean}
-    return {"found": True, "product": product}
+
+    match = or_(Product.barcode == clean, Product.reference == clean)
+    agency_id = get_current_agency()
+    availability = not_disabled_by_agency(agency_id)
+
+    stmt = select(Product).where(match)
+    if availability is not None:
+        stmt = stmt.where(availability)
+    product = (await session.execute(stmt.limit(1))).scalar_one_or_none()
+    if product is not None:
+        return {"found": True, "product": product}
+
+    if availability is not None:
+        hidden = (
+            await session.execute(select(Product.id).where(match).limit(1))
+        ).scalar_one_or_none()
+        if hidden is not None:
+            return {
+                "found": False,
+                "code": clean,
+                "disabled": True,
+                "message": "Produit désactivé pour cet établissement.",
+            }
+    return {"found": False, "code": clean}
 
 
 @router.post("/products", response_model=ProductRead, status_code=status.HTTP_201_CREATED)

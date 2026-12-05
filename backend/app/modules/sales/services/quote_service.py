@@ -21,9 +21,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.services.sequence_service import SequenceService
+from app.core.tenant import get_current_agency
 from app.shared.events import event_bus
 from app.modules.catalogue.models.product import Product
 from app.modules.catalogue.models.variant import ProductPropertyValue, ProductVariant
+from app.modules.catalogue.services.product_agency_service import assert_available
 from app.modules.catalogue.services.product_service import CatalogueService
 from app.modules.catalogue.services.variant_pricing import resolve_prices
 from app.modules.crm.models.partner import Partner
@@ -138,6 +140,10 @@ async def prepare_line_data(
     product = await session.get(Product, data.product_id)
     if product is None:
         raise ValueError(f"Produit {data.product_id} introuvable")
+
+    # T-6.5 : un produit retiré de l'établissement ne se vend pas, même en
+    # forgeant l'identifiant (la liste ne le propose déjà plus).
+    await assert_available(session, product, get_current_agency())
 
     sells_length = bool(product.sell_by_length)
     payload = data.model_dump()

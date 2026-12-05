@@ -10,9 +10,11 @@ Gère :
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 
 from app.core.security import JWTError
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -117,6 +119,10 @@ class AuthService:
         stmt = select(Agency).where(
             Agency.company_id == user.company_id,
             Agency.is_active.is_(True),
+            # T-5.3 : un établissement archivé n'est plus proposé à la connexion.
+            # Il reste visible dans la console (pour être restauré) et ses pièces
+            # restent consultables — mais on ne peut plus y entrer.
+            Agency.is_archived.is_(False),
         )
 
         if not await self.sees_all_agencies(user):
@@ -173,6 +179,26 @@ class AuthService:
             return agencies[0].id, False, agencies
         return None, True, agencies
 
+    async def mark_login(self, user: User) -> None:
+        """
+        Horodate la connexion réussie (colonne « dernière connexion »).
+
+        Appelé par l'endpoint de connexion **uniquement** : ``get_tokens``
+        sert aussi au changement d'établissement et au rafraîchissement, qui
+        ne sont pas des connexions.
+
+        Un échec d'horodatage ne doit jamais empêcher une connexion : l'erreur
+        est journalisée et le jeton est tout de même émis.
+        """
+        user.last_login_at = datetime.utcnow()
+        try:
+            await self.session.commit()
+        except SQLAlchemyError:
+            await self.session.rollback()
+            logger.warning(
+                "Horodatage de connexion non enregistré (utilisateur %s)", user.id
+            )
+
     async def resolve_agency_id(self, user: User, claimed: int | None) -> int | None:
         """
         Revalide en base l'établissement porté par un jeton.
@@ -187,6 +213,10 @@ class AuthService:
             agency = await self.session.get(Agency, claimed)
             if agency is None:
                 raise AgencyForbidden("Établissement introuvable")
+            # Un site archivé ou désactivé n'est plus sélectionnable, même pour
+            # le superutilisateur : il n'est pas dans `allowed_agencies`.
+            if agency.is_archived or not agency.is_active:
+                raise AgencyForbidden("Cet établissement n'est plus disponible")
             return claimed
 
         allowed = await self.allowed_agencies(user)

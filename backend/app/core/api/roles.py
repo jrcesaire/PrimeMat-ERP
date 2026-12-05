@@ -1,153 +1,187 @@
 """
-Endpoints de gestion des rôles et permissions.
+Endpoints des rôles et des permissions.
 
-- GET  /roles          — liste
-- POST /roles          — création
-- GET  /roles/{id}     — détail
-- PUT  /roles/{id}     — mise à jour
-- DELETE /roles/{id}   — suppression
-- GET  /permissions    — liste des permissions disponibles
+**Ordre de déclaration.** `GET /permissions` et `POST /permissions` sont déclarés
+**avant** `GET /{role_id}` : sinon FastAPI fait capturer `/permissions` par la
+route dynamique (`role_id: int`) et répond `422`. C'est le correctif **C-1** — la
+console ne pouvait pas charger le catalogue de permissions.
+
+Autres contrats :
+
+- `GET /` renvoie un rôle enrichi de deux compteurs (permissions, comptes) ;
+- `PUT /{id}` applique réellement `permission_ids` (**C-2**) ;
+- `POST /{id}/duplicate` est la seule façon d'adapter un rôle système (Q-09) ;
+- `DELETE /{id}` refuse un rôle système (`400`) ou porté par un compte (`409`).
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 
 from app.api.deps import SessionDep
-from app.core.dependencies.auth import get_current_active_user
 from app.core.dependencies.permissions import require_permission
-from app.core.models.role import Permission, Role, RolePermission
-from app.core.models.user import User, UserRole
+from app.core.models.role import Permission
 from app.core.models.user import User
 from app.core.schemas.role import (
-    PermissionBase,
+    PermissionBrief,
     PermissionCreate,
     PermissionRead,
     RoleCreate,
-    RoleRead,
+    RoleDetail,
+    RoleDuplicate,
+    RoleSummary,
     RoleUpdate,
 )
+from app.core.services.role_service import RoleError, RoleService
 
 router = APIRouter()
 
 
-@router.get("/", response_model=list[RoleRead])
+def _http_error(exc: RoleError) -> HTTPException:
+    """Traduit une erreur du service en réponse HTTP stable (`detail.code`)."""
+    return HTTPException(
+        status_code=exc.status_code,
+        detail={"code": exc.code, "message": str(exc)},
+    )
+
+
+# ------------------------------------------------------------------ #
+# Rôles
+# ------------------------------------------------------------------ #
+@router.get("/", response_model=list[RoleSummary])
 async def list_roles(
     session: SessionDep,
-    _: User = Depends(require_permission("role", "view")),
+    current_user: User = Depends(require_permission("role", "view")),
 ):
-    """Liste les rôles."""
-    result = await session.execute(select(Role).order_by(Role.id))
-    return list(result.scalars().all())
+    """Rôles de l'entreprise, avec le nombre de permissions et de comptes."""
+    return await RoleService(session, current_user).list_roles()
 
 
-@router.post("/", response_model=RoleRead, status_code=status.HTTP_201_CREATED)
+@router.post("/", response_model=RoleDetail, status_code=status.HTTP_201_CREATED)
 async def create_role(
     session: SessionDep,
     body: RoleCreate,
-    _: User = Depends(require_permission("role", "create")),
+    request: Request,
+    current_user: User = Depends(require_permission("role", "create")),
 ):
-    """Crée un nouveau rôle avec des permissions."""
-    role = Role(
-        name=body.name,
-        code=body.code,
-        description=body.description,
-        is_system=body.is_system,
-        is_global=body.is_global,
-        company_id=1,  # will be overridden by tenant context
-    )
-    session.add(role)
-    await session.flush()
-
-    # Attribue les permissions
-    if body.permission_ids:
-        for perm_id in body.permission_ids:
-            session.add(RolePermission(role_id=role.id, permission_id=perm_id))
-
-    await session.commit()
-    await session.refresh(role)
-    return role
+    """Crée un rôle personnalisé (jamais un rôle système)."""
+    try:
+        return await RoleService(session, current_user, request).create(body)
+    except RoleError as exc:
+        raise _http_error(exc) from exc
 
 
-@router.get("/{role_id}", response_model=RoleRead)
-async def get_role(
-    session: SessionDep,
-    role_id: int,
-    _: User = Depends(require_permission("role", "view")),
-):
-    """Retourne un rôle par ID."""
-    role = await session.get(Role, role_id)
-    if not role:
-        raise HTTPException(status_code=404, detail="Rôle introuvable")
-    return role
-
-
-@router.put("/{role_id}", response_model=RoleRead)
-async def update_role(
-    session: SessionDep,
-    role_id: int,
-    body: RoleUpdate,
-    _: User = Depends(require_permission("role", "edit")),
-):
-    """Met à jour un rôle."""
-    role = await session.get(Role, role_id)
-    if not role:
-        raise HTTPException(status_code=404, detail="Rôle introuvable")
-    if role.is_system:
-        raise HTTPException(status_code=400, detail="Rôle système non modifiable")
-
-    update_data = body.model_dump(exclude_unset=True)
-    for field, value in update_data.items():
-        if field != "permission_ids" and hasattr(role, field):
-            setattr(role, field, value)
-
-    await session.commit()
-    await session.refresh(role)
-    return role
-
-
-@router.delete("/{role_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_role(
-    session: SessionDep,
-    role_id: int,
-    _: User = Depends(require_permission("role", "delete")),
-):
-    """Supprime un rôle (sauf les rôles système)."""
-    role = await session.get(Role, role_id)
-    if not role:
-        raise HTTPException(status_code=404, detail="Rôle introuvable")
-    if role.is_system:
-        raise HTTPException(status_code=400, detail="Rôle système non supprimable")
-
-    await session.delete(role)
-    await session.commit()
-    return None
-
-
-@router.get("/permissions", response_model=list[PermissionRead])
+# ------------------------------------------------------------------ #
+# Catalogue de permissions — DOIT précéder /{role_id} (C-1)
+# ------------------------------------------------------------------ #
+@router.get("/permissions", response_model=list[PermissionBrief])
 async def list_permissions(
     session: SessionDep,
-    _: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_permission("role", "view")),
 ):
-    """Liste toutes les permissions disponibles."""
-    result = await session.execute(select(Permission).order_by(Permission.id))
-    return list(result.scalars().all())
+    """Catalogue des permissions disponibles pour composer un rôle."""
+    return await RoleService(session, current_user).catalog()
 
 
 @router.post("/permissions", response_model=PermissionRead)
 async def create_permission(
     session: SessionDep,
     body: PermissionCreate,
-    _: User = Depends(require_permission("permission", "create")),
+    current_user: User = Depends(require_permission("permission", "create")),
 ):
-    """Crée une nouvelle permission."""
-    perm = Permission(
+    """Crée une permission (extension du référentiel, cas rare et tracé)."""
+    existing = (
+        (
+            await session.execute(
+                select(Permission).where(
+                    Permission.resource == body.resource,
+                    Permission.action == body.action,
+                    Permission.company_id == current_user.company_id,
+                )
+            )
+        )
+        .scalars()
+        .first()
+    )
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "permission_exists",
+                "message": f"La permission {body.resource}:{body.action} existe déjà.",
+            },
+        )
+
+    permission = Permission(
         resource=body.resource,
         action=body.action,
         description=body.description,
-        company_id=1,
+        company_id=current_user.company_id,
     )
-    session.add(perm)
+    session.add(permission)
     await session.commit()
-    await session.refresh(perm)
-    return perm
+    await session.refresh(permission)
+    return permission
+
+
+# ------------------------------------------------------------------ #
+# Un rôle
+# ------------------------------------------------------------------ #
+@router.get("/{role_id}", response_model=RoleDetail)
+async def get_role(
+    session: SessionDep,
+    role_id: int,
+    current_user: User = Depends(require_permission("role", "view")),
+):
+    """Fiche d'un rôle et ses permissions réelles."""
+    try:
+        return await RoleService(session, current_user).detail(role_id)
+    except RoleError as exc:
+        raise _http_error(exc) from exc
+
+
+@router.put("/{role_id}", response_model=RoleDetail)
+async def update_role(
+    session: SessionDep,
+    role_id: int,
+    body: RoleUpdate,
+    request: Request,
+    current_user: User = Depends(require_permission("role", "edit")),
+):
+    """Met à jour un rôle personnalisé, permissions comprises (C-2)."""
+    try:
+        return await RoleService(session, current_user, request).update(role_id, body)
+    except RoleError as exc:
+        raise _http_error(exc) from exc
+
+
+@router.post("/{role_id}/duplicate", response_model=RoleDetail, status_code=201)
+async def duplicate_role(
+    session: SessionDep,
+    role_id: int,
+    body: RoleDuplicate,
+    request: Request,
+    current_user: User = Depends(require_permission("role", "create")),
+):
+    """Duplique un rôle (système inclus) en rôle personnalisé (Q-09)."""
+    try:
+        return await RoleService(session, current_user, request).duplicate(
+            role_id, body
+        )
+    except RoleError as exc:
+        raise _http_error(exc) from exc
+
+
+@router.delete("/{role_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_role(
+    session: SessionDep,
+    role_id: int,
+    request: Request,
+    current_user: User = Depends(require_permission("role", "delete")),
+):
+    """Supprime un rôle personnalisé non porté par un compte."""
+    try:
+        await RoleService(session, current_user, request).delete(role_id)
+    except RoleError as exc:
+        raise _http_error(exc) from exc
+

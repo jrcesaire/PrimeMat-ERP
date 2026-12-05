@@ -95,6 +95,39 @@ services:
     networks: [erp-net]
     expose: ["3000"]
 
+  # --------------------------------------------------------------------- #
+  # Console d'administration — frontend séparé (cf.
+  # docs/admin-backoffice/PLAN-IMPLEMENTATION-BACKOFFICE-ADMIN.md §4.3).
+  #
+  # Elle consomme la même API et les mêmes comptes que l'ERP, mais elle a sa
+  # propre origine, son propre vhost et ses propres journaux. L'accès est en
+  # plus filtré par liste d'IP au niveau Hestia (Q-03).
+  # --------------------------------------------------------------------- #
+  admin-frontend:
+    build:
+      context: ./admin-frontend
+      args:
+        - NEXT_PUBLIC_API_URL=/api/v1
+    container_name: erp-admin-frontend
+    restart: unless-stopped
+    depends_on: [backend]
+    networks: [erp-net]
+    expose: ["3000"]
+
+  admin-nginx:
+    image: nginx:1.27-alpine
+    container_name: erp-admin-nginx
+    restart: unless-stopped
+    # Publié sur la boucle locale seulement : HestiaCP termine le TLS du
+    # sous-domaine admin.<domaine> et proxifie vers ce port. 8091 n'entre en
+    # collision avec aucun service existant (8080/8081/8443 = Apache Hestia,
+    # 8090 = nginx de l'ERP).
+    ports: ["127.0.0.1:8091:80"]
+    volumes:
+      - ./nginx/admin.conf:/etc/nginx/nginx.conf:ro
+    depends_on: [admin-frontend, backend]
+    networks: [erp-net]
+
   nginx:
     image: nginx:1.27-alpine
     container_name: erp-nginx

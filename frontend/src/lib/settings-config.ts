@@ -105,21 +105,28 @@ export const SETTINGS_APP_GROUP: SettingsGroup = {
       superuserOnly: true,
     },
     {
+      // Q-05 : l'administration des accès (comptes, établissements) appartient
+      // à la console dédiée. L'entrée ne reste donc visible que pour les
+      // profils habilités à y entrer (permission `admin:view`, portée par le
+      // rôle système `platform_admin` ou par le superutilisateur).
       key: "establishments",
       label: "Établissements",
       description:
-        "Succursales : création, identité et affectation des utilisateurs",
+        "Succursales : création, identité et affectation des utilisateurs (la console reste l'outil de référence)",
       href: "/dashboard/settings/establishments",
       icon: Building2,
-      permissions: ["agency:view", "agency:create"],
+      permissions: ["admin:view"],
     },
     {
+      // Q-05 : idem pour les comptes. Sans `admin:view`, l'entrée disparaît et
+      // l'API répond de toute façon `403` sur `/core/admin/*`.
       key: "users",
       label: "Utilisateurs",
-      description: "Comptes utilisateurs, rôles et droits d'accès",
+      description:
+        "Comptes utilisateurs, rôles et droits d'accès (la console reste l'outil de référence)",
       href: "/dashboard/settings/users",
       icon: Users,
-      permissions: ["user:view", "user:create"],
+      permissions: ["admin:view"],
     },
   ],
 };

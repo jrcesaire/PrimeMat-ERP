@@ -26,6 +26,19 @@ class RefreshRequest(BaseModel):
     refresh_token: str
 
 
+class ChangePasswordRequest(BaseModel):
+    """Changement de mot de passe par l'utilisateur lui-même.
+
+    Le mot de passe **actuel** est exigé même lorsque le changement est imposé :
+    sans lui, un jeton volé (ou une session laissée ouverte) suffirait à prendre
+    le compte. C'est le seul contrôle qui distingue le titulaire d'un porteur de
+    jeton.
+    """
+
+    current_password: str = Field(..., min_length=1, max_length=128)
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+
 class Token(BaseModel):
     """Token JWT retourné après authentification.
 

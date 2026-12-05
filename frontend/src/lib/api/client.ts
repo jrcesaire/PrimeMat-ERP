@@ -104,6 +104,21 @@ apiClient.interceptors.response.use(
       window.location.href = COMPANY_SETUP_PATH;
     }
 
+    // 403 « mot de passe provisoire » : le serveur refuse tout tant que le
+    // compte n'a pas choisi son propre mot de passe. On y amène l'utilisateur
+    // depuis n'importe quel écran — un simple bandeau laisserait des pages
+    // vides en 403 sans issue visible.
+    if (
+      error.response?.status === 403 &&
+      detail !== null &&
+      typeof detail === "object" &&
+      (detail as { code?: string }).code === "password_change_required" &&
+      typeof window !== "undefined" &&
+      !window.location.pathname.startsWith("/change-password")
+    ) {
+      window.location.href = "/change-password";
+    }
+
     return Promise.reject(error);
   },
 );

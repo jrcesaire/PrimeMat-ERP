@@ -6,7 +6,19 @@ from typing import Any
 
 from enum import Enum as PyEnum
 
-from sqlalchemy import JSON, Boolean, Column, Enum, ForeignKey, Integer, String, Table, Text
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Column,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Integer,
+    String,
+    Table,
+    Text,
+    text,
+)
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
 from app.core.database import Base
@@ -169,6 +181,16 @@ class Agency(Base):
     #: et sert de valeur par défaut aux utilisateurs non affectés.
     is_headquarters: Mapped[bool] = MappedColumn(
         Boolean, nullable=False, default=False
+    )
+
+    #: Archivage logique. Un établissement archivé disparaît de l'écran de
+    #: sélection et des listes courantes, mais reste référencé par les pièces
+    #: existantes : un ERP ne perd pas l'historique comptable (Q-08).
+    is_archived: Mapped[bool] = MappedColumn(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    archived_at: Mapped[datetime | None] = MappedColumn(
+        DateTime, nullable=True, default=None
     )
 
     # Identité propre à l'établissement, reprise sur ses documents officiels.

@@ -3,6 +3,9 @@ chcp 65001 >nul
 title ERP - Demarrage des services
 cd /d "%~dp0"
 
+REM  Pour demarrer AUSSI la console d'administration (port 3100),
+REM  utilisez Lancer-Tout.bat.
+
 echo ============================================
 echo   ERP Materiaux de Construction - Demarrage
 echo ============================================

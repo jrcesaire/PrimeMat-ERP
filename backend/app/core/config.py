@@ -42,8 +42,17 @@ class Settings(BaseSettings):
     # Origines autorisées pour le CORS (frontend, site web...). `*` interdit
     # avec credentials — toujours lister explicitement en production.
     # Variable d'env : CORS_ORIGINS=http://localhost:3000,https://erp.exemple.ci
+    #
+    # Le port 3100 est celui de la console d'administration (`admin-frontend`) :
+    # même API, mêmes comptes, origine distincte. Sans lui, la console locale
+    # échoue en « Network Error » dès la connexion.
     cors_origins: list[str] = Field(
-        default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"]
+        default_factory=lambda: [
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+            "http://localhost:3100",
+            "http://127.0.0.1:3100",
+        ]
     )
 
     # ------------------------------------------------------------------ #

@@ -4,7 +4,7 @@ import subprocess
 import urllib.request
 from pathlib import Path
 
-PORTS = ((3000, "Frontend"), (8001, "Backend 1"), (8002, "Backend 2"))
+PORTS = ((3000, "Frontend ERP"), (3100, "Console admin"), (8001, "Backend 1"), (8002, "Backend 2"))
 LOGS = Path(__file__).resolve().parents[1] / "logs"
 STATE_FILE = LOGS / "dev_state.json"
 
@@ -69,7 +69,7 @@ def main() -> None:
             print(f"{name} (port {port}) : ERREUR {e}")
 
     print(f"Backend  - rechargement automatique : {reload_status()}")
-    print("Frontend - rechargement automatique : ACTIF (Next.js dev)")
+    print("Frontend - rechargement automatique : ACTIF (Next.js dev, 3000 et 3100)")
 
     # Le code backend chargé contient-il bien les dernières routes ?
     try:

@@ -80,10 +80,12 @@ class UserService:
         update_data = data.model_dump(exclude_unset=True)
 
         # Mot de passe : rehashé uniquement si fourni non vide
+        password_changed = False
         if "password" in update_data:
             pwd = update_data.pop("password") or ""
             if pwd:
                 update_data["password_hash"] = hash_password(pwd)
+                password_changed = True
 
         # Les rôles sont gérés via la table d'association, pas comme colonne
         update_data.pop("role_ids", None)
@@ -91,6 +93,12 @@ class UserService:
         for field, value in update_data.items():
             if hasattr(user, field):
                 setattr(user, field, value)
+
+        # C-5 : un mot de passe changé ou une désactivation doivent couper les
+        # sessions ouvertes — sinon l'ancien jeton reste valable jusqu'à son
+        # expiration, et la décision n'a aucun effet immédiat.
+        if password_changed or update_data.get("is_active") is False:
+            user.token_version = int(user.token_version or 1) + 1
 
         # Gestion des rôles : uniquement si explicitement fournie
         if data.role_ids is not None:

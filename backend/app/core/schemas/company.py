@@ -149,7 +149,18 @@ class AgencyUpdate(BaseModel):
 class AgencyRead(AgencyBase):
     id: int
     company_id: int
+    #: Établissement archivé : exclu de la sélection et des affectations.
+    is_archived: bool = False
+    #: Date d'archivage (affichée dans la liste de la console).
+    archived_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class AgencyAdminRead(AgencyRead):
+    """Établissement enrichi pour la console : nombre de comptes affectés."""
+
+    #: Comptes affectés (table `user_agencies` ou rattachement principal).
+    user_count: int = 0

@@ -4,6 +4,7 @@ Utilitaires de sécurité : hachage de mots de passe, JWT, tokens.
 from __future__ import annotations
 
 import bcrypt
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -15,6 +16,24 @@ from app.core.config import settings
 # python-jose). PyJWT expose la même hiérarchie sous ``PyJWTError``
 # (DecodeError, ExpiredSignatureError... en dérivent tous).
 JWTError = jwt.PyJWTError
+
+#: Alphabet des mots de passe générés. Sans caractères ambigus (0/O, 1/l/I) :
+#: le mot de passe est lu à l'écran puis saisi à la main, parfois sur un autre
+#: poste. Il contient toujours minuscule, majuscule, chiffre et symbole.
+PASSWORD_ALPHABET = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%&*"
+
+
+def generate_password(length: int = 14) -> str:
+    """
+    Génère un mot de passe initial (Q-14).
+
+    Il est affiché **une seule fois** à la création du compte, puis le
+    changement est imposé à la première connexion : l'administrateur ne conserve
+    donc pas de secret durable.
+    """
+    if length < 8:
+        raise ValueError("Un mot de passe doit contenir au moins 8 caractères")
+    return "".join(secrets.choice(PASSWORD_ALPHABET) for _ in range(length))
 
 
 def hash_password(password: str) -> str:

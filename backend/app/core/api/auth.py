@@ -20,9 +20,16 @@ from app.core.models.company import Agency
 from app.core.models.role import Permission, Role, RolePermission
 from app.core.models.user import User, UserRole
 from app.core.schemas.agency import AgencySelectRequest, AgencySummary
-from app.core.schemas.auth import LoginRequest, RefreshRequest, Token
+from app.core.schemas.auth import (
+    ChangePasswordRequest,
+    LoginRequest,
+    RefreshRequest,
+    Token,
+)
 from app.core.schemas.company import AgencyRead
 from app.core.schemas.user import UserReadWithRoles
+from app.core.security import hash_password, verify_password
+from app.core.services.audit_service import AuditService
 from app.core.services.auth_service import AgencyForbidden, AuthService
 
 logger = logging.getLogger(__name__)
@@ -132,6 +139,7 @@ async def login(
     # Périmètre d'établissements : sélection automatique si l'utilisateur n'en
     # a qu'un, sinon le jeton est émis « en attente de choix ».
     agency_id, pending_agency, agencies = await auth_service.login_scope(user)
+    await auth_service.mark_login(user)
     return await auth_service.get_tokens(
         user,
         agency_id=agency_id,
@@ -201,6 +209,70 @@ async def refresh(
 async def logout(request: Request):
     """Déconnexion — le token reste valide jusqu'à expiration (côté client)."""
     return {"message": "Déconnexion réussie"}
+
+
+@router.post("/change-password", response_model=Token)
+async def change_password(
+    request: Request,
+    body: ChangePasswordRequest,
+    current_user: User = Depends(get_current_active_user),
+    session: AsyncSession = Depends(get_session),
+):
+    """L'utilisateur choisit son propre mot de passe (Q-14).
+
+    Trois effets, dans cet ordre :
+
+    1. le mot de passe actuel est **vérifié** — même quand le changement est
+       imposé, un porteur de jeton ne doit pas pouvoir s'approprier le compte ;
+    2. ``must_change_password`` retombe : la contrainte serveur disparaît ;
+    3. ``token_version`` est incrémenté : **toutes les autres sessions tombent**,
+       et un nouveau jeton est renvoyé pour que la session courante continue.
+    """
+    if not verify_password(body.current_password, current_user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "code": "wrong_password",
+                "message": "Mot de passe actuel incorrect.",
+            },
+        )
+
+    if body.current_password == body.new_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "code": "same_password",
+                "message": "Le nouveau mot de passe doit être différent de l'ancien.",
+            },
+        )
+
+    current_user.password_hash = hash_password(body.new_password)
+    current_user.must_change_password = False
+    current_user.token_version = int(current_user.token_version or 1) + 1
+
+    await AuditService(session).log(
+        action="user.change_password",
+        entity_type="user",
+        entity_id=current_user.id,
+        company_id=current_user.company_id,
+        user_id=current_user.id,
+        request=request,
+    )
+    await session.commit()
+
+    logger.info("Mot de passe changé par %s", current_user.email)
+
+    # L'ancien jeton est mort (token_version) : on réémet pour ne pas déconnecter
+    # l'utilisateur qui vient précisément de faire ce qu'on lui demandait.
+    auth_service = AuthService(session)
+    agencies = await auth_service.allowed_agencies(current_user)
+    agency_id = getattr(request.state, "agency_id", None)
+    return await auth_service.get_tokens(
+        current_user,
+        agency_id=agency_id,
+        pending_agency=agency_id is None and len(agencies) > 1,
+        agencies=agencies,
+    )
 
 
 @router.get("/me", response_model=UserReadWithRoles)
@@ -285,6 +357,7 @@ async def me(
         company_id=current_user.company_id,
         agency_id=agency_id if agency_id is not None else current_user.agency_id,
         is_superuser=current_user.is_superuser,
+        must_change_password=bool(current_user.must_change_password),
         created_at=current_user.created_at,
         updated_at=current_user.updated_at,
         roles=role_reads,

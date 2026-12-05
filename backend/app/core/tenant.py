@@ -43,8 +43,13 @@ TENANT_EXCLUDED_MODELS: frozenset[str] = frozenset({"Permission", "Role"})
 # affectations, établissements, entreprise) est déjà bornée par l'entreprise.
 # Filtrer ``users`` par ``agency_id`` rendrait un compte invisible dès qu'il
 # change d'établissement actif.
+#
+# ``ProductAgency`` décrit un **couple** (établissement, produit) : la console
+# doit pouvoir le lire et le modifier pour l'établissement qu'elle a
+# sélectionné, qui n'est pas forcément celui du jeton. Le borner par le contexte
+# rendrait la fonctionnalité inutilisable dès qu'on administre un autre site.
 AGENCY_EXCLUDED_MODELS: frozenset[str] = frozenset(
-    {"User", "UserAgency", "Agency", "Company"}
+    {"User", "UserAgency", "Agency", "Company", "ProductAgency"}
 )
 
 # Options d'exécution permettant de lever ponctuellement un filtre.

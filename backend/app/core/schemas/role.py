@@ -64,3 +64,47 @@ class PermissionRead(PermissionBase):
     @property
     def code(self) -> str:
         return f"{self.resource}:{self.action}"
+
+
+# ------------------------------------------------------------------ #
+# Console d'administration — rôles
+# ------------------------------------------------------------------ #
+class PermissionBrief(BaseModel):
+    """Permission telle qu'affichée dans une matrice : `ressource:action`."""
+
+    id: int
+    resource: str
+    action: str
+    description: str | None = None
+
+    model_config = {"from_attributes": True}
+
+    @property
+    def code(self) -> str:
+        return f"{self.resource}:{self.action}"
+
+
+class RoleSummary(RoleRead):
+    """
+    Rôle enrichi pour la liste de la console.
+
+    Les compteurs sont calculés par le service (deux requêtes agrégées), jamais
+    par une boucle de chargement : afficher 16 rôles ne doit pas coûter 32 requêtes.
+    """
+
+    permission_count: int = 0
+    user_count: int = 0
+
+
+class RoleDetail(RoleSummary):
+    """Fiche d'un rôle : ses permissions réelles, pas une liste vide."""
+
+    permissions: list[PermissionBrief] = Field(default_factory=list)
+
+
+class RoleDuplicate(BaseModel):
+    """Duplication d'un rôle (y compris système) en rôle personnalisé."""
+
+    name: str = Field(..., min_length=1, max_length=100)
+    code: str = Field(..., min_length=1, max_length=50)
+    description: str | None = None

@@ -1,0 +1,47 @@
+# ===========================================================================
+#  Template Hestia — vhost de la CONSOLE D'ADMINISTRATION (HTTPS)
+# ===========================================================================
+#  Variante TLS du template : mêmes règles, mêmes exclusions, même liste d'IP.
+#  `%ssl_pem%` / `%ssl_key%` pointent vers le certificat du domaine géré par
+#  Hestia — ne jamais écrire un chemin en dur, Hestia gère les IP multiples et
+#  les renouvellements.
+# ===========================================================================
+server {
+	listen      %ip%:%proxy_ssl_port% ssl;
+	server_name %domain_idn% %alias_idn%;
+	error_log   /var/log/%web_system%/domains/%domain%.error.log error;
+
+	ssl_certificate     %ssl_pem%;
+	ssl_certificate_key %ssl_key%;
+
+	if ($anti_replay = 307) { return 307 https://$host$request_uri; }
+	if ($anti_replay = 425) { return 425; }
+
+	include %home%/%user%/conf/web/%domain%/nginx.hsts.conf*;
+
+	location ~ /\.(?!well-known\/) {
+		deny all;
+		return 404;
+	}
+
+	location / {
+		# Liste d'IP optionnelle (Q-03) — voir le .tpl : elle vit ici et non au
+		# niveau `server`, pour laisser passer les challenges ACME. Le nom du
+		# fichier évite volontairement le motif `nginx.conf_*` que Hestia inclut
+		# déjà au niveau `server`.
+		include %home%/%user%/conf/web/%domain%/primemat-admin-ipallow*;
+
+		proxy_pass http://127.0.0.1:8091;
+		proxy_http_version 1.1;
+		proxy_set_header Host $host;
+		proxy_set_header X-Real-IP $remote_addr;
+		proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+		proxy_set_header X-Forwarded-Proto $scheme;
+		proxy_read_timeout 120s;
+		proxy_connect_timeout 10s;
+		proxy_ssl_server_name on;
+		client_max_body_size 2m;
+	}
+
+	include %home%/%user%/conf/web/%domain%/nginx.conf_*;
+}

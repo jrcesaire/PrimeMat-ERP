@@ -85,6 +85,36 @@ jobs:
         run: npm test -- --ci
 
   # ------------------------------------------------------------------ #
+  # Console d'administration — frontend séparé (mêmes contrôles)
+  # ------------------------------------------------------------------ #
+  admin-frontend:
+    name: Console — lint, types & jest
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin-frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: admin-frontend/package-lock.json
+
+      - name: Installer les dépendances
+        run: npm install --no-audit --no-fund
+
+      - name: Lint (ESLint 9 — flat config)
+        run: npm run lint
+
+      - name: Vérification des types (tsc --noEmit)
+        run: npm run type-check
+
+      - name: Tests unitaires (Jest)
+        run: npm test -- --ci
+
+  # ------------------------------------------------------------------ #
   # Build de production — informatif
   # ------------------------------------------------------------------ #
   # Non bloquant : la génération statique n'a jamais pu être validée sur le

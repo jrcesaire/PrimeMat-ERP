@@ -10,6 +10,7 @@ from app.modules.catalogue.models.product import (
     UnitConversion,
 )
 from app.modules.catalogue.models.bac import BACSheet, BACCut
+from app.modules.catalogue.models.product_agency import ProductAgency
 from app.modules.catalogue.models.variant import (
     ProductProperty,
     ProductPropertyLink,
@@ -27,6 +28,7 @@ __all__ = [
     "ProductRelatedLink",
     "ProductPriceLine",
     "UnitConversion",
+    "ProductAgency",
     "BACSheet",
     "BACCut",
     "ProductProperty",

@@ -15,9 +15,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.services.sequence_service import SequenceService
+from app.core.tenant import get_current_agency
 from app.shared.events import event_bus
 from app.modules.catalogue.models.product import Product
 from app.modules.catalogue.models.variant import ProductPropertyValue, ProductVariant
+from app.modules.catalogue.services.product_agency_service import assert_available
 from app.modules.catalogue.services.product_service import CatalogueService
 from app.modules.catalogue.services.variant_pricing import resolve_prices
 from app.modules.sales.models.order import OrderLineCut, SalesOrder, SalesOrderLine
@@ -50,6 +52,10 @@ class OrderService:
             if data.product_id is not None
             else None
         )
+        if product is not None:
+            # T-6.5 : même règle que le devis — le filtre des listes ne suffit
+            # pas si l'identifiant est forgé.
+            await assert_available(self.session, product, get_current_agency())
 
         variant: ProductVariant | None = None
         value_ids = list(getattr(data, "variant_value_ids", None) or [])

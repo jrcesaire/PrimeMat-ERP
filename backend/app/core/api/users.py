@@ -10,7 +10,9 @@ Endpoints de gestion des utilisateurs.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
@@ -21,49 +23,97 @@ from app.core.models.role import Role
 from app.core.models.user import User, UserRole
 from app.core.schemas.common import PaginatedResponse
 from app.core.schemas.role import RoleRead
-from app.core.schemas.user import UserCreate, UserRead, UserUpdate
+from app.core.schemas.user import (
+    PasswordResetPayload,
+    UserAdminCreated,
+    UserAdminDetail,
+    UserAdminRead,
+    UserAgenciesPayload,
+    UserCreate,
+    UserIdentityPayload,
+    UserRead,
+    UserRolesPayload,
+    UserUpdate,
+)
+from app.core.services.admin_user_service import (
+    AdminUserError,
+    AdminUserService,
+)
 from app.core.services.user_service import UserService
 
 router = APIRouter()
 
 
-@router.get("/", response_model=PaginatedResponse[UserRead])
+def _http_error(exc: AdminUserError) -> HTTPException:
+    """Traduit une erreur du service en réponse HTTP stable (`detail.code`)."""
+    return HTTPException(
+        status_code=exc.status_code,
+        detail={"code": exc.code, "message": str(exc)},
+    )
+
+
+@router.get("/", response_model=PaginatedResponse[UserAdminRead])
 async def list_users(
     session: SessionDep,
-    skip: int = 0,
-    limit: int = 100,
-    _: User = Depends(require_permission("user", "view")),
+    current_user: User = Depends(require_permission("user", "view")),
+    q: str | None = Query(None, description="Recherche sur nom, prénom ou e-mail"),
+    agency_id: int | None = Query(None, description="Établissement (principal ou affecté)"),
+    role_id: int | None = Query(None, description="Rôle porté"),
+    is_active: bool | None = Query(None, description="Comptes actifs ou suspendus"),
+    without_role: bool = Query(False, description="Comptes sans aucun rôle"),
+    never_connected: bool = Query(False, description="Comptes jamais connectés"),
+    sort: Literal["name", "email", "created_at", "last_login_at"] = Query("name"),
+    order: Literal["asc", "desc"] = Query("asc"),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=200),
 ):
-    """Liste paginée des utilisateurs."""
-    result = await session.execute(
-        select(User).offset(skip).limit(limit).order_by(User.id)
+    """
+    Liste paginée et **filtrée côté serveur**.
+
+    Les filtres reprennent ceux de l'accueil de la console : chaque indicateur
+    mène à la liste correspondante, sans recalcul dans le navigateur.
+    """
+    service = AdminUserService(session, current_user)
+    items, total = await service.list_users(
+        q=q,
+        agency_id=agency_id,
+        role_id=role_id,
+        is_active=is_active,
+        without_role=without_role,
+        never_connected=never_connected,
+        sort=sort,
+        order=order,
+        skip=skip,
+        limit=limit,
     )
-    users = list(result.scalars().all())
-
-    count_result = await session.execute(select(User))
-    total = len(count_result.scalars().unique().all())
-
     return PaginatedResponse(
-        items=users, total=total, skip=skip, limit=limit,
-        has_more=(skip + len(users)) < total,
+        items=items,
+        total=total,
+        skip=skip,
+        limit=limit,
+        has_more=(skip + len(items)) < total,
     )
 
 
-@router.post("/", response_model=UserRead, status_code=status.HTTP_201_CREATED)
+
+@router.post("/", response_model=UserAdminCreated, status_code=status.HTTP_201_CREATED)
 async def create_user(
     session: SessionDep,
     body: UserCreate,
-    _: User = Depends(require_permission("user", "create")),
+    request: Request,
+    current_user: User = Depends(require_permission("user", "create")),
 ):
-    """Crée un nouvel utilisateur."""
-    svc = UserService(session)
+    """
+    Crée un compte.
+
+    Sans `password`, le serveur en **génère un** et le renvoie une seule fois
+    (`generated_password`), avec changement imposé à la première connexion (Q-14).
+    """
+    service = AdminUserService(session, current_user, request)
     try:
-        user = await svc.create(body)
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
-        )
-    return user
+        return await service.create(body)
+    except AdminUserError as exc:
+        raise _http_error(exc) from exc
 
 
 @router.get("/salespersons", response_model=list[UserRead])
@@ -98,17 +148,18 @@ async def list_salespersons(
     return out
 
 
-@router.get("/{user_id}", response_model=UserRead)
+@router.get("/{user_id}", response_model=UserAdminDetail)
 async def get_user(
     session: SessionDep,
     user_id: int,
-    _: User = Depends(require_permission("user", "view")),
+    current_user: User = Depends(require_permission("user", "view")),
 ):
-    """Retourne un utilisateur par ID."""
-    user = await session.get(User, user_id)
-    if not user:
-        raise HTTPException(status_code=404, detail="Utilisateur introuvable")
-    return user
+    """Fiche d'un compte du périmètre, avec rôles et affectations."""
+    service = AdminUserService(session, current_user)
+    try:
+        return await service.detail(user_id)
+    except AdminUserError as exc:
+        raise _http_error(exc) from exc
 
 
 @router.put("/{user_id}", response_model=UserRead)
@@ -130,15 +181,131 @@ async def update_user(
 async def delete_user(
     session: SessionDep,
     user_id: int,
-    _: User = Depends(require_permission("user", "delete")),
+    request: Request,
+    current_user: User = Depends(require_permission("user", "delete")),
 ):
-    """Supprime un utilisateur."""
-    svc = UserService(session)
-    user = await session.get(User, user_id)
-    if not user:
-        raise HTTPException(status_code=404, detail="Utilisateur introuvable")
-    await svc.delete(user_id)
-    return None
+    """
+    Supprime un compte **sans historique**.
+
+    Un compte ayant réalisé des actions journalisées, ou référencé par une pièce,
+    est refusé (`409`) : la suspension est alors la seule issue (Q-06).
+    """
+    service = AdminUserService(session, current_user, request)
+    try:
+        await service.delete(user_id)
+    except AdminUserError as exc:
+        raise _http_error(exc) from exc
+
+
+@router.put("/{user_id}/identity", response_model=UserAdminDetail)
+async def update_user_identity(
+    session: SessionDep,
+    user_id: int,
+    body: UserIdentityPayload,
+    request: Request,
+    current_user: User = Depends(require_permission("user", "edit")),
+):
+    """Modifie l'identité d'un compte (nom, prénom, e-mail, téléphone)."""
+    service = AdminUserService(session, current_user, request)
+    try:
+        return await service.update_identity(
+            user_id,
+            first_name=body.first_name,
+            last_name=body.last_name,
+            email=str(body.email) if body.email else None,
+            phone=body.phone,
+        )
+    except AdminUserError as exc:
+        raise _http_error(exc) from exc
+
+
+@router.put("/{user_id}/roles", response_model=UserAdminDetail)
+async def set_user_roles(
+    session: SessionDep,
+    user_id: int,
+    body: UserRolesPayload,
+    request: Request,
+    current_user: User = Depends(require_permission("user", "edit")),
+):
+    """Remplace les rôles du compte (atomique, avec garde d'élévation)."""
+    service = AdminUserService(session, current_user, request)
+    try:
+        return await service.set_roles(user_id, body.role_ids)
+    except AdminUserError as exc:
+        raise _http_error(exc) from exc
+
+
+@router.put("/{user_id}/agencies", response_model=UserAdminDetail)
+async def set_user_agencies(
+    session: SessionDep,
+    user_id: int,
+    body: UserAgenciesPayload,
+    request: Request,
+    current_user: User = Depends(require_permission("user", "edit")),
+):
+    """Remplace les affectations aux établissements et l'établissement par défaut."""
+    service = AdminUserService(session, current_user, request)
+    try:
+        return await service.set_agencies(
+            user_id, body.agency_ids, body.default_agency_id
+        )
+    except AdminUserError as exc:
+        raise _http_error(exc) from exc
+
+
+@router.post("/{user_id}/revoke", response_model=UserAdminDetail)
+async def revoke_user(
+    session: SessionDep,
+    user_id: int,
+    request: Request,
+    current_user: User = Depends(require_permission("user", "edit")),
+):
+    """Révoque l'accès : suspension **et** invalidation des sessions ouvertes."""
+    service = AdminUserService(session, current_user, request)
+    try:
+        return await service.revoke(user_id)
+    except AdminUserError as exc:
+        raise _http_error(exc) from exc
+
+
+@router.post("/{user_id}/reactivate", response_model=UserAdminDetail)
+async def reactivate_user(
+    session: SessionDep,
+    user_id: int,
+    request: Request,
+    current_user: User = Depends(require_permission("user", "edit")),
+):
+    """Rouvre un accès suspendu."""
+    service = AdminUserService(session, current_user, request)
+    try:
+        return await service.reactivate(user_id)
+    except AdminUserError as exc:
+        raise _http_error(exc) from exc
+
+
+@router.post("/{user_id}/reset-password", response_model=UserAdminCreated)
+async def reset_user_password(
+    session: SessionDep,
+    user_id: int,
+    body: PasswordResetPayload,
+    request: Request,
+    current_user: User = Depends(require_permission("user", "edit")),
+):
+    """
+    Réinitialise le mot de passe.
+
+    Sans `password`, le serveur en génère un, l'affiche **une seule fois**, coupe
+    les sessions ouvertes et impose le changement à la prochaine connexion (Q-14).
+    """
+    service = AdminUserService(session, current_user, request)
+    try:
+        detail, generated = await service.reset_password(user_id, body.password)
+    except AdminUserError as exc:
+        raise _http_error(exc) from exc
+
+    payload = detail.model_dump()
+    payload["generated_password"] = generated
+    return UserAdminCreated(**payload)
 
 
 @router.get("/{user_id}/roles", response_model=list[RoleRead])

@@ -61,6 +61,13 @@ SYSTEM_PERMISSIONS: dict[str, list[str]] = {
     "user": ["view", "create", "edit", "delete"],
     "role": ["view", "create", "edit", "delete"],
     "permission": ["view"],
+    # --- Console d'administration (backoffice séparé) ------------------ #
+    # ``admin:view`` est l'unique clé d'entrée du backoffice : elle n'ouvre
+    # aucun écran métier par elle-même (les actions restent gardées par
+    # ``user:*``, ``role:*``, ``agency:*``, ``product:*``…).
+    "admin": ["view"],
+    # Identité de la console (logo, libellé) : réglable sans redéploiement.
+    "branding": ["view", "edit"],
     "setting": ["view", "edit"],
     "module": ["view", "install", "activate", "deactivate"],
     "currency": ["view", "edit"],
@@ -149,6 +156,33 @@ ROLES: list[dict] = [
             "partner": ["view"],
             "product": ["view"],
             "stock_level": ["view"],
+        },
+    },
+    {
+        # Administrateur de la console d'administration (backoffice).
+        #
+        # Il n'est **pas** superutilisateur : il reste soumis aux filtres
+        # d'entreprise et d'établissement. Son périmètre est celui de
+        # l'administration des accès, pas celui de l'exploitation (aucun droit
+        # sur les ventes, la comptabilité ou la trésorerie).
+        "code": "platform_admin",
+        "name": "Administrateur plateforme",
+        "description": (
+            "Administre la console : comptes, rôles, établissements et "
+            "disponibilité du catalogue."
+        ),
+        "is_system": True,
+        "is_global": True,
+        "permissions": {
+            "admin": ["view"],
+            "user": ["view", "create", "edit", "delete"],
+            "role": ["view", "create", "edit", "delete"],
+            "permission": ["view"],
+            "agency": ["view", "view_all", "create", "edit", "admin_all"],
+            "product": ["view", "edit"],
+            "category": ["view"],
+            "audit_log": ["view"],
+            "setting": ["view"],
         },
     },
     {

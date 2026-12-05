@@ -24,9 +24,16 @@ from app.core.schemas.auth import TokenPayload
 #: Routes accessibles tant que l'établissement n'a pas été choisi.
 #: Toute autre route répond ``403 agency_required`` — un jeton « en attente de
 #: choix » ne doit jamais donner accès aux données métier.
+#:
+#: ``change-password`` figure ici : la contrainte de mot de passe provisoire
+#: prime sur celle de l'établissement, et elle doit rester **satisfiable**.
+#: Sans cette ligne, un compte multi-établissements dont le mot de passe vient
+#: d'être réinitialisé boucle entre les deux refus (il n'a le droit que de
+#: changer son mot de passe, et ce seul droit lui est refusé).
 PENDING_AGENCY_ALLOWED_SUFFIXES: tuple[str, ...] = (
     "/core/auth/agencies",
     "/core/auth/select-agency",
+    "/core/auth/change-password",
     "/core/auth/me",
     "/core/auth/logout",
     "/core/auth/refresh",
@@ -43,6 +50,28 @@ PENDING_AGENCY_ALLOWED_PREFIXES: tuple[str, ...] = (
     f"{settings.api_v1_prefix}/core/agencies",
     f"{settings.api_v1_prefix}/core/users",
 )
+
+
+#: Routes accessibles tant que le mot de passe initial n'a pas été changé.
+#:
+#: Le drapeau ``users.must_change_password`` ne doit pas être décoratif : c'est
+#: une **contrainte serveur**. Tant qu'il est posé, tout le reste répond
+#: ``403 password_change_required`` — y compris les listes et les lectures.
+PASSWORD_CHANGE_ALLOWED_SUFFIXES: tuple[str, ...] = (
+    "/core/auth/change-password",
+    "/core/auth/me",
+    "/core/auth/logout",
+)
+
+
+def _password_change_required() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail={
+            "code": "password_change_required",
+            "message": "Changez votre mot de passe pour continuer",
+        },
+    )
 
 
 def _agency_required() -> HTTPException:
@@ -85,16 +114,6 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
 
-    # Choix d'établissement en attente : seules les routes de sélection et
-    # l'administration du groupe passent.
-    if payload.get("pending_agency"):
-        path = request.url.path
-        allowed = path.endswith(PENDING_AGENCY_ALLOWED_SUFFIXES) or path.startswith(
-            PENDING_AGENCY_ALLOWED_PREFIXES
-        )
-        if not allowed:
-            raise _agency_required()
-
     user_id = payload.get("sub")
     if user_id is None:
         raise HTTPException(
@@ -130,6 +149,26 @@ async def get_current_user(
             detail="Session expirée — reconnectez-vous",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    # Mot de passe initial non changé : **contrainte prioritaire**. Un compte
+    # créé par un administrateur (ou dont le mot de passe a été réinitialisé)
+    # n'accède à rien tant qu'il n'a pas choisi son propre mot de passe. La
+    # vérification passe avant celle de l'établissement : il serait absurde de
+    # demander de choisir un site à un compte encore sous mot de passe provisoire.
+    path = request.url.path
+    if getattr(user, "must_change_password", False) and not path.endswith(
+        PASSWORD_CHANGE_ALLOWED_SUFFIXES
+    ):
+        raise _password_change_required()
+
+    # Choix d'établissement en attente : seules les routes de sélection et
+    # l'administration du groupe passent.
+    if payload.get("pending_agency"):
+        allowed = path.endswith(PENDING_AGENCY_ALLOWED_SUFFIXES) or path.startswith(
+            PENDING_AGENCY_ALLOWED_PREFIXES
+        )
+        if not allowed:
+            raise _agency_required()
 
     # Établissement actif : revalidé en base (affectation, activation) à chaque
     # requête — un droit retiré prend effet immédiatement.

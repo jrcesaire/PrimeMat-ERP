@@ -44,6 +44,11 @@ export interface UserWithRoles extends User {
   agencies?: AgencySummary[];
   /** `true` tant que le choix d'établissement n'est pas fait. */
   requires_agency_selection?: boolean;
+  /**
+   * `true` tant que le mot de passe provisoire n'a pas été changé (Q-14).
+   * Le serveur refuse alors tout le reste : `403 password_change_required`.
+   */
+  must_change_password?: boolean;
 }
 
 export interface Company {

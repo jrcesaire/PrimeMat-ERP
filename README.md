@@ -91,6 +91,52 @@ script. Le frontend Next.js conserve son rechargement de développement.
 > `backend/logs/uvicorn_8001.log` et `backend/logs/uvicorn_8002.log`.
 
 
+## 🛡️ Console d'administration (frontend séparé)
+
+L'administration des accès (comptes, rôles, établissements, disponibilité du
+catalogue) dispose de **sa propre application** : elle ne charge pas le code de
+l'ERP métier, ne partage ni son origine ni sa session, et reste fermée par une
+permission dédiée (`admin:view`, portée par le rôle système `platform_admin`).
+
+| Environnement | URL | Port | Dossier |
+|---|---|---|---|
+| Local | `http://localhost:3100` | 3100 | `admin-frontend/` |
+| Production | **https://admin.62.171.139.163.nip.io** (en ligne) | vhost Hestia → `127.0.0.1:8091` | `admin-frontend/` |
+| Production (cible) | `https://admin.vmi3772999.contaboserver.net` | idem | en attente de l'enregistrement DNS `A admin` |
+
+Déployé le 2026-12-05 : code, migrations, images, vhost, TLS et HSTS. Procédure
+et dépannage : `DEPLOIEMENT_VPS.md` **§16** — deux scripts idempotents,
+`scripts/deploy-admin-vhost.sh` et `scripts/verify-admin-vhost.sh` (11 contrôles).
+
+```powershell
+# Tout, d'un coup : API + ERP (3000) + console (3100)
+.\Lancer-Tout.bat
+
+# ... ou séparément
+cd backend ; python run_dev.py            # API seule sur :8000
+.\Lancer-Admin.bat                        # console seule sur :3100
+
+# Tout arrêter
+.\Arreter-Tout.bat
+```
+
+> **CORS en développement.** L'API n'accepte que les origines déclarées. Les
+> quatre origines locales (`http://localhost:3000`, `http://127.0.0.1:3000`,
+> `http://localhost:3100`, `http://127.0.0.1:3100`) sont les valeurs par défaut ;
+> si vous renseignez `CORS_ORIGINS`, réinsérez-les, sinon la console échoue en
+> « Network Error » au moment de la connexion. En production, tout passe par
+> nginx sur la même origine : `CORS_ORIGINS` reste vide.
+
+Documents de référence : `docs/admin-backoffice/PLAN-IMPLEMENTATION-BACKOFFICE-ADMIN.md`
+(périmètre, architecture, phases, arbitrages) et `docs/admin-backoffice/README.md`
+(exploitation de la console).
+
+> L'ERP reste le **point d'entrée métier**. Ses entrées *Utilisateurs* et
+> *Établissements* (Paramètres) ne s'affichent plus qu'aux comptes détenteurs de
+> `admin:view` : pour les autres profils, la console n'existe pas et l'API
+> répond `403`.
+
+
 ## 🔑 Accès par défaut (premier démarrage)
 
 Au **premier démarrage** (base vide, mode dev), l'application crée automatiquement les données de démarrage :

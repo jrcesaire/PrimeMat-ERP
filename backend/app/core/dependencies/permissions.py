@@ -96,3 +96,36 @@ def require_superuser(
             detail="Privilèges administrateur requis",
         )
     return current_user
+
+
+async def require_admin_console(
+    current_user: User = Depends(get_current_active_user),
+    session: AsyncSession = Depends(get_session),
+) -> User:
+    """
+    Garde d'entrée de la console d'administration (backoffice séparé).
+
+    Elle ne remplace aucune permission métier : ``admin:view`` autorise
+    seulement l'ouverture du backoffice. Chaque action reste gardée par sa
+    propre permission (``user:edit``, ``role:create``, ``agency:admin_all``…).
+
+    Le superutilisateur entre toujours ; tout autre compte doit détenir
+    ``admin:view``, accordée par le rôle système ``platform_admin`` (Q-02).
+    """
+
+    if current_user.is_superuser:
+        return current_user
+
+    perms = await get_user_permissions(current_user, session)
+    if "admin:view" not in perms:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "admin_console_forbidden",
+                "message": (
+                    "La console d'administration est réservée aux comptes "
+                    "habilités (permission admin:view)."
+                ),
+            },
+        )
+    return current_user

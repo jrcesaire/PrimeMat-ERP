@@ -11,8 +11,9 @@ même en forgeant un identifiant.
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.models.agency_membership import UserAgency
@@ -20,6 +21,7 @@ from app.core.models.company import Agency
 from app.core.models.role import Role
 from app.core.models.user import User, UserRole
 from app.core.schemas.company import AgencyCreate, AgencyUpdate
+from app.core.services.audit_service import AuditService
 from app.core.services.auth_service import AuthService
 
 logger = logging.getLogger(__name__)
@@ -35,6 +37,62 @@ class AgencyNotFound(LookupError):
 
 class AgencyCodeConflict(ValueError):
     """Code d'établissement déjà utilisé dans l'entreprise."""
+
+
+class AgencyHasDocuments(ValueError):
+    """Des pièces métier référencent l'établissement : archivage refusé."""
+
+    def __init__(self, message: str, *, table: str | None = None) -> None:
+        super().__init__(message)
+        self.table = table
+
+
+class AgencyArchiveForbidden(ValueError):
+    """Archivage impossible : siège de l'entreprise ou dernier site actif."""
+
+
+#: Tables portant `agency_id` qui **ne bloquent pas** l'archivage.
+#:
+#: - `users` : les comptes se réaffectent, ce n'est pas un document ;
+#: - `user_agencies` : une affectation, pas une pièce ;
+#: - `partners` / `products` : surcharges locales du socle (copy-on-write) ;
+#: - `sequences` : un compteur de numérotation, pas une pièce (et il reste utile
+#:   si le site rouvre) ;
+#: - `settings` : des préférences, pas des documents.
+#:
+#: Archiver parce qu'il existe un compteur ou un réglage serait une gêne sans
+#: justification : ces lignes ne constituent pas un historique comptable.
+NON_BLOCKING_AGENCY_TABLES = {
+    "users",
+    "user_agencies",
+    "partners",
+    "products",
+    "sequences",
+    "settings",
+}
+
+
+def agency_document_tables() -> list[tuple[str, object]]:
+    """
+    Tables isolées par établissement, découvertes dans les modèles.
+
+    L'introspection évite une liste écrite à la main qui se périmerait au
+    premier module ajouté : toute table portant `agency_id` est un document
+    potentiel, sauf celles de `NON_BLOCKING_AGENCY_TABLES`.
+    """
+    from app.core.database import Base
+
+    tables: list[tuple[str, object]] = []
+    seen: set[str] = set()
+    for mapper in Base.registry.mappers:
+        table = mapper.class_.__table__
+        name = table.name
+        if name in seen or name in NON_BLOCKING_AGENCY_TABLES:
+            continue
+        if "agency_id" in table.columns:
+            seen.add(name)
+            tables.append((name, table))
+    return tables
 
 
 class AgencyService:
@@ -103,7 +161,12 @@ class AgencyService:
     # ------------------------------------------------------------------ #
     # CRUD
     # ------------------------------------------------------------------ #
-    async def create(self, user: User, payload: AgencyCreate) -> Agency:
+    async def create(
+        self,
+        user: User,
+        payload: AgencyCreate,
+        request: object | None = None,
+    ) -> Agency:
         """Crée un établissement dans l'entreprise de l'administrateur."""
         if not await self._is_group_admin(user):
             raise AgencyScopeError(
@@ -158,6 +221,19 @@ class AgencyService:
         if agency.is_headquarters:
             await self._demote_other_headquarters(agency)
 
+        await AuditService(self.session).log(
+            action="agency.create",
+            entity_type="agency",
+            entity_id=agency.id,
+            company_id=company_id,
+            user_id=user.id,
+            new_values={
+                "name": agency.name,
+                "short_code": agency.short_code,
+                "is_headquarters": agency.is_headquarters,
+            },
+            request=request,
+        )
         await self.session.commit()
         await self.session.refresh(agency)
         logger.info(
@@ -166,7 +242,11 @@ class AgencyService:
         return agency
 
     async def update(
-        self, user: User, agency_id: int, payload: AgencyUpdate
+        self,
+        user: User,
+        agency_id: int,
+        payload: AgencyUpdate,
+        request: object | None = None,
     ) -> Agency:
         """Met à jour un établissement (mise à jour partielle)."""
         agency = await self.get_for_user(user, agency_id)
@@ -212,6 +292,20 @@ class AgencyService:
         if data.get("is_headquarters"):
             await self._demote_other_headquarters(agency)
 
+        if data:
+            await AuditService(self.session).log(
+                action="agency.update",
+                entity_type="agency",
+                entity_id=agency.id,
+                company_id=agency.company_id,
+                user_id=user.id,
+                new_values={
+                    key: str(value) if key == "address" else value
+                    for key, value in data.items()
+                },
+                request=request,
+            )
+
         await self.session.commit()
         await self.session.refresh(agency)
         return agency
@@ -227,6 +321,171 @@ class AgencyService:
         )
         for other in result.scalars().all():
             other.is_headquarters = False
+
+    # ------------------------------------------------------------------ #
+    # Compteurs et pièces rattachées
+    # ------------------------------------------------------------------ #
+    async def user_counts(self, agency_ids: list[int]) -> dict[int, int]:
+        """
+        Nombre de comptes par établissement (affectation ou rattachement principal).
+
+        Une seule requête : l'union déduplique un compte présent des deux façons,
+        sans charger une seule ligne utilisateur en Python.
+        """
+        if not agency_ids:
+            return {}
+
+        links = select(
+            UserAgency.agency_id.label("agency_id"),
+            UserAgency.user_id.label("user_id"),
+        ).where(UserAgency.agency_id.in_(agency_ids))
+        primary = select(
+            User.agency_id.label("agency_id"),
+            User.id.label("user_id"),
+        ).where(User.agency_id.in_(agency_ids))
+        union = links.union(primary).subquery()
+
+        rows = await self.session.execute(
+            select(union.c.agency_id, func.count(func.distinct(union.c.user_id)))
+            .group_by(union.c.agency_id)
+        )
+        return {int(agency_id): int(count) for agency_id, count in rows.fetchall()}
+
+    async def blocking_document(self, agency_id: int) -> str | None:
+        """Première table contenant des pièces de cet établissement (ou None).
+
+        Une table absente de la base (migration non appliquée) est ignorée : un
+        contrôle de garde ne doit pas empêcher l'archivage par une erreur SQL.
+        """
+        from sqlalchemy.exc import SQLAlchemyError
+
+        for table_name, table in agency_document_tables():
+            try:
+                count = (
+                    await self.session.execute(
+                        select(func.count())
+                        .select_from(table)
+                        .where(table.c.agency_id == agency_id)
+                    )
+                ).scalar()
+            except SQLAlchemyError:
+                await self.session.rollback()
+                logger.warning(
+                    "Contrôle des pièces ignoré pour la table %s (schéma absent)",
+                    table_name,
+                )
+                continue
+            if count:
+                return table_name
+        return None
+
+    # ------------------------------------------------------------------ #
+    # Archivage (Q-08)
+    # ------------------------------------------------------------------ #
+    async def archive(
+        self, user: User, agency_id: int, request: object | None = None
+    ) -> Agency:
+        """
+        Archive un établissement — **jamais** de suppression physique.
+
+        Trois refus, chacun pour une raison différente :
+
+        - le **siège** ne s'archive pas : l'entreprise doit garder un siège ;
+        - le **dernier site actif** ne s'archive pas : plus personne ne pourrait
+          se connecter ;
+        - un site portant des **pièces** (factures, écritures, mouvements…) ne
+          s'archive pas : l'historique deviendrait inatteignable.
+        """
+        agency = await self.get_for_user(user, agency_id)
+        if not await self._is_group_admin(user):
+            raise AgencyScopeError(
+                "Seul un administrateur habilité peut archiver un établissement"
+            )
+        if agency.is_archived:
+            return agency
+        if agency.is_headquarters:
+            raise AgencyArchiveForbidden(
+                "Le siège de l'entreprise ne peut pas être archivé : désignez "
+                "d'abord un autre établissement comme siège."
+            )
+
+        remaining = (
+            await self.session.execute(
+                select(func.count())
+                .select_from(Agency)
+                .where(
+                    Agency.company_id == agency.company_id,
+                    Agency.is_archived.is_(False),
+                    Agency.is_active.is_(True),
+                    Agency.id != agency.id,
+                )
+            )
+        ).scalar()
+        if int(remaining or 0) == 0:
+            raise AgencyArchiveForbidden(
+                "C'est le dernier établissement actif : l'entreprise n'aurait plus "
+                "aucun site où se connecter."
+            )
+
+        blocking = await self.blocking_document(agency.id)
+        if blocking is not None:
+            raise AgencyHasDocuments(
+                f"Des pièces existent dans « {blocking} » pour cet établissement. "
+                "Traitez-les avant de fermer le site.",
+                table=blocking,
+            )
+
+        agency.is_archived = True
+        agency.archived_at = datetime.utcnow()
+
+        await AuditService(self.session).log(
+            action="agency.archive",
+            entity_type="agency",
+            entity_id=agency.id,
+            company_id=agency.company_id,
+            user_id=user.id,
+            old_values={"is_archived": False},
+            new_values={"is_archived": True},
+            request=request,
+        )
+        await self.session.commit()
+        await self.session.refresh(agency)
+        logger.warning(
+            "Établissement %s archivé par %s", agency.code or agency.id, user.email
+        )
+        return agency
+
+    async def restore(
+        self, user: User, agency_id: int, request: object | None = None
+    ) -> Agency:
+        """Rouvre un établissement archivé (il réapparaît à la sélection)."""
+        agency = await self.get_for_user(user, agency_id)
+        if not await self._is_group_admin(user):
+            raise AgencyScopeError(
+                "Seul un administrateur habilité peut restaurer un établissement"
+            )
+        if not agency.is_archived:
+            return agency
+
+        agency.is_archived = False
+        agency.archived_at = None
+
+        await AuditService(self.session).log(
+            action="agency.restore",
+            entity_type="agency",
+            entity_id=agency.id,
+            company_id=agency.company_id,
+            user_id=user.id,
+            old_values={"is_archived": True},
+            new_values={"is_archived": False},
+            request=request,
+        )
+        await self.session.commit()
+        await self.session.refresh(agency)
+        logger.warning(
+            "Établissement %s restauré par %s", agency.code or agency.id, user.email
+        )
+        return agency
 
     # ------------------------------------------------------------------ #
     # Affectations
@@ -247,7 +506,11 @@ class AgencyService:
         return list(result.scalars().unique().all())
 
     async def assign_users(
-        self, user: User, agency_id: int, user_ids: list[int]
+        self,
+        user: User,
+        agency_id: int,
+        user_ids: list[int],
+        request: object | None = None,
     ) -> list[User]:
         """Affecte un lot d'utilisateurs à un établissement."""
         agency = await self.get_for_user(user, agency_id)
@@ -284,6 +547,15 @@ class AgencyService:
             if getattr(target, "agency_id", None) is None:
                 target.agency_id = agency.id
 
+        await AuditService(self.session).log(
+            action="agency.members_add",
+            entity_type="agency",
+            entity_id=agency.id,
+            company_id=agency.company_id,
+            user_id=user.id,
+            new_values={"user_ids": sorted(user_ids)},
+            request=request,
+        )
         await self.session.commit()
         logger.info(
             "Utilisateurs %s affectés à l'établissement %s par %s",
@@ -291,7 +563,13 @@ class AgencyService:
         )
         return users
 
-    async def remove_user(self, user: User, agency_id: int, user_id: int) -> None:
+    async def remove_user(
+        self,
+        user: User,
+        agency_id: int,
+        user_id: int,
+        request: object | None = None,
+    ) -> None:
         """Retire l'affectation d'un utilisateur à un établissement."""
         agency = await self.get_for_user(user, agency_id)
         if not await self._is_group_admin(user) and agency.id != getattr(
@@ -321,6 +599,15 @@ class AgencyService:
             others = list(remaining.scalars().all())
             target.agency_id = others[0].agency_id if others else None
 
+        await AuditService(self.session).log(
+            action="agency.members_remove",
+            entity_type="agency",
+            entity_id=agency.id,
+            company_id=agency.company_id,
+            user_id=user.id,
+            old_values={"user_id": user_id},
+            request=request,
+        )
         await self.session.commit()
 
     async def set_group_role(
@@ -330,6 +617,7 @@ class AgencyService:
         *,
         group_admin: bool | None = None,
         group_auditor: bool | None = None,
+        request: object | None = None,
     ) -> User:
         """Attribue ou retire un rôle de portée groupe (D-02, D-09).
 
@@ -356,6 +644,18 @@ class AgencyService:
                 continue
             await self._set_role(target, role_code, bool(enabled))
 
+        await AuditService(self.session).log(
+            action="agency.group_role",
+            entity_type="user",
+            entity_id=target.id,
+            company_id=target.company_id,
+            user_id=actor.id,
+            new_values={
+                "group_admin": group_admin,
+                "group_auditor": group_auditor,
+            },
+            request=request,
+        )
         await self.session.commit()
         await self.session.refresh(target)
         logger.warning(

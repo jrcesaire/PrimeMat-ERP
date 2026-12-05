@@ -1,9 +1,10 @@
 """Modèle User — authentification et identité."""
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, text
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
 from app.core.database import Base, TenantMixin
@@ -33,6 +34,19 @@ class User(Base, TenantMixin):
     #: toutes les sessions ouvertes (changement de mot de passe, révocation).
     token_version: Mapped[int] = MappedColumn(
         Integer, nullable=False, default=1, server_default="1"
+    )
+
+    #: Dernière connexion réussie — colonne « dernière activité » de la
+    #: console d'administration (absente de l'identification d'origine).
+    last_login_at: Mapped[datetime | None] = MappedColumn(
+        DateTime, nullable=True, default=None
+    )
+
+    #: Mot de passe initial communiqué par un administrateur (Q-14) : tant que
+    #: ce drapeau est vrai, l'application impose le choix d'un nouveau mot de
+    #: passe avant d'ouvrir le moindre écran.
+    must_change_password: Mapped[bool] = MappedColumn(
+        Boolean, nullable=False, default=False, server_default=text("false")
     )
 
     # Relations
