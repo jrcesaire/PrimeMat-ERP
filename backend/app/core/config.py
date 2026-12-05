@@ -46,7 +46,14 @@ class Settings(BaseSettings):
     # Le port 3100 est celui de la console d'administration (`admin-frontend`) :
     # même API, mêmes comptes, origine distincte. Sans lui, la console locale
     # échoue en « Network Error » dès la connexion.
-    cors_origins: list[str] = Field(
+    # `NoDecode` est INDISPENSABLE : pydantic-settings tente de décoder en JSON
+    # tout champ de type complexe AVANT d'appeler les validateurs. Sans lui,
+    # `CORS_ORIGINS=` (vide, la valeur recommandée en production derrière
+    # nginx) lève `JSONDecodeError: Expecting value: line 1 column 1` et
+    # l'application refuse de démarrer. Avec `NoDecode`, la chaîne brute arrive
+    # au validator `_parse_cors_origins`, qui la transforme en liste vide.
+    # Même traitement que `default_modules` ci-dessous.
+    cors_origins: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: [
             "http://localhost:3000",
             "http://127.0.0.1:3000",
