@@ -60,3 +60,44 @@ les fichiers ; le mot ne peut plus être retapé, seulement redessiné.
   INPI/OAPI + une recherche d'images inversée.
 - Grille 256×256 pour le symbole, 256 de haut pour les verrous ; angles calés (60°/90°).
 - Source de génération : `restora-primemat/tools/build.py` (espace de travail Cline).
+
+---
+
+# Logo GEA (entreprise)
+
+`gea-logo.svg` — logo du groupe, **sans la mention « S.A.R.L. »** ni sa barre.
+
+| | |
+|---|---|
+| Source | `Logo carré GEA nouveau.png` (870×946, fond transparent) |
+| Recadrage | **870×822** — le logo s'arrête à `y=821`, la barre « S.A.R.L. » commence à `y=851` |
+| `viewBox` | `0 0 870 822` (redimensionnable) |
+| Poids | ~25 Ko |
+| Fidélité mesurée | écart moyen **4,57/255** (1,8 %) contre la source, rendu Chromium |
+| Usage | favicon / icône d'application de l'ERP (`frontend/src/app/icon.svg`) |
+
+## Comment il a été obtenu
+
+Vectorisation par **tracé** (vtracer, mode couleur), pas une reconstruction à
+la main — la géométrie vient donc du fichier original.
+
+Trois pièges rencontrés, à connaître avant de retoucher ce fichier :
+
+1. **Un sliver de 2 px de la barre subsistait** au bas du recadrage à `y=856` :
+   la barre commence en réalité à `y=851` par 1 puis 2 pixels isolés, avant le
+   bloc plein. Recadrer à `y=851` les inclut ; le bon seuil est **`y < 851`**.
+2. **Le `path` quasi blanc (`#FEFEFE`) n'est pas un fond parasite.** C'est la
+   contre-forme du `E` et du `A`. Le retirer fusionne les lettres en pâtés —
+   vérifié visuellement : le `E` devient un rectangle plein.
+3. **Ne pas regrouper les `path` par couleur.** Le tracé est en mode *stacked* :
+   l'ordre d'empilement porte une partie de l'information. Regrouper en
+   `<g fill=...>` réordonne les calques et détruit le rendu (l'encre passe de
+   32 % à 25 %).
+
+## Lisibilité aux petites tailles
+
+À **48 px** le bloc « GEA » reste lisible ; à **32 px** il devient confus et à
+**16 px** illisible. C'est une limite du logo (trois chevrons + trois lettres
+sur une seule hauteur), pas du fichier : pour un 16 px, un symbole simplifié
+(chevrons seuls) serait plus efficace qu'une réduction du verrou complet.
+
