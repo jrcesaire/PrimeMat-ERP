@@ -190,3 +190,77 @@ nginx -t && nginx -s reload
   par le vhost aaPanel et par le conteneur — sans conséquence, à nettoyer si
   l'on veut un en-tête unique.
 
+---
+
+# Environnement de développement — aaPanel, 6 décembre 2026
+
+Serveur **réinstallé** (aaPanel, Ubuntu 24.04.5) : aucun reste de l'ancien
+déploiement Hestia. Accès dans `VPS Dev.txt` (ignoré par Git).
+
+| | |
+|---|---|
+| Commit déployé | `123dd23` (dernier push, correctif `CORS_ORIGINS` inclus) |
+| ERP | **https://erp-dev.groupeentrepriseaka.com** |
+| Console | **https://erp-dev.groupeentrepriseaka.com:8443** |
+| Code | `/opt/primemat` |
+| Base | PostgreSQL en volume Docker — base **vierge**, bootstrap automatique |
+| Contenu initial | *Groupe Entreprise AKA DEV* (`GEA`), siège `AG-01`, 9 rôles, 150 permissions |
+
+## Pourquoi un port pour la console
+
+`admin-dev.groupeentrepriseaka.com` **ne résout pas** (NXDOMAIN), alors que
+`erp-dev.groupeentrepriseaka.com` pointe déjà sur le serveur et dispose d'un
+certificat Let's Encrypt valide jusqu'au 06/03/2027.
+
+Un certificat s'applique à un **nom**, pas à un port : la console peut donc
+réutiliser le certificat existant sur `:8443` sans aucune émission
+supplémentaire, et **immédiatement**.
+
+C'est aussi ce qu'on veut côté navigateur : deux **origines** distinctes
+(`https://hôte` et `https://hôte:8443`), donc deux `localStorage` séparés —
+les sessions console et ERP restent indépendantes (Q-13), sans configuration.
+
+Pour basculer sur un nom dédié dès qu'un enregistrement `A admin-dev` existe :
+
+```bash
+# 1. site aaPanel admin-dev.groupeentrepriseaka.com + certificat (interface)
+# 2. remplacer le bloc `server` de primemat-admin-dev.conf :
+#    listen 8443 -> listen 443 ssl ; supprimer `listen [::]:8443`
+#    (le vhost ERP garde 443 : aaPanel sépare par server_name)
+# 3. nginx -t && nginx -s reload
+```
+
+## Différences avec la production
+
+| Réglage | Dev | Prod |
+|---|---|---|
+| `DEBUG` | **true** | false |
+| `ENVIRONMENT` | development | production |
+| Bootstrap | **automatique** au démarrage | manuel, une fois (§Runbook étape 4) |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | 60 | 15 (Q-04) |
+| Certificat console | celui de l'ERP, port 8443 | certificat dédié |
+
+## Vérifications passées
+
+| Contrôle | Résultat |
+|---|---|
+| Migrations | 16 upgrades → `product_agencies_20261205`, **98 tables** |
+| Conteneurs | **9/9 Up** |
+| HTTP → HTTPS | **301** (domaine ERP) |
+| Pages | ERP `200 / GEA ERP` · console `200 / PrimeMat · Console` |
+| Assets JS/CSS | **3/3 en 200** sur les deux origines |
+| API sans jeton | **401** sur les deux origines |
+| Connexion + indicateurs | jetons émis · `comptes=1, sites=1, rôles=9` · `150 permissions` |
+| Certificat `:8443` | Let's Encrypt, `CN=erp-dev…`, valide jusqu'au **06/03/2027** |
+
+## Fichiers créés sur le serveur
+
+| Fichier | Rôle |
+|---|---|
+| `/opt/primemat/.env` + `backend/.env` | secrets de dev, `chmod 600`, hors dépôt |
+| `…/vhost/nginx/extension/erp-dev.groupeentrepriseaka.com/primemat-proxy.conf` | ERP → `127.0.0.1:8090`, `location ^~ /` |
+| `/www/server/panel/vhost/nginx/primemat-admin-dev.conf` | console → `127.0.0.1:8091`, `listen 8443 ssl` |
+| pare-feu | `ufw allow 8443/tcp` |
+
+Le port 8443 est **le seul ajout** au pare-feu ; l'ERP reste sur 80/443.
+
