@@ -201,34 +201,29 @@ déploiement Hestia. Accès dans `VPS Dev.txt` (ignoré par Git).
 |---|---|
 | Commit déployé | `123dd23` (dernier push, correctif `CORS_ORIGINS` inclus) |
 | ERP | **https://erp-dev.groupeentrepriseaka.com** |
-| Console | **https://erp-dev.groupeentrepriseaka.com:8443** |
+| Console | **https://erpadmin-dev.groupeentrepriseaka.com** |
 | Code | `/opt/primemat` |
 | Base | PostgreSQL en volume Docker — base **vierge**, bootstrap automatique |
 | Contenu initial | *Groupe Entreprise AKA DEV* (`GEA`), siège `AG-01`, 9 rôles, 150 permissions |
 
-## Pourquoi un port pour la console
+## Historique : le port 8443 comme solution d'attente
 
-`admin-dev.groupeentrepriseaka.com` **ne résout pas** (NXDOMAIN), alors que
-`erp-dev.groupeentrepriseaka.com` pointe déjà sur le serveur et dispose d'un
-certificat Let's Encrypt valide jusqu'au 06/03/2027.
+`admin-dev.groupeentrepriseaka.com` était en NXDOMAIN au moment du déploiement,
+alors que `erp-dev` pointait déjà et disposait d'un certificat Let's Encrypt.
+Plutôt que d'installer une chaîne ACME parallèle pour un environnement de dev,
+la console a d'abord été servie sur `https://erp-dev.groupeentrepriseaka.com:8443` :
+un certificat s'applique à un **nom**, pas à un port, donc la réutilisation était
+immédiate et valide — et deux origines distinctes côté navigateur, donc deux
+`localStorage` séparés (sessions console et ERP indépendantes, Q-13).
 
-Un certificat s'applique à un **nom**, pas à un port : la console peut donc
-réutiliser le certificat existant sur `:8443` sans aucune émission
-supplémentaire, et **immédiatement**.
+Dès que `erpadmin-dev.groupeentrepriseaka.com` a été créé (site **et**
+certificat émis via l'interface aaPanel), la bascule a consisté à :
+1. ajouter l'extension de proxy vers `127.0.0.1:8091` sur le nouveau vhost ;
+2. supprimer `primemat-admin-dev.conf` (le vhost 8443) ;
+3. `ufw delete allow 8443/tcp`.
 
-C'est aussi ce qu'on veut côté navigateur : deux **origines** distinctes
-(`https://hôte` et `https://hôte:8443`), donc deux `localStorage` séparés —
-les sessions console et ERP restent indépendantes (Q-13), sans configuration.
-
-Pour basculer sur un nom dédié dès qu'un enregistrement `A admin-dev` existe :
-
-```bash
-# 1. site aaPanel admin-dev.groupeentrepriseaka.com + certificat (interface)
-# 2. remplacer le bloc `server` de primemat-admin-dev.conf :
-#    listen 8443 -> listen 443 ssl ; supprimer `listen [::]:8443`
-#    (le vhost ERP garde 443 : aaPanel sépare par server_name)
-# 3. nginx -t && nginx -s reload
-```
+Le port 8443 est aujourd'hui **fermé** et le domaine dédié porte **son propre**
+certificat (`CN=erpadmin-dev…`, Let's Encrypt, échéance 06/03/2027).
 
 ## Différences avec la production
 
@@ -238,7 +233,8 @@ Pour basculer sur un nom dédié dès qu'un enregistrement `A admin-dev` existe 
 | `ENVIRONMENT` | development | production |
 | Bootstrap | **automatique** au démarrage | manuel, une fois (§Runbook étape 4) |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | 60 | 15 (Q-04) |
-| Certificat console | celui de l'ERP, port 8443 | certificat dédié |
+| Certificats | un par domaine | un par domaine |
+
 
 ## Vérifications passées
 
@@ -246,12 +242,14 @@ Pour basculer sur un nom dédié dès qu'un enregistrement `A admin-dev` existe 
 |---|---|
 | Migrations | 16 upgrades → `product_agencies_20261205`, **98 tables** |
 | Conteneurs | **9/9 Up** |
-| HTTP → HTTPS | **301** (domaine ERP) |
+| HTTP → HTTPS | **301** sur les deux domaines |
 | Pages | ERP `200 / GEA ERP` · console `200 / PrimeMat · Console` |
-| Assets JS/CSS | **3/3 en 200** sur les deux origines |
-| API sans jeton | **401** sur les deux origines |
-| Connexion + indicateurs | jetons émis · `comptes=1, sites=1, rôles=9` · `150 permissions` |
-| Certificat `:8443` | Let's Encrypt, `CN=erp-dev…`, valide jusqu'au **06/03/2027** |
+| Assets JS/CSS | **3/3 en 200** sur les deux domaines |
+| API sans jeton | **401** sur les deux domaines |
+| Connexion + indicateurs | jetons émis · `comptes=1, sites=1, rôles=10` · `150 permissions` |
+| Certificats (TLS réel) | `CN=erp-dev…` et `CN=erpadmin-dev…`, Let's Encrypt, échéance **06/03/2027** |
+| Port 8443 (ancienne solution) | **fermé** — vhost supprimé, règle `ufw` retirée |
+
 
 ## Fichiers créés sur le serveur
 
@@ -259,8 +257,12 @@ Pour basculer sur un nom dédié dès qu'un enregistrement `A admin-dev` existe 
 |---|---|
 | `/opt/primemat/.env` + `backend/.env` | secrets de dev, `chmod 600`, hors dépôt |
 | `…/vhost/nginx/extension/erp-dev.groupeentrepriseaka.com/primemat-proxy.conf` | ERP → `127.0.0.1:8090`, `location ^~ /` |
-| `/www/server/panel/vhost/nginx/primemat-admin-dev.conf` | console → `127.0.0.1:8091`, `listen 8443 ssl` |
-| pare-feu | `ufw allow 8443/tcp` |
+| `…/vhost/nginx/extension/erpadmin-dev.groupeentrepriseaka.com/primemat-proxy.conf` | console → `127.0.0.1:8091`, `location ^~ /` |
+| pare-feu | **aucun ajout** — 80/443 uniquement |
 
-Le port 8443 est **le seul ajout** au pare-feu ; l'ERP reste sur 80/443.
+Les deux domaines utilisent les vhosts générés par aaPanel (site + certificat
+émis depuis l'interface) ; seul un fichier d'extension y est ajouté pour le
+proxy. L'interface du panneau ne gère pas ces fichiers, mais elle ne les
+supprime pas non plus : ils survivent à une modification des sites.
+
 
