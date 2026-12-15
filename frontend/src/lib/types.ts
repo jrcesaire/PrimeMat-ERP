@@ -1976,3 +1976,33 @@ export interface ItsRegularization {
   }[];
 }
 
+export interface PayrollCompliance {
+  as_of: string;
+  employee_count: number;
+  expatriate_count: number;
+  open_payslips: number;
+  settings_version?: number | null;
+  alerts: {
+    code: string;
+    level: "warning" | "error";
+    message: string;
+    employees?: string[];
+  }[];
+  deadlines: {
+    code: string;
+    label: string;
+    due_date: string;
+  }[];
+}
+
+export interface PayrollDeclarationStatus {
+  declaration_type: string;
+  period_id: number;
+  status: "draft" | "generated" | "filed" | "paid";
+  reference?: string | null;
+  amount: number;
+  filed_at?: string | null;
+  paid_at?: string | null;
+  notes?: string | null;
+}
+

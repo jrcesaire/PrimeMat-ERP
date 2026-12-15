@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>{{ doc_title }}</title>
+{% include "_payroll_style.html" %}
+</head>
+<body>
+<div class="pg-head">
+  <div class="brand">
+    {% if company %}<span class="mono">{{ company_monogram(company) }}</span>{{ company.name }}{% else %}Entreprise{% endif %}
+    <div style="font-size:8px;color:#5a6272;font-weight:400;margin-top:2px">{{ fmt_addr(company) if company else '' }}</div>
+  </div>
+  <div class="title">
+    <h1>DÉCLARATION CMU</h1>
+    <div class="ref">Période : {{ period.name }}</div>
+    <div class="ref">Du {{ fmt_date(period.date_start) }} au {{ fmt_date(period.date_end) }}</div>
+  </div>
+</div>
+
+<p style="color:#5a6272">Effectif : <b>{{ declaration.employee_count }}</b> salarié(s) —
+personnes couvertes : <b>{{ declaration.covered_persons }}</b>.</p>
+
+<table class="grid">
+  <thead><tr>
+    <th style="width:8%">#</th><th>Salarié</th>
+    <th style="width:16%">N° CMU</th>
+    <th style="width:12%" class="num">Personnes</th>
+    <th style="width:16%" class="num">Part salariale</th>
+    <th style="width:16%" class="num">Part employeur</th>
+    <th style="width:16%" class="num">Total</th>
+  </tr></thead>
+  <tbody>
+  {% for line in declaration.lines %}
+    <tr>
+      <td>{{ loop.index }}</td>
+      <td>{{ line.employee }}</td>
+      <td>{{ line.cmu_number or '—' }}</td>
+      <td class="num">{{ line.covered_persons }}</td>
+      <td class="num">{{ fmt_num(line.employee_share) }}</td>
+      <td class="num">{{ fmt_num(line.employer_share) }}</td>
+      <td class="num"><b>{{ fmt_num(line.total) }}</b></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<div class="totals">
+  <div class="row"><span>Total part salariale</span><b>{{ fmt_num(declaration.employee_total) }}</b></div>
+  <div class="row"><span>Total part employeur</span><b>{{ fmt_num(declaration.employer_total) }}</b></div>
+  <div class="grand"><span>TOTAL À VERSER</span><span>{{ fmt_num(declaration.grand_total) }} {{ currency }}</span></div>
+</div>
+
+<div class="foot">
+  {% if company %}{{ company.name }}{% if company.ncc %} · NCC {{ company.ncc }}{% endif %}{% endif %}
+  · Couverture maladie universelle — Document à transmettre à la CNAM
+</div>
+</body></html>

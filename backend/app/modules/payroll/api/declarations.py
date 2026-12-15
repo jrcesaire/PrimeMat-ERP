@@ -6,6 +6,7 @@ import io
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 
 from app.api.deps import SessionDep
 from app.core.dependencies.permissions import require_permission
@@ -13,11 +14,24 @@ from app.core.models.user import User
 from app.modules.payroll.services.annual_declaration_service import (
     AnnualPayrollDeclarationService,
 )
+from app.modules.payroll.services.compliance_service import PayrollComplianceService
 from app.modules.payroll.services.declaration_service import (
     PayrollDeclarationService,
 )
+from app.modules.payroll.services.declaration_status_service import (
+    DeclarationStatusService,
+)
 
 router = APIRouter()
+
+
+class DeclarationStatusIn(BaseModel):
+    """Mise à jour du statut d'une déclaration mensuelle."""
+
+    status: str
+    reference: str | None = None
+    amount: float | None = None
+    notes: str | None = None
 
 
 async def _load_cnps(company_id: int, period_id: int) -> dict:
@@ -30,6 +44,135 @@ async def _load_its(company_id: int, period_id: int) -> dict:
     from app.core.documents.context import ContextBuilder
 
     return await ContextBuilder().load_its(company_id, period_id)
+
+
+async def _load_cmu(company_id: int, period_id: int) -> dict:
+    from app.core.documents.context import ContextBuilder
+
+    return await ContextBuilder().load_cmu(company_id, period_id)
+
+
+async def _load_fdfp(company_id: int, period_id: int) -> dict:
+    from app.core.documents.context import ContextBuilder
+
+    return await ContextBuilder().load_fdfp(company_id, period_id)
+
+
+async def _load_dgi(company_id: int, period_id: int) -> dict:
+    from app.core.documents.context import ContextBuilder
+
+    return await ContextBuilder().load_dgi(company_id, period_id)
+
+
+async def _excel(
+    kind: str, loader, company_id: int, period_id: int
+) -> StreamingResponse:
+    """Génère un classeur Excel de déclaration et le renvoie en flux."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+
+    from app.core.documents.naming import content_disposition, document_filename
+
+    try:
+        context = await loader(company_id, period_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    data = context["declaration"]
+    period = data["period"]
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = kind.upper()[:31]
+    ws["A1"] = f"Déclaration {kind.upper()} — {period['name']}"
+    ws["A1"].font = Font(bold=True, size=14)
+    ws["A2"] = f"Du {period['date_start']} au {period['date_end']}"
+
+    if kind == "cnps":
+        headers = ["Code", "Organisme", "Part salariale", "Part patronale", "Total"]
+        rows = [
+            [r["code"], r["name"], r["employee"], r["employer"], r["total"]]
+            for r in data["registers"]
+        ]
+    elif kind == "its":
+        headers = ["Salarié", "CNPS", "Parts", "Brut imposable", "ITS net"]
+        rows = [
+            [r["employee"], r.get("cnps_number"), r["parts"], r["gross"], r["its"]]
+            for r in data["lines"]
+        ]
+    elif kind == "cmu":
+        headers = [
+            "Salarié",
+            "N° CMU",
+            "Personnes couvertes",
+            "Part salariale",
+            "Part employeur",
+            "Total",
+        ]
+        rows = [
+            [
+                r["employee"],
+                r.get("cmu_number"),
+                r["covered_persons"],
+                r["employee_share"],
+                r["employer_share"],
+                r["total"],
+            ]
+            for r in data["lines"]
+        ]
+    elif kind == "fdfp":
+        headers = ["Salarié", "Base", "Apprentissage", "Formation", "Total"]
+        rows = [
+            [r["employee"], r["base"], r["apprenticeship"], r["training"], r["total"]]
+            for r in data["lines"]
+        ]
+    else:
+        headers = [
+            "Salarié",
+            "Base",
+            "ITS",
+            "Contribution nationale",
+            "TAP",
+            "TFP",
+            "CE expatriés",
+            "Total",
+        ]
+        rows = [
+            [
+                r["employee"],
+                r["base"],
+                r["its"],
+                r["contribution_nationale"],
+                r["apprenticeship"],
+                r["training"],
+                r["ce_expatriate"],
+                r["total"],
+            ]
+            for r in data["lines"]
+        ]
+
+    ws.append([])
+    ws.append(headers)
+    for cell in ws[4]:
+        cell.font = Font(bold=True)
+    for row in rows:
+        ws.append(row)
+    for column in ws.columns:
+        width = max(len(str(cell.value or "")) for cell in column) + 2
+        ws.column_dimensions[column[0].column_letter].width = min(width, 42)
+
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+    filename = document_filename(f"{kind}_return", period["name"], "xlsx")
+    return StreamingResponse(
+        buffer,
+        media_type=(
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        ),
+        headers={
+            "Content-Disposition": content_disposition(filename, inline=False)
+        },
+    )
 
 
 async def _pdf(
@@ -134,6 +277,15 @@ async def dgi_declaration(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
 
+@router.get("/declarations/compliance")
+async def payroll_compliance(
+    session: SessionDep,
+    user: User = Depends(require_permission("report", "view")),
+):
+    """Tableau de bord conformité paie : alertes et échéances."""
+    return await PayrollComplianceService(session).dashboard(user.company_id)
+
+
 @router.get("/declarations/annual/disa")
 async def annual_disa(
     year: int,
@@ -210,3 +362,138 @@ async def its_declaration_pdf(
 ):
     """État ITS au format PDF."""
     return await _pdf("its_return.html", _load_its, user.company_id, period_id)
+
+
+@router.get("/declarations/cmu/pdf")
+async def cmu_declaration_pdf(
+    period_id: int,
+    user: User = Depends(require_permission("report", "view")),
+):
+    """Déclaration CMU au format PDF."""
+    return await _pdf("cmu_return.html", _load_cmu, user.company_id, period_id)
+
+
+@router.get("/declarations/fdfp/pdf")
+async def fdfp_declaration_pdf(
+    period_id: int,
+    user: User = Depends(require_permission("report", "view")),
+):
+    """Déclaration FDFP au format PDF."""
+    return await _pdf("fdfp_return.html", _load_fdfp, user.company_id, period_id)
+
+
+@router.get("/declarations/dgi/pdf")
+async def dgi_declaration_pdf(
+    period_id: int,
+    user: User = Depends(require_permission("report", "view")),
+):
+    """Déclaration DGI au format PDF."""
+    return await _pdf("dgi_return.html", _load_dgi, user.company_id, period_id)
+
+
+@router.get("/declarations/cnps/excel")
+async def cnps_declaration_excel(
+    period_id: int,
+    user: User = Depends(require_permission("report", "view")),
+):
+    """Bordereau CNPS au format Excel."""
+    return await _excel("cnps", _load_cnps, user.company_id, period_id)
+
+
+@router.get("/declarations/its/excel")
+async def its_declaration_excel(
+    period_id: int,
+    user: User = Depends(require_permission("report", "view")),
+):
+    """État ITS au format Excel."""
+    return await _excel("its", _load_its, user.company_id, period_id)
+
+
+@router.get("/declarations/cmu/excel")
+async def cmu_declaration_excel(
+    period_id: int,
+    user: User = Depends(require_permission("report", "view")),
+):
+    """Déclaration CMU au format Excel."""
+    return await _excel("cmu", _load_cmu, user.company_id, period_id)
+
+
+@router.get("/declarations/fdfp/excel")
+async def fdfp_declaration_excel(
+    period_id: int,
+    user: User = Depends(require_permission("report", "view")),
+):
+    """Déclaration FDFP au format Excel."""
+    return await _excel("fdfp", _load_fdfp, user.company_id, period_id)
+
+
+@router.get("/declarations/dgi/excel")
+async def dgi_declaration_excel(
+    period_id: int,
+    user: User = Depends(require_permission("report", "view")),
+):
+    """Déclaration DGI au format Excel."""
+    return await _excel("dgi", _load_dgi, user.company_id, period_id)
+
+
+async def _monthly_amount(
+    session: SessionDep, company_id: int, period_id: int, declaration_type: str
+) -> float:
+    service = PayrollDeclarationService(session)
+    if declaration_type == "its":
+        data = await service.its_declaration(company_id, period_id)
+        return float(data.get("total_its") or 0)
+    method = {
+        "cnps": service.cnps_bordereau,
+        "cmu": service.cmu_declaration,
+        "fdfp": service.fdfp_declaration,
+        "dgi": service.dgi_declaration,
+    }.get(declaration_type)
+    if method is None:
+        raise ValueError(f"Type de déclaration inconnu : {declaration_type}")
+    data = await method(company_id, period_id)
+    return float(data.get("grand_total") or 0)
+
+
+@router.get("/declarations/{declaration_type}/status")
+async def declaration_status(
+    declaration_type: str,
+    period_id: int,
+    session: SessionDep,
+    user: User = Depends(require_permission("report", "view")),
+):
+    """Statut de dépôt/paiement d'une déclaration mensuelle."""
+    try:
+        return await DeclarationStatusService(session).get(
+            user.company_id, declaration_type, period_id
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@router.post("/declarations/{declaration_type}/status")
+async def update_declaration_status(
+    declaration_type: str,
+    period_id: int,
+    payload: DeclarationStatusIn,
+    session: SessionDep,
+    user: User = Depends(require_permission("payslip", "edit")),
+):
+    """Fait avancer une déclaration (généré → déposé → payé)."""
+    try:
+        amount = payload.amount
+        if amount is None:
+            amount = await _monthly_amount(
+                session, user.company_id, period_id, declaration_type
+            )
+        return await DeclarationStatusService(session).set_status(
+            user.company_id,
+            declaration_type,
+            period_id,
+            payload.status,
+            reference=payload.reference,
+            amount=amount,
+            notes=payload.notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))

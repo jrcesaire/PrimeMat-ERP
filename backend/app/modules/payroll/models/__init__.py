@@ -6,6 +6,7 @@ et ``FiscalYear`` de la comptabilité).
 """
 from app.modules.payroll.models.contribution import ContributionRegister
 from app.modules.payroll.models.contract import ContractAdvantage, PayrollContract
+from app.modules.payroll.models.declaration import PayrollDeclaration
 from app.modules.payroll.models.employee import Employee
 from app.modules.payroll.models.parameter import PayrollParameter, PayrollParameterSet
 from app.modules.payroll.models.period import PayrollPeriod, PayrollRun
@@ -34,6 +35,7 @@ __all__ = [
     "PayrollRuleCategory",
     "PayrollRule",
     "ContributionRegister",
+    "PayrollDeclaration",
     "PayrollParameterSet",
     "PayrollParameter",
     "PayrollPeriod",

@@ -31,6 +31,9 @@ DOC_TITLES: dict[str, str] = {
     "payslip": "Bulletin de Paie",
     "cnps_return": "Déclaration CNPS",
     "its_return": "État ITS",
+    "cmu_return": "Déclaration CMU",
+    "fdfp_return": "Déclaration FDFP",
+    "dgi_return": "Déclaration DGI",
 }
 
 #: Caractères interdits dans un nom de fichier (Windows) + séparateurs de chemin.

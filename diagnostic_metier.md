@@ -978,7 +978,7 @@ Les sept corrections logicielles P0 ont été implémentées, couvertes par des 
 
 **Limites assumées**
 
-1. **P-08** : P-08.1 (paramètres versionnés), P-08.2 (CNPS/CMU/FDFP/taxes), P-08.3 (déclarations mensuelles) et P-08.4 (déclarations annuelles, partiellement) sont livrés ; les exports PDF/Excel et les statuts de dépôt restent à compléter. Voir `docs/p08_integration_paie_cote_ivoire.md`.
+1. **P-08** : P-08.1 (paramètres versionnés), P-08.2 (CNPS/CMU/FDFP/taxes), P-08.3 (déclarations mensuelles, exports et statuts), P-08.4 (déclarations annuelles, partiellement) et P-08.5 (dashboard conformité) sont livrés ; les exports annuels et la validation experte restent à compléter. Voir `docs/p08_integration_paie_cote_ivoire.md`.
 2. **Retour sans facture rattachable** : le stock et les quantités sont enregistrés, les montants sont calculés depuis la commande, mais aucun avoir automatique n'est émis ; la régularisation commerciale doit être créée manuellement.
 3. **Sauvegarde PostgreSQL** : le script de vérification automatique traite SQLite ; la restauration PostgreSQL doit viser une base cible dédiée et être validée par l'exploitant.
 

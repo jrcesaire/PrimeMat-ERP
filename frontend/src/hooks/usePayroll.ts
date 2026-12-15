@@ -17,6 +17,8 @@ import {
   ItsRegularization,
   PayrollEmployee,
   PayrollEmployeeCreate,
+  PayrollCompliance,
+  PayrollDeclarationStatus,
   PayrollPayslip,
   PayrollPeriod,
   PayrollRun,
@@ -40,6 +42,8 @@ export const PAYROLL_KEYS = {
   dasc: "payroll-dasc",
   state301: "payroll-state301",
   itsRegularization: "payroll-its-regularization",
+  compliance: "payroll-compliance",
+  declarationStatus: "payroll-declaration-status",
 };
 
 // --- Employés ------------------------------------------------------- #
@@ -464,6 +468,63 @@ export function useItsRegularization(year: number) {
         { params: { year } },
       );
       return res.data;
+    },
+  });
+}
+
+
+export function usePayrollCompliance() {
+  return useQuery({
+    queryKey: [PAYROLL_KEYS.compliance],
+    queryFn: async (): Promise<PayrollCompliance> => {
+      const res = await apiClient.get("/payroll/declarations/compliance");
+      return res.data;
+    },
+  });
+}
+
+
+export function useDeclarationStatus(
+  declarationType: "cnps" | "its" | "cmu" | "fdfp" | "dgi",
+  periodId: number | null,
+) {
+  return useQuery({
+    queryKey: [PAYROLL_KEYS.declarationStatus, declarationType, periodId],
+    enabled: periodId != null,
+    queryFn: async (): Promise<PayrollDeclarationStatus> => {
+      const res = await apiClient.get(
+        `/payroll/declarations/${declarationType}/status`,
+        { params: { period_id: periodId } },
+      );
+      return res.data;
+    },
+  });
+}
+
+export function useUpdateDeclarationStatus() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: {
+      declarationType: "cnps" | "its" | "cmu" | "fdfp" | "dgi";
+      periodId: number;
+      status: "generated" | "filed" | "paid";
+      reference?: string;
+      notes?: string;
+    }): Promise<PayrollDeclarationStatus> => {
+      const res = await apiClient.post(
+        `/payroll/declarations/${payload.declarationType}/status`,
+        {
+          status: payload.status,
+          reference: payload.reference,
+          notes: payload.notes,
+        },
+        { params: { period_id: payload.periodId } },
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [PAYROLL_KEYS.declarationStatus] });
+      queryClient.invalidateQueries({ queryKey: [PAYROLL_KEYS.compliance] });
     },
   });
 }

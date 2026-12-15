@@ -12,11 +12,20 @@ import {
   useCmuDeclaration,
   useCnpsDeclaration,
   useDgiDeclaration,
+  useDeclarationStatus,
   useFdfpDeclaration,
   useItsDeclaration,
   usePayrollPeriods,
+  useUpdateDeclarationStatus,
 } from "@/hooks/usePayroll";
-import { printCnpsReturn, printItsReturn } from "@/lib/api/pdf";
+import {
+  downloadDeclarationExcel,
+  printCmuReturn,
+  printCnpsReturn,
+  printDgiReturn,
+  printFdfpReturn,
+  printItsReturn,
+} from "@/lib/api/pdf";
 import { formatCurrency } from "@/lib/utils";
 
 const inputCls =
@@ -31,6 +40,22 @@ export default function DeclarationsPage() {
   const { data: cmu } = useCmuDeclaration(periodId);
   const { data: fdfp } = useFdfpDeclaration(periodId);
   const { data: dgi } = useDgiDeclaration(periodId);
+  const { data: status } = useDeclarationStatus(tab, periodId);
+  const updateStatus = useUpdateDeclarationStatus();
+
+  const statusLabels = {
+    draft: "Brouillon",
+    generated: "Généré",
+    filed: "Déposé",
+    paid: "Payé",
+  } as const;
+  const nextStatus = {
+    draft: "generated",
+    generated: "filed",
+    filed: "paid",
+    paid: null,
+  } as const;
+  const next = status ? nextStatus[status.status] : null;
 
   const tabs: { key: typeof tab; label: string }[] = [
     { key: "cnps", label: "CNPS" },
@@ -75,7 +100,61 @@ export default function DeclarationsPage() {
         >
           État ITS (PDF)
         </Button>
+        <Button
+          variant="outline"
+          disabled={!periodId}
+          onClick={() => periodId && printCmuReturn(periodId)}
+        >
+          CMU (PDF)
+        </Button>
+        <Button
+          variant="outline"
+          disabled={!periodId}
+          onClick={() => periodId && printFdfpReturn(periodId)}
+        >
+          FDFP (PDF)
+        </Button>
+        <Button
+          variant="outline"
+          disabled={!periodId}
+          onClick={() => periodId && printDgiReturn(periodId)}
+        >
+          DGI (PDF)
+        </Button>
+        <Button
+          disabled={!periodId}
+          onClick={() => periodId && downloadDeclarationExcel(tab, periodId)}
+        >
+          Excel ({tab.toUpperCase()})
+        </Button>
       </Card>
+
+      {periodId && status && (
+        <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
+          <div>
+            <p className="text-small text-muted">Statut de la déclaration {tab.toUpperCase()}</p>
+            <p className="text-body font-semibold">{statusLabels[status.status]}</p>
+            {status.reference && (
+              <p className="text-small text-muted">Référence : {status.reference}</p>
+            )}
+          </div>
+          {next && (
+            <Button
+              variant="outline"
+              disabled={updateStatus.isPending}
+              onClick={() =>
+                updateStatus.mutate({
+                  declarationType: tab,
+                  periodId,
+                  status: next,
+                })
+              }
+            >
+              Marquer « {statusLabels[next]} »
+            </Button>
+          )}
+        </Card>
+      )}
 
       <div className="flex flex-wrap gap-2">
         {tabs.map((item) => (

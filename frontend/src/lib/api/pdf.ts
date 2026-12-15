@@ -81,6 +81,51 @@ export function printItsReturn(periodId: number | string): Promise<void> {
   );
 }
 
+/** Déclaration CMU d'une période de paie. */
+export function printCmuReturn(periodId: number | string): Promise<void> {
+  return openPdf(
+    `/payroll/declarations/cmu/pdf?period_id=${periodId}`,
+    "Declaration CMU.pdf",
+  );
+}
+
+/** Déclaration FDFP d'une période de paie. */
+export function printFdfpReturn(periodId: number | string): Promise<void> {
+  return openPdf(
+    `/payroll/declarations/fdfp/pdf?period_id=${periodId}`,
+    "Declaration FDFP.pdf",
+  );
+}
+
+/** Déclaration DGI d'une période de paie. */
+export function printDgiReturn(periodId: number | string): Promise<void> {
+  return openPdf(
+    `/payroll/declarations/dgi/pdf?period_id=${periodId}`,
+    "Declaration DGI.pdf",
+  );
+}
+
+/** Télécharge une déclaration au format Excel. */
+export function downloadDeclarationExcel(
+  kind: "cnps" | "its" | "cmu" | "fdfp" | "dgi",
+  periodId: number | string,
+): Promise<void> {
+  return withLoader(
+    downloadExcelTask(
+      `/payroll/declarations/${kind}/excel?period_id=${periodId}`,
+      `Declaration ${kind.toUpperCase()}.xlsx`,
+    ),
+    "Génération du fichier Excel…",
+  );
+}
+
+async function downloadExcelTask(path: string, fallbackName: string): Promise<void> {
+  const res = await apiClient.get(path, { responseType: "blob" });
+  const filename =
+    filenameFromDisposition(res.headers["content-disposition"]) ?? fallbackName;
+  saveBlob(res.data as Blob, filename);
+}
+
 /**
  * Impression ticket POS sur imprimante thermique 80 mm :
  * récupère le HTML du ticket et l'envoie dans une fenêtre d'impression

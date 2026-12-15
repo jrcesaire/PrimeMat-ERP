@@ -545,3 +545,71 @@ class ContextBuilder:
             **_naming("its_return", data["period"]["name"]),
         }
 
+    async def load_cmu(self, company_id: int, period_id: int) -> dict[str, Any]:
+        """Contexte pour la déclaration CMU d'une période."""
+        from app.core.database import AsyncSessionLocal
+        from app.core.models.company import Company
+        from app.modules.payroll.services.declaration_service import (
+            PayrollDeclarationService,
+        )
+
+        async with AsyncSessionLocal() as session:
+            data = await PayrollDeclarationService(session).cmu_declaration(
+                company_id, period_id
+            )
+            company = await session.get(Company, company_id) if company_id else None
+
+        return {
+            "declaration": data,
+            "period": data["period"],
+            "company": company,
+            "currency": getattr(company, "currency_code", "XOF") if company else "XOF",
+            "document_type": "cmu_return",
+            **_naming("cmu_return", data["period"]["name"]),
+        }
+
+    async def load_fdfp(self, company_id: int, period_id: int) -> dict[str, Any]:
+        """Contexte pour la déclaration FDFP d'une période."""
+        from app.core.database import AsyncSessionLocal
+        from app.core.models.company import Company
+        from app.modules.payroll.services.declaration_service import (
+            PayrollDeclarationService,
+        )
+
+        async with AsyncSessionLocal() as session:
+            data = await PayrollDeclarationService(session).fdfp_declaration(
+                company_id, period_id
+            )
+            company = await session.get(Company, company_id) if company_id else None
+
+        return {
+            "declaration": data,
+            "period": data["period"],
+            "company": company,
+            "currency": getattr(company, "currency_code", "XOF") if company else "XOF",
+            "document_type": "fdfp_return",
+            **_naming("fdfp_return", data["period"]["name"]),
+        }
+
+    async def load_dgi(self, company_id: int, period_id: int) -> dict[str, Any]:
+        """Contexte pour la déclaration DGI mensuelle d'une période."""
+        from app.core.database import AsyncSessionLocal
+        from app.core.models.company import Company
+        from app.modules.payroll.services.declaration_service import (
+            PayrollDeclarationService,
+        )
+
+        async with AsyncSessionLocal() as session:
+            data = await PayrollDeclarationService(session).dgi_declaration(
+                company_id, period_id
+            )
+            company = await session.get(Company, company_id) if company_id else None
+
+        return {
+            "declaration": data,
+            "period": data["period"],
+            "company": company,
+            "currency": getattr(company, "currency_code", "XOF") if company else "XOF",
+            "document_type": "dgi_return",
+            **_naming("dgi_return", data["period"]["name"]),
+        }

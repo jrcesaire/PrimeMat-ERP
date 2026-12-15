@@ -379,8 +379,14 @@ async def test_declarations(session, company, structure):
     from app.modules.payroll.services.annual_declaration_service import (
         AnnualPayrollDeclarationService,
     )
+    from app.modules.payroll.services.compliance_service import (
+        PayrollComplianceService,
+    )
     from app.modules.payroll.services.declaration_service import (
         PayrollDeclarationService,
+    )
+    from app.modules.payroll.services.declaration_status_service import (
+        DeclarationStatusService,
     )
 
     period = PayrollPeriod(
@@ -470,6 +476,32 @@ async def test_declarations(session, company, structure):
     check("Régularisation ITS : ajustement nul", near(
         regularization["total_adjustment"], 0
     ))
+
+    compliance = await PayrollComplianceService(session).dashboard(company.id)
+    check("Conformité : 2 salariés actifs", compliance["employee_count"] == 2)
+    check(
+        "Conformité : alerte CNPS",
+        any(a["code"] == "missing_cnps" for a in compliance["alerts"]),
+    )
+    check(
+        "Conformité : alerte CMU",
+        any(a["code"] == "missing_cmu" for a in compliance["alerts"]),
+    )
+    check("Conformité : 2 échéances", len(compliance["deadlines"]) == 2)
+
+    status_service = DeclarationStatusService(session)
+    initial = await status_service.get(company.id, "cnps", period.id)
+    check("Statut déclaration : brouillon initial", initial["status"] == "draft")
+    generated = await status_service.set_status(
+        company.id, "cnps", period.id, "generated"
+    )
+    check("Statut déclaration : généré", generated["status"] == "generated")
+    filed = await status_service.set_status(company.id, "cnps", period.id, "filed")
+    check("Statut déclaration : déposé", filed["status"] == "filed")
+    check("Statut déclaration : date de dépôt", bool(filed["filed_at"]))
+    paid = await status_service.set_status(company.id, "cnps", period.id, "paid")
+    check("Statut déclaration : payé", paid["status"] == "paid")
+    check("Statut déclaration : date de paiement", bool(paid["paid_at"]))
 
 
 async def test_workflow_and_posting(session, company, structure):

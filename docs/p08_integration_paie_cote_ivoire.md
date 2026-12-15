@@ -1264,12 +1264,12 @@ C 521000 (banque) ou 571000 (caisse)
 |---|---|---|
 | P-08.1 | **Livré** | Tables `payroll_parameter_sets` / `payroll_parameters`, seed `ci_2026.json`, service versionné, API, écran Paramètres |
 | P-08.2 | **Livré** | Assiettes séparées, CNPS par branche, CMU, contribution nationale, FDFP, CE expatrié, comptabilisation ventilée |
-| P-08.3 | **Partiel** | Déclarations CNPS/ITS/CMU/FDFP/DGI côté backend et onglets frontend ; exports PDF/Excel et statuts à compléter |
-| P-08.4 | **Partiel** | Régularisation ITS, État 301, DISA, DASC générés en JSON + écran annuel ; exports PDF/Excel et statuts à compléter |
-| P-08.5 | **Partiel** | Paramètres et déclarations remaniés ; dashboard conformité à créer |
-| P-08.6 | **En cours** | 196 tests backend, tests Paie et test de versionnement OK ; validation experte à faire |
+| P-08.3 | **Partiel** | Déclarations CNPS/ITS/CMU/FDFP/DGI, exports PDF/Excel, statuts généré/déposé/payé ; lignes de déclaration non persistées |
+| P-08.4 | **Partiel** | Régularisation ITS, État 301, DISA, DASC générés en JSON + écran annuel ; exports PDF/Excel à compléter |
+| P-08.5 | **Livré** | Dashboard conformité (alertes CNPS/CMU/AT, échéances CNPS/DGI) sur le hub Paie |
+| P-08.6 | **En cours** | 196 tests backend, 94 contrôles Paie, test de versionnement OK ; validation experte à faire |
 
-**Prochaine étape recommandée :** compléter P-08.3/P-08.4 par les exports PDF/Excel et le suivi de statuts (généré, déposé, payé), puis faire valider les taux, les comptes et un mois témoin par l'expert paie.
+**Prochaine étape recommandée :** ajouter les exports PDF/Excel des déclarations annuelles et, si nécessaire, persister les lignes de déclaration ; puis faire valider les taux, les comptes et un mois témoin par l'expert paie.
 
 ---
 
