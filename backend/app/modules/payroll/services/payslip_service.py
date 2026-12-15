@@ -229,6 +229,7 @@ class PayslipService:
 
         result = await self.session.execute(
             select(PayrollContract).where(
+                PayrollContract.company_id == period.company_id,
                 PayrollContract.state == ContractState.OPEN.value,
                 PayrollContract.date_start <= period.date_end,
                 (PayrollContract.date_end.is_(None))
@@ -440,6 +441,14 @@ class PayslipService:
         run = await self.session.get(PayrollRun, run_id)
         if run is None:
             raise ValueError(f"Lot {run_id} introuvable")
+        if run.state in (
+            PayrollRunState.PAID.value,
+            PayrollRunState.CANCELLED.value,
+        ):
+            raise ValueError(
+                "Un lot payé ou annulé ne peut pas être revalidé "
+                f"(état actuel : {run.state})."
+            )
         payslips = await self.list_payslips(run_id=run_id, limit=10_000)
         for payslip in payslips:
             if payslip.state in (PayslipState.DRAFT.value, PayslipState.VERIFY.value):
@@ -477,11 +486,13 @@ class PayslipService:
         from app.modules.accounting.services.posting_service import PostingService
 
         try:
-            await PostingService(self.session).post_payroll_payment(
+            entry, _created = await PostingService(self.session).post_payroll_payment(
                 run,
                 payment_date=payment_date,
                 treasury=treasury,
             )
+            if entry is not None:
+                run.entry_id = entry.id
         except Exception:
             await self.session.rollback()
             raise

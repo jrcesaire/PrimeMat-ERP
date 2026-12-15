@@ -16,6 +16,7 @@ from sqlalchemy import (
     Integer,
     Numeric,
     String,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
@@ -36,7 +37,13 @@ class SalesOrder(Base, TenantMixin, AgencyMixin):
     - ``HYBRID``     : partie stock + partie achat fournisseur
     """
 
-    reference: Mapped[str] = MappedColumn(String(30), unique=True, index=True)
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id", "reference", name="uq_sales_order_company_reference"
+        ),
+    )
+
+    reference: Mapped[str] = MappedColumn(String(30), index=True)
     partner_id: Mapped[int] = MappedColumn(
         ForeignKey("partners.id"), nullable=False, index=True
     )

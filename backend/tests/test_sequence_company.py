@@ -3,11 +3,14 @@
 Vérifie sur une vraie session SQLAlchemy que deux entreprises obtiennent des
 séries distinctes, que le compteur est bien rattaché à l'entreprise active et
 qu'une tâche sans contexte est refusée au lieu d'écrire dans l'entreprise 1.
+Vérifie aussi que deux factures peuvent porter la même référence dans deux
+entreprises différentes : l'unicité est désormais ``(company_id, reference)``.
 """
 
 from __future__ import annotations
 
 import asyncio
+from datetime import date
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -15,10 +18,13 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.core.database import Base
 from app.core.models.company import Company
 from app.core.models.sequence import Sequence
-from app.core.models.setting import Setting
 from app.core.services.sequence_service import SequenceService
 from app.core.services.setting_service import _CACHE
 from app.core.tenant import reset_tenant_context, set_current_company
+from app.modules.crm.models.partner import Partner
+from app.modules.invoicing.models.invoice import Invoice
+
+import app.main  # noqa: E402, F401  (enregistre tous les modèles)
 
 
 def test_numerotation_isolee_par_entreprise() -> None:
@@ -29,14 +35,9 @@ async def _scenario() -> None:
     _CACHE.clear()
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     try:
-        tables = [
-            Company.__table__,
-            Setting.__table__,
-            Sequence.__table__,
-        ]
         async with engine.begin() as connection:
             await connection.run_sync(
-                lambda sync: Base.metadata.create_all(sync, tables=tables)
+                lambda sync: Base.metadata.create_all(sync)
             )
 
         factory = async_sessionmaker(engine, expire_on_commit=False)
@@ -44,35 +45,87 @@ async def _scenario() -> None:
             company_a = Company(name="Entreprise A", code="A")
             company_b = Company(name="Entreprise B", code="B")
             session.add_all([company_a, company_b])
+            await session.flush()
+            partner_a = Partner(
+                company_id=company_a.id,
+                name="Client A",
+                role="client",
+                entity_type="entreprise",
+            )
+            partner_b = Partner(
+                company_id=company_b.id,
+                name="Client B",
+                role="client",
+                entity_type="entreprise",
+            )
+            session.add_all([partner_a, partner_b])
             await session.commit()
 
-            # Contexte entreprise B : les deux numéros doivent être distincts.
-            set_current_company(company_b.id)
+            # Chaque entreprise possède son propre compteur.
             service = SequenceService(session)
-            first = await service.next_value("invoice", "INV")
+            set_current_company(company_a.id)
+            ref_a = await service.next_value("invoice", "INV")
+            ref_a2 = await service.next_value("invoice", "INV")
             await session.commit()
-            second = await service.next_value("invoice", "INV")
+            set_current_company(company_b.id)
+            ref_b = await service.next_value("invoice", "INV")
             await session.commit()
 
-            assert first != second, "deux factures de la même entreprise ne peuvent pas partager un numéro"
-            assert first.endswith("000001") and second.endswith("000002")
+            assert ref_a.endswith("000001")
+            assert ref_a2.endswith("000002")
+            assert ref_b.endswith("000001")
 
+            reset_tenant_context()
             rows = (
                 await session.execute(
                     select(Sequence).where(Sequence.model == "invoice")
                 )
             ).scalars().all()
-            assert len(rows) == 1
-            assert rows[0].company_id == company_b.id
+            assert len(rows) == 2
+            assert {row.company_id for row in rows} == {company_a.id, company_b.id}
+
+            # Les deux entreprises peuvent porter la même référence : l'unicité
+            # est limitée à ``(company_id, reference)``.
+            session.add_all(
+                [
+                    Invoice(
+                        company_id=company_a.id,
+                        reference=ref_a,
+                        partner_id=partner_a.id,
+                        status="draft",
+                        invoice_date=date.today(),
+                        amount_untaxed=10,
+                        amount_total=10,
+                    ),
+                    Invoice(
+                        company_id=company_b.id,
+                        reference=ref_b,
+                        partner_id=partner_b.id,
+                        status="draft",
+                        invoice_date=date.today(),
+                        amount_untaxed=10,
+                        amount_total=10,
+                    ),
+                ]
+            )
+            await session.commit()
+            invoices = (
+                await session.execute(select(Invoice).order_by(Invoice.id))
+            ).scalars().all()
+            assert {inv.company_id for inv in invoices} == {
+                company_a.id,
+                company_b.id,
+            }
 
             # Aucun contexte : refus explicite, jamais d'écriture dans l'entreprise 1.
-            reset_tenant_context()
             try:
                 await service.next_value("invoice", "INV")
             except ValueError as exc:
                 assert "entreprise" in str(exc).lower()
             else:  # pragma: no cover — la garde doit refuser
-                raise AssertionError("une numérotation sans entreprise doit être refusée")
+                raise AssertionError(
+                    "une numérotation sans entreprise doit être refusée"
+                )
     finally:
         reset_tenant_context()
         _CACHE.clear()

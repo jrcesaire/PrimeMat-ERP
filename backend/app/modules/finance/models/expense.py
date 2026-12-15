@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from sqlalchemy import Date, ForeignKey, Integer, Numeric, String
+from sqlalchemy import Date, ForeignKey, Integer, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, MappedColumn
 
 from app.core.database import AgencyMixin, Base, TenantMixin
@@ -17,7 +17,13 @@ from app.core.database import AgencyMixin, Base, TenantMixin
 class Expense(Base, TenantMixin, AgencyMixin):
     """Dépense simple."""
 
-    reference: Mapped[str] = MappedColumn(String(30), unique=True, index=True)
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id", "reference", name="uq_expense_company_reference"
+        ),
+    )
+
+    reference: Mapped[str] = MappedColumn(String(30), index=True)
     label: Mapped[str] = MappedColumn(String(200), nullable=False)
     category: Mapped[str] = MappedColumn(String(50), default="general")
     amount: Mapped[float] = MappedColumn(Numeric(14, 4), default=0)

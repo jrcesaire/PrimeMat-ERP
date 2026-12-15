@@ -17,6 +17,7 @@ from sqlalchemy import (
     Integer,
     Numeric,
     String,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
@@ -26,7 +27,13 @@ from app.core.database import AgencyMixin, Base, TenantMixin
 class Quote(Base, TenantMixin, AgencyMixin):
     """Devis client."""
 
-    reference: Mapped[str] = MappedColumn(String(30), unique=True, index=True)
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id", "reference", name="uq_quote_company_reference"
+        ),
+    )
+
+    reference: Mapped[str] = MappedColumn(String(30), index=True)
     partner_id: Mapped[int] = MappedColumn(
         ForeignKey("partners.id"), nullable=False, index=True
     )

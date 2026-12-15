@@ -17,6 +17,7 @@ from sqlalchemy import (
     Integer,
     Numeric,
     String,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
@@ -27,7 +28,13 @@ from app.shared.enums import DeliveryStatus
 class DeliveryNote(Base, TenantMixin, AgencyMixin):
     """Bon de livraison attaché à une commande client."""
 
-    reference: Mapped[str] = MappedColumn(String(30), unique=True, index=True)
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id", "reference", name="uq_delivery_company_reference"
+        ),
+    )
+
+    reference: Mapped[str] = MappedColumn(String(30), index=True)
     #: Commande d'origine. Nul pour une livraison **planifiée automatiquement**
     #: après encaissement d'une facture sans commande (vente directe).
     order_id: Mapped[int | None] = MappedColumn(

@@ -113,6 +113,16 @@ async def _scenario() -> None:
                 ("422000", 500.0, 0.0),
                 ("521000", 0.0, 500.0),
             }
+            assert paid.entry_id == entry.id
+
+            # Un lot payé ne peut pas repasser en validation (retour arrière
+            # interdit, sous peine de permettre un second paiement).
+            try:
+                await service.validate_run(run.id)
+            except ValueError as exc:
+                assert "payé" in str(exc).lower()
+            else:  # pragma: no cover
+                raise AssertionError("un lot payé ne doit pas être revalidé")
     finally:
         reset_tenant_context()
         _CACHE.clear()

@@ -188,7 +188,14 @@ async def pay_invoice(
 ):
     service = SupplierInvoiceService(session)
     try:
-        invoice = await service.pay(invoice_id, body.amount, body.payment_date)
+        from app.modules.accounting.data import treasury_kind
+
+        invoice = await service.pay(
+            invoice_id,
+            body.amount,
+            body.payment_date,
+            treasury=treasury_kind(body.method),
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     if invoice is None:

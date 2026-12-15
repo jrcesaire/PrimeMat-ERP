@@ -20,6 +20,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
@@ -36,8 +37,14 @@ class PosSession(Base, TenantMixin, AgencyMixin):
 
     __tablename__ = "pos_sessions"
 
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id", "reference", name="uq_pos_session_company_reference"
+        ),
+    )
+
     # Référence unique de la session (ex: SESSION-20261025-001)
-    reference: Mapped[str] = MappedColumn(String(40), unique=True, index=True)
+    reference: Mapped[str] = MappedColumn(String(40), index=True)
 
     # Statut de la session
     status: Mapped[str] = MappedColumn(

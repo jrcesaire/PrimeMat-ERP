@@ -19,7 +19,15 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, Date, ForeignKey, Integer, Numeric, String
+from sqlalchemy import (
+    CheckConstraint,
+    Date,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
 from app.core.database import AgencyMixin, Base, TenantMixin
@@ -45,9 +53,12 @@ class CreditNote(Base, TenantMixin, AgencyMixin):
             "status IN ('draft', 'issued', 'applied')",
             name="ck_credit_note_status_valid",
         ),
+        UniqueConstraint(
+            "company_id", "reference", name="uq_credit_note_company_reference"
+        ),
     )
 
-    reference: Mapped[str] = MappedColumn(String(30), unique=True, index=True)
+    reference: Mapped[str] = MappedColumn(String(30), index=True)
 
     # Facture d'origine à laquelle cet avoir est rattaché
     original_invoice_id: Mapped[int | None] = MappedColumn(

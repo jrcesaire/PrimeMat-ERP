@@ -18,6 +18,7 @@ from sqlalchemy import (
     Integer,
     Numeric,
     String,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
@@ -28,7 +29,15 @@ from app.shared.enums import InvoiceStatus
 class Invoice(Base, TenantMixin, AgencyMixin):
     """Facture client (pro forma / émise / payée)."""
 
-    reference: Mapped[str] = MappedColumn(String(30), unique=True, index=True)
+    __table_args__ = (
+        #: La numérotation est isolée par entreprise (F-01) : deux sociétés
+        #: peuvent donc avoir chacune leur FAC-000001 sans collision.
+        UniqueConstraint(
+            "company_id", "reference", name="uq_invoice_company_reference"
+        ),
+    )
+
+    reference: Mapped[str] = MappedColumn(String(30), index=True)
     order_id: Mapped[int | None] = MappedColumn(ForeignKey("sales_orders.id"), nullable=True)
     partner_id: Mapped[int] = MappedColumn(
         ForeignKey("partners.id"), nullable=False, index=True

@@ -948,7 +948,7 @@ Les sept corrections logicielles P0 ont été implémentées, couvertes par des 
 | Constat | Correctif livré | Fichiers clés | Test de non-régression |
 |---|---|---|---|
 | **V-01** Stock jamais consommé | Sortie de stock à la première validation `delivered`/`completed` : réservations consommées, mouvements `outbound`, idempotence par `stock_consumed_at` | `stock_service.py`, `delivery_service.py`, `delivery.py` | `tests/test_delivery_stock.py` |
-| **F-01** Numérotation entreprise 1 | Entreprise résolue depuis le contexte (ou `company_id` explicite) ; repli mono-entreprise ; contrainte `(company_id, model, agency_id)` | `sequence_service.py`, `sequence.py`, migration | `tests/test_sequence_company.py` |
+| **F-01** Numérotation entreprise 1 | Entreprise résolue depuis le contexte (ou `company_id` explicite) ; repli mono-entreprise ; contrainte `(company_id, model, agency_id)` **et** unicité documentaire `(company_id, reference)` (migration `company_scoped_refs_20261215`) | `sequence_service.py`, `sequence.py`, modèles de documents, migrations | `tests/test_sequence_company.py` (deux entreprises, même `FAC-000001`, insertion réelle) |
 | **F-02** Brouillons comptés comme facturés | Brouillons et proformas exclus du « déjà facturé » et de la liste des commandes facturables | `invoice_service.py` | `tests/test_billable_orders.py` (contrat mis à jour) |
 | **C-01** Règlements fournisseurs partiels | Nouvelle entité `SupplierPayment` : une écriture `D 401 / C 5xx` par décaissement | `purchases/models/__init__.py`, `supplier_invoice_service.py`, `posting_service.py`, migration | `tests/test_supplier_payment_posting.py` |
 | **C-02** Paiement de paie non comptabilisé | Écriture `D 422 / C 521 ou 571` au paiement du lot ; trésorerie et date paramétrables | `posting_service.py`, `payslip_service.py`, `periods.py` | `tests/test_payroll_posting.py` |
@@ -960,7 +960,9 @@ Les sept corrections logicielles P0 ont été implémentées, couvertes par des 
 - `python -m pytest tests -q` → **193 tests passés** (dont 8 nouveaux).
 - `python test_payroll.py` → **59/59 contrôles passés**.
 - `python scripts/backup_restore_check.py` → **98 tables, 4 394 lignes identiques**, intégrité `ok` après restauration réelle de `erp_dev.db`.
-- Migration `p0_corrections_20261214` : `upgrade head` puis `downgrade product_agencies_20261205` testés sur SQLite temporaire ; table `supplier_payments`, colonnes `delivery_notes.stock_consumed_at` et `stock_returned_at` créées puis supprimées correctement.
+- `python -m alembic upgrade head` → migration `p0_corrections_20261214` puis `company_scoped_refs_20261215` appliquées sur `erp_dev.db` (99 tables, aucune perte de lignes) et sur une base SQLite neuve.
+- `python -m alembic downgrade p0_corrections_20261214` puis `upgrade head` → aller-retour validé ; les contraintes documentaires redeviennent globales au downgrade puis composites au réupgrade.
+- Règlement fournisseur en espèces via l'API → écriture `D 401 / C 571`, plus de mode de paiement ignoré par la route.
 - `ruff check` backend et `npm run type-check` / `npm run lint` frontend → aucun avertissement nouveau.
 
 **Tâches de clôture réalisées**

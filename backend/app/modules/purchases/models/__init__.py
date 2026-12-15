@@ -44,7 +44,13 @@ from app.shared.enums import (
 class PurchaseRequest(Base, TenantMixin, AgencyMixin):
     """Demande d'achat soumise par un demandeur, validée par un acheteur."""
 
-    number: Mapped[str] = MappedColumn(String(30), unique=True, index=True)
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id", "number", name="uq_purchase_request_company_number"
+        ),
+    )
+
+    number: Mapped[str] = MappedColumn(String(30), index=True)
     requester_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )
@@ -118,7 +124,13 @@ class PurchaseRequestLine(Base, TenantMixin, AgencyMixin):
 class PurchaseOrder(Base, TenantMixin, AgencyMixin):
     """Bon de commande fournisseur."""
 
-    number: Mapped[str] = MappedColumn(String(30), unique=True, index=True)
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id", "number", name="uq_purchase_order_company_number"
+        ),
+    )
+
+    number: Mapped[str] = MappedColumn(String(30), index=True)
     supplier_id: Mapped[int] = mapped_column(
         ForeignKey("partners.id", ondelete="RESTRICT"), nullable=False, index=True
     )
@@ -206,7 +218,13 @@ class PurchaseOrderLine(Base, TenantMixin, AgencyMixin):
 class PurchaseReception(Base, TenantMixin, AgencyMixin):
     """Bon de réception fournisseur — alimente le stock à la validation."""
 
-    number: Mapped[str] = MappedColumn(String(30), unique=True, index=True)
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id", "number", name="uq_purchase_reception_company_number"
+        ),
+    )
+
+    number: Mapped[str] = MappedColumn(String(30), index=True)
     order_id: Mapped[int] = mapped_column(
         ForeignKey("purchase_orders.id", ondelete="RESTRICT"), nullable=False, index=True
     )
@@ -270,7 +288,13 @@ class PurchaseReceptionLine(Base, TenantMixin, AgencyMixin):
 class SupplierInvoice(Base, TenantMixin, AgencyMixin):
     """Facture fournisseur — rapprochée avec BC et BR (3 voies)."""
 
-    reference: Mapped[str] = MappedColumn(String(30), unique=True, index=True)
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id", "reference", name="uq_supplier_invoice_company_reference"
+        ),
+    )
+
+    reference: Mapped[str] = MappedColumn(String(30), index=True)
     supplier_invoice_number: Mapped[str | None] = MappedColumn(String(50))  # n° éditeur
     supplier_id: Mapped[int] = mapped_column(
         ForeignKey("partners.id", ondelete="RESTRICT"), nullable=False, index=True

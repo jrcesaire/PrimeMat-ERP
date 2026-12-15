@@ -381,7 +381,9 @@ class SupplierInvoicePay(BaseModel):
 
     amount: float = Field(gt=0)
     payment_date: date | None = None
-    method: Literal["cash", "bank_transfer", "check", "mobile_money"] = "cash"
+    method: Literal["cash", "bank_transfer", "check", "mobile_money"] = (
+        "bank_transfer"
+    )
 
 
 class PosPurchaseCreate(BaseModel):
