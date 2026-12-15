@@ -18,6 +18,9 @@ from app.modules.payroll.services.compliance_service import PayrollComplianceSer
 from app.modules.payroll.services.declaration_service import (
     PayrollDeclarationService,
 )
+from app.modules.payroll.services.declaration_snapshot_service import (
+    DeclarationSnapshotService,
+)
 from app.modules.payroll.services.declaration_status_service import (
     DeclarationStatusService,
 )
@@ -665,25 +668,6 @@ async def dgi_declaration_excel(
     return await _excel("dgi", _load_dgi, user.company_id, period_id)
 
 
-async def _monthly_amount(
-    session: SessionDep, company_id: int, period_id: int, declaration_type: str
-) -> float:
-    service = PayrollDeclarationService(session)
-    if declaration_type == "its":
-        data = await service.its_declaration(company_id, period_id)
-        return float(data.get("total_its") or 0)
-    method = {
-        "cnps": service.cnps_bordereau,
-        "cmu": service.cmu_declaration,
-        "fdfp": service.fdfp_declaration,
-        "dgi": service.dgi_declaration,
-    }.get(declaration_type)
-    if method is None:
-        raise ValueError(f"Type de déclaration inconnu : {declaration_type}")
-    data = await method(company_id, period_id)
-    return float(data.get("grand_total") or 0)
-
-
 @router.get("/declarations/{declaration_type}/status")
 async def declaration_status(
     declaration_type: str,
@@ -710,19 +694,30 @@ async def update_declaration_status(
 ):
     """Fait avancer une déclaration (généré → déposé → payé)."""
     try:
-        amount = payload.amount
-        if amount is None:
-            amount = await _monthly_amount(
-                session, user.company_id, period_id, declaration_type
-            )
         return await DeclarationStatusService(session).set_status(
             user.company_id,
             declaration_type,
             period_id,
             payload.status,
             reference=payload.reference,
-            amount=amount,
+            amount=payload.amount,
             notes=payload.notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@router.get("/declarations/{declaration_type}/snapshot")
+async def declaration_snapshot(
+    declaration_type: str,
+    period_id: int,
+    session: SessionDep,
+    user: User = Depends(require_permission("report", "view")),
+):
+    """Contenu figé d'une déclaration au moment de sa génération."""
+    try:
+        return await DeclarationSnapshotService(session).get(
+            user.company_id, declaration_type, period_id
         )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))

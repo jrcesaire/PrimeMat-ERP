@@ -13,6 +13,7 @@ import {
   useCnpsDeclaration,
   useDgiDeclaration,
   useDeclarationStatus,
+  useDeclarationSnapshot,
   useFdfpDeclaration,
   useItsDeclaration,
   usePayrollPeriods,
@@ -41,6 +42,7 @@ export default function DeclarationsPage() {
   const { data: fdfp } = useFdfpDeclaration(periodId);
   const { data: dgi } = useDgiDeclaration(periodId);
   const { data: status } = useDeclarationStatus(tab, periodId);
+  const { data: snapshot } = useDeclarationSnapshot(tab, periodId);
   const updateStatus = useUpdateDeclarationStatus();
 
   const statusLabels = {
@@ -134,6 +136,14 @@ export default function DeclarationsPage() {
           <div>
             <p className="text-small text-muted">Statut de la déclaration {tab.toUpperCase()}</p>
             <p className="text-body font-semibold">{statusLabels[status.status]}</p>
+            {status.line_count > 0 && (
+              <p className="text-small text-muted">
+                {status.line_count} ligne(s) figée(s)
+                {status.generated_at
+                  ? ` le ${new Date(status.generated_at).toLocaleString("fr-FR")}`
+                  : ""}
+              </p>
+            )}
             {status.reference && (
               <p className="text-small text-muted">Référence : {status.reference}</p>
             )}
@@ -153,6 +163,48 @@ export default function DeclarationsPage() {
               Marquer « {statusLabels[next]} »
             </Button>
           )}
+        </Card>
+      )}
+
+      {snapshot && snapshot.line_count > 0 && (
+        <Card className="p-0">
+          <details>
+            <summary className="cursor-pointer px-5 py-3 text-body font-semibold">
+              Détail figé — {snapshot.line_count} ligne(s)
+            </summary>
+            <div className="overflow-x-auto border-t border-line">
+              <table className="w-full text-body">
+                <thead className="bg-subtle text-left text-micro uppercase tracking-[0.06em] text-muted">
+                  <tr>
+                    <th className="px-4 py-2">Code</th>
+                    <th className="px-4 py-2">Libellé</th>
+                    <th className="px-4 py-2 text-right">Base</th>
+                    <th className="px-4 py-2 text-right">Part salariale</th>
+                    <th className="px-4 py-2 text-right">Part patronale</th>
+                    <th className="px-4 py-2 text-right">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {snapshot.lines.map((line) => (
+                    <tr key={line.id} className="border-t border-line">
+                      <td className="px-4 py-2">{line.code || "—"}</td>
+                      <td className="px-4 py-2">{line.label || "—"}</td>
+                      <td className="px-4 py-2 text-right">{formatCurrency(line.base)}</td>
+                      <td className="px-4 py-2 text-right">
+                        {formatCurrency(line.employee_amount)}
+                      </td>
+                      <td className="px-4 py-2 text-right">
+                        {formatCurrency(line.employer_amount)}
+                      </td>
+                      <td className="px-4 py-2 text-right font-semibold">
+                        {formatCurrency(line.amount)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
         </Card>
       )}
 

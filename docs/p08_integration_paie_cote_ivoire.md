@@ -3,7 +3,7 @@
 **Projet :** PrimeMAT ERP  
 **Objet :** recherche des règles ivoiriennes, analyse d'écart et méthode d'intégration de la CMU, du FDFP, de l'État 301 et de la DISA/DASC dans le module Paie.  
 **Date :** 15/12/2026  
-**Statut :** recherche validée — développement P-08.1 à P-08.3 en cours.  
+**Statut :** recherche validée — P-08.1 à P-08.5 livrés ; P-08.6 (validation experte) en cours.
 **Périmètre :** salariés du secteur privé ivoirien, paie mensuelle, personnel local et expatrié, entreprises de droit ivoirien.  
 **Hors périmètre :** droit du travail (congés, préavis, licenciement), conventions collectives, plan de formation FDFP, paie publique, télédéclaration via API.
 
@@ -1264,12 +1264,12 @@ C 521000 (banque) ou 571000 (caisse)
 |---|---|---|
 | P-08.1 | **Livré** | Tables `payroll_parameter_sets` / `payroll_parameters`, seed `ci_2026.json`, service versionné, API, écran Paramètres |
 | P-08.2 | **Livré** | Assiettes séparées, CNPS par branche, CMU, contribution nationale, FDFP, CE expatrié, comptabilisation ventilée |
-| P-08.3 | **Partiel** | Déclarations CNPS/ITS/CMU/FDFP/DGI, exports PDF/Excel, statuts généré/déposé/payé ; lignes de déclaration non persistées |
+| P-08.3 | **Livré** | Déclarations CNPS/ITS/CMU/FDFP/DGI, exports PDF/Excel, statuts généré/déposé/payé et lignes figées dans `payroll_declaration_lines` au moment de la génération |
 | P-08.4 | **Livré** | Régularisation ITS, État 301, DISA, DASC : JSON, écran annuel, exports PDF/Excel ; méthode ITS à valider avec la DGI |
 | P-08.5 | **Livré** | Dashboard conformité (alertes CNPS/CMU/AT, échéances CNPS/DGI) sur le hub Paie |
 | P-08.6 | **En cours** | 196 tests backend, 94 contrôles Paie, test de versionnement OK ; validation experte à faire |
 
-**Prochaine étape recommandée :** faire valider les taux, les comptes, la méthode de régularisation ITS et un mois témoin par l'expert paie ; exécuter ensuite la migration PostgreSQL et la sauvegarde/restauration sur le serveur de dev.
+**Prochaine étape recommandée :** faire valider les taux, les comptes, la méthode de régularisation ITS et un mois témoin par l'expert paie ; implémenter les formats officiels DISA/DASC si la CNPS les exige, puis valider la restauration PostgreSQL sur une base cible.
 
 ---
 

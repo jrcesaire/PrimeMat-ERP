@@ -2001,8 +2001,31 @@ export interface PayrollDeclarationStatus {
   status: "draft" | "generated" | "filed" | "paid";
   reference?: string | null;
   amount: number;
+  employee_count: number;
+  generated_at?: string | null;
   filed_at?: string | null;
   paid_at?: string | null;
   notes?: string | null;
+  line_count: number;
+}
+
+export interface PayrollDeclarationLine {
+  id: number;
+  employee_id?: number | null;
+  line_type: string;
+  code?: string | null;
+  label?: string | null;
+  category?: string | null;
+  base: number;
+  employee_amount: number;
+  employer_amount: number;
+  amount: number;
+  quantity: number;
+  sort_order: number;
+  payload?: Record<string, unknown> | null;
+}
+
+export interface PayrollDeclarationSnapshot extends PayrollDeclarationStatus {
+  lines: PayrollDeclarationLine[];
 }
 

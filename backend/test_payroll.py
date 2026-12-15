@@ -385,6 +385,9 @@ async def test_declarations(session, company, structure):
     from app.modules.payroll.services.declaration_service import (
         PayrollDeclarationService,
     )
+    from app.modules.payroll.services.declaration_snapshot_service import (
+        DeclarationSnapshotService,
+    )
     from app.modules.payroll.services.declaration_status_service import (
         DeclarationStatusService,
     )
@@ -496,6 +499,36 @@ async def test_declarations(session, company, structure):
         company.id, "cnps", period.id, "generated"
     )
     check("Statut déclaration : généré", generated["status"] == "generated")
+    check("Statut déclaration : lignes figées", generated["line_count"] == 4)
+    check("Statut déclaration : date de génération", bool(generated["generated_at"]))
+
+    snapshot = await DeclarationSnapshotService(session).get(
+        company.id, "cnps", period.id
+    )
+    check("Snapshot CNPS : 4 lignes", snapshot["line_count"] == 4)
+    check(
+        "Snapshot CNPS : total = 257 812,50",
+        near(sum(line["amount"] for line in snapshot["lines"]), 257_812.5),
+    )
+    generated_at = generated["generated_at"]
+    again = await status_service.set_status(
+        company.id, "cnps", period.id, "generated"
+    )
+    check(
+        "Snapshot CNPS : non régénéré",
+        again["generated_at"] == generated_at and again["line_count"] == 4,
+    )
+
+    expected_lines = {"its": 1, "cmu": 1, "fdfp": 2, "dgi": 4}
+    for declaration_type, expected in expected_lines.items():
+        result = await status_service.set_status(
+            company.id, declaration_type, period.id, "generated"
+        )
+        check(
+            f"Snapshot {declaration_type.upper()} : {expected} ligne(s)",
+            result["line_count"] == expected,
+        )
+
     filed = await status_service.set_status(company.id, "cnps", period.id, "filed")
     check("Statut déclaration : déposé", filed["status"] == "filed")
     check("Statut déclaration : date de dépôt", bool(filed["filed_at"]))

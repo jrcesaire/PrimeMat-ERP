@@ -18,6 +18,7 @@ import {
   PayrollEmployee,
   PayrollEmployeeCreate,
   PayrollCompliance,
+  PayrollDeclarationSnapshot,
   PayrollDeclarationStatus,
   PayrollPayslip,
   PayrollPeriod,
@@ -44,6 +45,7 @@ export const PAYROLL_KEYS = {
   itsRegularization: "payroll-its-regularization",
   compliance: "payroll-compliance",
   declarationStatus: "payroll-declaration-status",
+  declarationSnapshot: "payroll-declaration-snapshot",
 };
 
 // --- Employés ------------------------------------------------------- #
@@ -501,6 +503,24 @@ export function useDeclarationStatus(
   });
 }
 
+export function useDeclarationSnapshot(
+  declarationType: "cnps" | "its" | "cmu" | "fdfp" | "dgi",
+  periodId: number | null,
+) {
+  return useQuery({
+    queryKey: [PAYROLL_KEYS.declarationSnapshot, declarationType, periodId],
+    enabled: periodId != null,
+    queryFn: async (): Promise<PayrollDeclarationSnapshot> => {
+      const res = await apiClient.get(
+        `/payroll/declarations/${declarationType}/snapshot`,
+        { params: { period_id: periodId } },
+      );
+      return res.data;
+    },
+  });
+}
+
+
 export function useUpdateDeclarationStatus() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -524,6 +544,7 @@ export function useUpdateDeclarationStatus() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [PAYROLL_KEYS.declarationStatus] });
+      queryClient.invalidateQueries({ queryKey: [PAYROLL_KEYS.declarationSnapshot] });
       queryClient.invalidateQueries({ queryKey: [PAYROLL_KEYS.compliance] });
     },
   });
