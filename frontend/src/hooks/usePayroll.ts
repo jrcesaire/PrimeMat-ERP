@@ -9,9 +9,12 @@ import { apiClient } from "@/lib/api/client";
 import {
   CmuDeclaration,
   CnpsDeclaration,
+  DascDeclaration,
   DgiDeclaration,
+  DisaDeclaration,
   FdfpDeclaration,
   ItsDeclaration,
+  ItsRegularization,
   PayrollEmployee,
   PayrollEmployeeCreate,
   PayrollPayslip,
@@ -19,6 +22,7 @@ import {
   PayrollRun,
   PayrollSettings,
   PayrollStructure,
+  State301Declaration,
 } from "@/lib/types";
 
 export const PAYROLL_KEYS = {
@@ -32,6 +36,10 @@ export const PAYROLL_KEYS = {
   cmu: "payroll-cmu",
   fdfp: "payroll-fdfp",
   dgi: "payroll-dgi",
+  disa: "payroll-disa",
+  dasc: "payroll-dasc",
+  state301: "payroll-state301",
+  itsRegularization: "payroll-its-regularization",
 };
 
 // --- Employés ------------------------------------------------------- #
@@ -405,6 +413,56 @@ export function useDgiDeclaration(periodId: number | null) {
       const res = await apiClient.get("/payroll/declarations/dgi", {
         params: { period_id: periodId },
       });
+      return res.data;
+    },
+  });
+}
+
+
+export function useDisaDeclaration(year: number) {
+  return useQuery({
+    queryKey: [PAYROLL_KEYS.disa, year],
+    queryFn: async (): Promise<DisaDeclaration> => {
+      const res = await apiClient.get("/payroll/declarations/annual/disa", {
+        params: { year },
+      });
+      return res.data;
+    },
+  });
+}
+
+export function useDascDeclaration(year: number) {
+  return useQuery({
+    queryKey: [PAYROLL_KEYS.dasc, year],
+    queryFn: async (): Promise<DascDeclaration> => {
+      const res = await apiClient.get("/payroll/declarations/annual/dasc", {
+        params: { year },
+      });
+      return res.data;
+    },
+  });
+}
+
+export function useState301Declaration(year: number) {
+  return useQuery({
+    queryKey: [PAYROLL_KEYS.state301, year],
+    queryFn: async (): Promise<State301Declaration> => {
+      const res = await apiClient.get("/payroll/declarations/annual/state-301", {
+        params: { year },
+      });
+      return res.data;
+    },
+  });
+}
+
+export function useItsRegularization(year: number) {
+  return useQuery({
+    queryKey: [PAYROLL_KEYS.itsRegularization, year],
+    queryFn: async (): Promise<ItsRegularization> => {
+      const res = await apiClient.get(
+        "/payroll/declarations/annual/its-regularization",
+        { params: { year } },
+      );
       return res.data;
     },
   });

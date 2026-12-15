@@ -10,6 +10,9 @@ from fastapi.responses import StreamingResponse
 from app.api.deps import SessionDep
 from app.core.dependencies.permissions import require_permission
 from app.core.models.user import User
+from app.modules.payroll.services.annual_declaration_service import (
+    AnnualPayrollDeclarationService,
+)
 from app.modules.payroll.services.declaration_service import (
     PayrollDeclarationService,
 )
@@ -126,6 +129,66 @@ async def dgi_declaration(
     try:
         return await PayrollDeclarationService(session).dgi_declaration(
             user.company_id, period_id
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@router.get("/declarations/annual/disa")
+async def annual_disa(
+    year: int,
+    session: SessionDep,
+    user: User = Depends(require_permission("report", "view")),
+):
+    """DISA — déclaration individuelle des salaires annuels."""
+    try:
+        return await AnnualPayrollDeclarationService(session).disa(
+            user.company_id, year
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@router.get("/declarations/annual/dasc")
+async def annual_dasc(
+    year: int,
+    session: SessionDep,
+    user: User = Depends(require_permission("report", "view")),
+):
+    """DASC — régularisation annuelle des cotisations CNPS."""
+    try:
+        return await AnnualPayrollDeclarationService(session).dasc(
+            user.company_id, year
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@router.get("/declarations/annual/state-301")
+async def annual_state_301(
+    year: int,
+    session: SessionDep,
+    user: User = Depends(require_permission("report", "view")),
+):
+    """État 301 — rémunérations et ITS annuels par salarié."""
+    try:
+        return await AnnualPayrollDeclarationService(session).state_301(
+            user.company_id, year
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@router.get("/declarations/annual/its-regularization")
+async def annual_its_regularization(
+    year: int,
+    session: SessionDep,
+    user: User = Depends(require_permission("report", "view")),
+):
+    """Régularisation annuelle de l'ITS."""
+    try:
+        return await AnnualPayrollDeclarationService(session).its_regularization(
+            user.company_id, year
         )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))

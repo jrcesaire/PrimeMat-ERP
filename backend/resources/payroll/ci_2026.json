@@ -16,6 +16,7 @@
   "ricf_per_half_part": 5500,
   "max_tax_parts": 5,
   "transport_exempt": 30000,
+  "state_301_threshold": 235000,
   "its_brackets": [
     {"up_to": 75000, "rate": 0},
     {"up_to": 240000, "rate": 16},

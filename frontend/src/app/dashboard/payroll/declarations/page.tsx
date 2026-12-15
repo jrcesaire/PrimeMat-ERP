@@ -4,6 +4,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
@@ -91,6 +92,15 @@ export default function DeclarationsPage() {
             {item.label}
           </button>
         ))}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Link
+          href="/dashboard/payroll/declarations/annual"
+          className="rounded-control border border-line px-4 py-2 text-body text-muted hover:text-ink"
+        >
+          Déclarations annuelles (DISA, DASC, État 301)
+        </Link>
       </div>
 
       {tab === "cnps" && cnps && (

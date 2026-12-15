@@ -1890,3 +1890,89 @@ export interface DgiDeclaration {
   }[];
 }
 
+export interface DisaDeclaration {
+  year: number;
+  employee_count: number;
+  totals: {
+    gross_annual: number;
+    retirement_base: number;
+    other_branches_base: number;
+  };
+  lines: {
+    employee_id: number;
+    employee: string;
+    cnps_number?: string | null;
+    birth_year?: number | null;
+    hire_date?: string | null;
+    departure_date?: string | null;
+    salary_type: string;
+    months_worked: number;
+    days_worked: number;
+    gross_annual: number;
+    retirement_base: number;
+    other_branches_base: number;
+    branches: string;
+  }[];
+}
+
+export interface DascDeclaration {
+  year: number;
+  employee_count: number;
+  total_i_declared: number;
+  total_ii_paid: number;
+  total_iii_due: number;
+  total_iv_regularization: number;
+  total_v_balance: number;
+  amount_due: number;
+  note: string;
+  detail: Record<string, number>;
+}
+
+export interface State301Declaration {
+  year: number;
+  threshold: number;
+  employee_count: number;
+  lines: {
+    employee_id: number;
+    last_name: string;
+    first_name: string;
+    job_title?: string | null;
+    address?: string | null;
+    cnps_number?: string | null;
+    period: string;
+    children: number;
+    gross_before_retirement: number;
+    gross_after_retirement: number;
+    its_withheld: number;
+  }[];
+  departed: {
+    employee_id: number;
+    employee: string;
+    departure_date: string;
+    salary: number;
+    notice_days?: number | null;
+    leave_days?: number | null;
+    termination_nature: string;
+    termination_amount: number;
+  }[];
+}
+
+export interface ItsRegularization {
+  year: number;
+  method: string;
+  employee_count: number;
+  total_withheld: number;
+  total_due: number;
+  total_adjustment: number;
+  lines: {
+    employee_id: number;
+    employee: string;
+    parts: number;
+    months: number;
+    gross_annual: number;
+    its_withheld: number;
+    its_due: number;
+    adjustment: number;
+  }[];
+}
+

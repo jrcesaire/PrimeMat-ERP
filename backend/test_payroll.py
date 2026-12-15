@@ -376,6 +376,9 @@ async def test_declarations(session, company, structure):
 
     from app.modules.payroll.models.period import PayrollPeriod
     from app.modules.payroll.models.payslip import Payslip
+    from app.modules.payroll.services.annual_declaration_service import (
+        AnnualPayrollDeclarationService,
+    )
     from app.modules.payroll.services.declaration_service import (
         PayrollDeclarationService,
     )
@@ -428,6 +431,45 @@ async def test_declarations(session, company, structure):
         dgi["apprenticeship"] + dgi["training"], 28_800
     ))
     check("DGI : total 423 400", near(dgi["grand_total"], 423_400))
+
+    annual = AnnualPayrollDeclarationService(session)
+    disa = await annual.disa(company.id, 2026)
+    check("DISA : 1 salarié", disa["employee_count"] == 1)
+    check("DISA : brut annuel 1 800 000", near(disa["totals"]["gross_annual"], 1_800_000))
+    check("DISA : base retraite 1 800 000", near(
+        disa["totals"]["retirement_base"], 1_800_000
+    ))
+    check("DISA : base PF/AT/AM 75 000", near(
+        disa["totals"]["other_branches_base"], 75_000
+    ))
+
+    dasc = await annual.dasc(company.id, 2026)
+    check("DASC : total III = 257 812,50", near(dasc["total_iii_due"], 257_812.5))
+    check("DASC : régularisation nulle", near(dasc["total_iv_regularization"], 0))
+    check("DASC : solde = 257 812,50", near(dasc["amount_due"], 257_812.5))
+
+    state = await annual.state_301(company.id, 2026)
+    check("État 301 : 1 salarié déclaré", state["employee_count"] == 1)
+    check("État 301 : brut avant retraite", near(
+        state["lines"][0]["gross_before_retirement"], 1_800_000
+    ))
+    check("État 301 : brut après retraite", near(
+        state["lines"][0]["gross_after_retirement"], 1_686_600
+    ))
+    check("État 301 : ITS retenu 373 000", near(
+        state["lines"][0]["its_withheld"], 373_000
+    ))
+
+    regularization = await annual.its_regularization(company.id, 2026)
+    check("Régularisation ITS : retenu 373 000", near(
+        regularization["total_withheld"], 373_000
+    ))
+    check("Régularisation ITS : dû 373 000", near(
+        regularization["total_due"], 373_000
+    ))
+    check("Régularisation ITS : ajustement nul", near(
+        regularization["total_adjustment"], 0
+    ))
 
 
 async def test_workflow_and_posting(session, company, structure):
