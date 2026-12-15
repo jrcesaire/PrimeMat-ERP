@@ -256,6 +256,7 @@ class StockService:
                         StockReservation.status == "active",
                         StockReservation.order_id == delivery.order_id,
                         StockLevel.product_id == product_id,
+                        StockLevel.company_id == delivery.company_id,
                     )
                     .order_by(StockReservation.id)
                 )
@@ -383,6 +384,7 @@ class StockService:
                 select(StockLevel)
                 .where(
                     StockLevel.product_id == product_id,
+                    StockLevel.company_id == delivery.company_id,
                     StockLevel.quantity_on_hand > 0,
                 )
                 .order_by(StockLevel.id)

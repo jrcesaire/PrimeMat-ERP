@@ -947,7 +947,7 @@ Les sept corrections logicielles P0 ont été implémentées, couvertes par des 
 
 | Constat | Correctif livré | Fichiers clés | Test de non-régression |
 |---|---|---|---|
-| **V-01** Stock jamais consommé | Sortie de stock à la première validation `delivered`/`completed` : réservations consommées, mouvements `outbound`, idempotence par `stock_consumed_at` | `stock_service.py`, `delivery_service.py`, `delivery.py` | `tests/test_delivery_stock.py` |
+| **V-01** Stock jamais consommé | Sortie de stock à la première validation `delivered`/`completed` : réservations consommées, mouvements `outbound`, idempotence par `stock_consumed_at`, filtrage `company_id` des niveaux | `stock_service.py`, `delivery_service.py`, `delivery.py` | `tests/test_delivery_stock.py` |
 | **F-01** Numérotation entreprise 1 | Entreprise résolue depuis le contexte (ou `company_id` explicite) ; repli mono-entreprise ; contrainte `(company_id, model, agency_id)` **et** unicité documentaire `(company_id, reference)` (migration `company_scoped_refs_20261215`) | `sequence_service.py`, `sequence.py`, modèles de documents, migrations | `tests/test_sequence_company.py` (deux entreprises, même `FAC-000001`, insertion réelle) |
 | **F-02** Brouillons comptés comme facturés | Brouillons et proformas exclus du « déjà facturé » et de la liste des commandes facturables | `invoice_service.py` | `tests/test_billable_orders.py` (contrat mis à jour) |
 | **C-01** Règlements fournisseurs partiels | Nouvelle entité `SupplierPayment` : une écriture `D 401 / C 5xx` par décaissement | `purchases/models/__init__.py`, `supplier_invoice_service.py`, `posting_service.py`, migration | `tests/test_supplier_payment_posting.py` |
