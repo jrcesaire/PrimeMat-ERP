@@ -75,7 +75,13 @@ class PaymentService:
         stmt = apply_search(stmt, [Payment.reference], q)
         return int((await self.session.execute(count_query(stmt))).scalar_one())
 
-    async def create_payment(self, data: PaymentCreate) -> Payment:
+    async def create_payment(
+        self,
+        data: PaymentCreate,
+        *,
+        commit: bool = True,
+        plan_delivery: bool = True,
+    ) -> Payment:
         method = data.method or PaymentMethod.CASH.value
         direction = data.direction or "in"
         is_receipt = direction == "in"
@@ -116,6 +122,11 @@ class PaymentService:
 
             invoice = await self.session.get(Invoice, data.invoice_id)
             if invoice is not None:
+                if invoice.partner_id != data.partner_id:
+                    raise ValueError(
+                        "Le client du paiement ne correspond pas au client "
+                        "de la facture."
+                    )
                 if invoice.status == InvoiceStatus.CANCELLED.value:
                     raise ValueError(
                         "Impossible d'encaisser une facture annulée"
@@ -177,14 +188,17 @@ class PaymentService:
             await self.session.rollback()
             raise
 
-        await self.session.commit()
+        if commit:
+            await self.session.commit()
+        else:
+            await self.session.flush()
         await self.session.refresh(payment)
 
         # Livraison planifiée : le **premier** encaissement rattaché à une
         # facture (acompte) programme la livraison à 72 h. Les paiements
         # suivants ne déplacent plus l'échéance — le solde est souvent réglé à
         # la livraison.
-        if is_receipt and payment.invoice_id:
+        if commit and plan_delivery and is_receipt and payment.invoice_id:
             await self._plan_delivery(payment)
 
         return payment
@@ -368,6 +382,11 @@ class PaymentService:
                 raise ValueError(
                     "Facture liée introuvable — elle a été supprimée. "
                     "Supprimez ce paiement pour lever l'incohérence."
+                )
+            if payment.partner_id is not None and invoice.partner_id != payment.partner_id:
+                raise ValueError(
+                    "Le client du paiement ne correspond pas au client "
+                    "de la facture."
                 )
             if invoice.status == InvoiceStatus.CANCELLED.value:
                 raise ValueError("Impossible d'encaisser une facture annulée")

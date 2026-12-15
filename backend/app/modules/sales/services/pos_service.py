@@ -100,80 +100,93 @@ class PosService:
                     company_id,
                 )
 
-        # 1) Commande client (mode pos)
-        order = await self.orders_.create_order(
-            data.to_sales_order_create(partner_id)
-        )
-
-        # Rattacher la commande à la session de caisse active.
-        if pos_session is not None:
-            order.pos_session_id = pos_session.id
-            await self.session.flush()
-
-        # 2) Sortie de stock immédiate (produits non gérés au ml)
-        from app.modules.stock.services.stock_service import StockService
-
-        stock_service = StockService(self.session)
-        from app.modules.stock.models.inventory import Warehouse
-        from sqlalchemy import select
-
-        warehouse_id = data.warehouse_id
-        if not warehouse_id:
-            result = await self.session.execute(
-                select(Warehouse).order_by(Warehouse.id).limit(1)
+        try:
+            # 1) Commande client (mode pos), sans commit : la vente comptoir
+            #    doit être une seule unité de travail.
+            order = await self.orders_.create_order(
+                data.to_sales_order_create(partner_id), commit=False
             )
-            wh = result.scalar_one_or_none()
-            warehouse_id = wh.id if wh else None
 
-        if warehouse_id:
-            from app.modules.stock.models.inventory import StockMovement  # noqa: F401
+            if pos_session is not None:
+                order.pos_session_id = pos_session.id
+                await self.session.flush()
 
-            for line in order.lines:
-                if line.product_id and not line.sell_by_length:
-                    await stock_service.record_movement(
-                        movement_type="outbound",
-                        warehouse_id=warehouse_id,
-                        product_id=line.product_id,
-                        quantity=float(line.quantity_ordered),
-                        reference_document="POS",
-                        reference_id=order.id,
-                        notes=f"Vente comptoir {order.reference}",
-                    )
-
-        order.status = "confirmed"
-        await self.session.commit()
-
-        # 3) Facture (comptabilisée immédiatement — vente au comptoir finalisée)
-        #    + paiement (le contrôle sur-paiement S-7 s'applique normalement).
-        invoice = await InvoiceService(self.session).create_from_order(
-            order.id, post=True
-        )
-        payment = None
-        total = float(order.amount_total or 0)
-        received = float(data.amount or 0)
-        change = 0.0
-        if received > 0:
-            # Caisse : le client doit couvrir le total — aucun sous-paiement.
-            if received + 1e-6 < total:
+            total = float(order.amount_total or 0)
+            received = float(data.amount or 0)
+            if received > 0 and received + 1e-6 < total:
                 raise ValueError(
                     f"Montant reçu insuffisant : reçu {received:.2f} "
                     f"< total {total:.2f}"
                 )
-            # Monnaie rendue = reçu − total (toujours ≥ 0 après le contrôle).
-            change = max(0.0, received - total)
-            from app.modules.payments.schemas import PaymentCreate
-            from app.modules.payments.services.payment_service import PaymentService
+            change = max(0.0, received - total) if received > 0 else 0.0
 
-            payment_data = PaymentCreate(
-                partner_id=partner_id,
-                invoice_id=invoice.id,
-                amount=total,  # appliqué = total (contrôle S-7 au montant exact)
-                change_amount=change,
-                method=data.method or "cash",
-                direction="in",
-                notes=f"Vente comptoir {order.reference}",
+            # 2) Sortie de stock immédiate, dans la même transaction.
+            from app.modules.stock.services.stock_service import StockService
+
+            stock_service = StockService(self.session)
+            from app.modules.stock.models.inventory import Warehouse
+            from sqlalchemy import select
+
+            warehouse_id = data.warehouse_id
+            if not warehouse_id:
+                result = await self.session.execute(
+                    select(Warehouse).order_by(Warehouse.id).limit(1)
+                )
+                wh = result.scalar_one_or_none()
+                warehouse_id = wh.id if wh else None
+
+            if warehouse_id:
+                for line in order.lines:
+                    if not line.product_id:
+                        continue
+                    # Une ligne vendue au mètre sort la longueur totale, pas
+                    # le nombre de pièces.
+                    quantity = (
+                        float(line.total_length or 0)
+                        if line.sell_by_length
+                        else float(line.quantity_ordered or 0)
+                    )
+                    if quantity <= 0:
+                        continue
+                    await stock_service.record_movement(
+                        movement_type="outbound",
+                        warehouse_id=warehouse_id,
+                        product_id=line.product_id,
+                        quantity=quantity,
+                        reference_document="POS",
+                        reference_id=order.id,
+                        notes=f"Vente comptoir {order.reference}",
+                        commit=False,
+                    )
+
+            order.status = "confirmed"
+            await self.session.flush()
+
+            # 3) Facture comptabilisée et paiement, sans commit intermédiaire.
+            invoice = await InvoiceService(self.session).create_from_order(
+                order.id, post=True, commit=False
             )
-            payment = await PaymentService(self.session).create_payment(payment_data)
+            payment = None
+            if received > 0:
+                from app.modules.payments.schemas import PaymentCreate
+
+                payment_data = PaymentCreate(
+                    partner_id=partner_id,
+                    invoice_id=invoice.id,
+                    amount=total,
+                    change_amount=change,
+                    method=data.method or "cash",
+                    direction="in",
+                    notes=f"Vente comptoir {order.reference}",
+                )
+                payment = await PaymentService(self.session).create_payment(
+                    payment_data, commit=False, plan_delivery=False
+                )
+
+            await self.session.commit()
+        except Exception:
+            await self.session.rollback()
+            raise
 
         return {
             "order_id": order.id,

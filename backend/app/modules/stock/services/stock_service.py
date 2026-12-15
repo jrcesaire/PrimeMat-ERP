@@ -77,6 +77,8 @@ class StockService:
         quantity: float,
         warehouse_id: int,
         order_id: int | None = None,
+        *,
+        commit: bool = True,
     ) -> float:
         """
         Réserve du stock pour une commande. Retourne la quantité réservée.
@@ -98,7 +100,8 @@ class StockService:
             company_id=level.company_id,
         )
         self.session.add(reservation)
-        await self.session.commit()
+        if commit:
+            await self.session.commit()
 
         await event_bus.emit("inventory.stock.reserved", {
             "product_id": product_id,
@@ -108,7 +111,12 @@ class StockService:
         return to_reserve
 
     async def release(
-        self, product_id: int, quantity: float, order_id: int | None = None
+        self,
+        product_id: int,
+        quantity: float,
+        order_id: int | None = None,
+        *,
+        commit: bool = True,
     ) -> float:
         """Libère une réservation. Émet ``inventory.stock.released``."""
         stmt = select(StockReservation).where(
@@ -132,7 +140,8 @@ class StockService:
                 )
             released += take
             remaining -= take
-        await self.session.commit()
+        if commit:
+            await self.session.commit()
 
         if released > 0:
             await event_bus.emit("inventory.stock.released", {
@@ -147,6 +156,8 @@ class StockService:
         product_id: int,
         quantity: float,
         order_id: int | None = None,
+        *,
+        commit: bool = True,
     ) -> float:
         """
         Réserve ``quantity`` en parcourant les entrepôts disposant de stock.
@@ -178,7 +189,8 @@ class StockService:
             reserved_total += take
             remaining -= take
         if reserved_total > 0:
-            await self.session.commit()
+            if commit:
+                await self.session.commit()
             await event_bus.emit("inventory.stock.reserved", {
                 "product_id": product_id,
                 "quantity": reserved_total,
@@ -514,6 +526,9 @@ class StockService:
         reference_document: str | None = None,
         reference_id: int | None = None,
         notes: str | None = None,
+        *,
+        allow_negative: bool = False,
+        commit: bool = True,
     ) -> StockMovement:
         """
         Enregistre un mouvement et met à jour les niveaux de stock.
@@ -526,6 +541,9 @@ class StockService:
         """
         from app.shared.enums import StockMovementType
         from app.modules.stock.models.inventory import Warehouse
+
+        if movement_type != StockMovementType.ADJUSTMENT.value and quantity <= 0:
+            raise ValueError("La quantité du mouvement doit être strictement positive.")
 
         # Le mouvement hérite du tenant de l'entrepôt
         warehouse = await self.session.get(Warehouse, warehouse_id)
@@ -554,13 +572,27 @@ class StockService:
                 level.unit_cost = unit_cost
         elif movement_type == StockMovementType.OUTBOUND.value:
             level = await self._get_level(warehouse_id, product_id, company_id)
-            level.quantity_on_hand = float(level.quantity_on_hand) - quantity
+            new_qty = float(level.quantity_on_hand) - quantity
+            if new_qty < -1e-9 and not allow_negative:
+                raise ValueError(
+                    f"Stock insuffisant pour le produit {product_id} : "
+                    f"disponible {float(level.quantity_on_hand):.2f}, "
+                    f"sortie demandée {quantity:.2f}."
+                )
+            level.quantity_on_hand = new_qty
         elif (
             movement_type == StockMovementType.TRANSFER.value
             and target_warehouse_id
         ):
             src = await self._get_level(warehouse_id, product_id, company_id)
-            src.quantity_on_hand = float(src.quantity_on_hand) - quantity
+            new_qty = float(src.quantity_on_hand) - quantity
+            if new_qty < -1e-9 and not allow_negative:
+                raise ValueError(
+                    f"Stock insuffisant pour le transfert du produit {product_id} : "
+                    f"disponible {float(src.quantity_on_hand):.2f}, "
+                    f"quantité demandée {quantity:.2f}."
+                )
+            src.quantity_on_hand = new_qty
             dst = await self._get_level(target_warehouse_id, product_id, company_id)
             dst.quantity_on_hand = float(dst.quantity_on_hand) + quantity
         elif movement_type == StockMovementType.ADJUSTMENT.value:
@@ -571,12 +603,20 @@ class StockService:
             StockMovementType.DAMAGE.value,
         ):
             level = await self._get_level(warehouse_id, product_id, company_id)
-            level.quantity_on_hand = float(level.quantity_on_hand) - abs(quantity)
+            new_qty = float(level.quantity_on_hand) - abs(quantity)
+            if new_qty < -1e-9 and not allow_negative:
+                raise ValueError(
+                    f"Stock insuffisant pour la perte/avarie du produit {product_id} : "
+                    f"disponible {float(level.quantity_on_hand):.2f}, "
+                    f"quantité {abs(quantity):.2f}."
+                )
+            level.quantity_on_hand = new_qty
         elif movement_type == StockMovementType.RETURN.value:
             level = await self._get_level(warehouse_id, product_id, company_id)
             level.quantity_on_hand = float(level.quantity_on_hand) + abs(quantity)
 
-        await self.session.commit()
+        if commit:
+            await self.session.commit()
         await self.session.refresh(movement)
         return movement
 

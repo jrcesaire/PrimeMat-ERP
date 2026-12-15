@@ -1,7 +1,6 @@
 """Service Finance (mini) — dépenses."""
 from __future__ import annotations
 
-import logging
 from datetime import date
 
 from sqlalchemy import select
@@ -10,8 +9,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.services.sequence_service import SequenceService
 from app.modules.finance.models.expense import Expense
 from app.modules.finance.schemas import ExpenseCreate
-
-logger = logging.getLogger(__name__)
 
 
 class ExpenseService:
@@ -33,13 +30,17 @@ class ExpenseService:
             supplier = await self.session.get(Partner, data.supplier_id)
             company_id = supplier.company_id if supplier else company_id
 
-        reference = await self.sequences.next_value("expense", "DEP")
+        reference = await self.sequences.next_value("expense", "DEP", company_id=company_id)
+
+        amount = float(data.amount)
+        if amount <= 0:
+            raise ValueError("Le montant de la dépense doit être strictement positif.")
 
         expense = Expense(
             reference=reference,
             label=data.label,
             category=data.category,
-            amount=float(data.amount),
+            amount=amount,
             expense_date=data.expense_date or date.today(),
             payment_method=data.payment_method,
             supplier_id=data.supplier_id,
@@ -47,23 +48,20 @@ class ExpenseService:
             company_id=company_id,
         )
         self.session.add(expense)
-        await self.session.commit()
-        await self.session.refresh(expense)
+        await self.session.flush()
 
-        # Comptabilisation automatique (idempotente) — défensive
+        # Comptabilisation dans la même transaction : un échec ne doit pas
+        # laisser une dépense visible sans écriture (C-05).
         try:
             from app.modules.accounting.services.posting_service import PostingService
 
             await PostingService(self.session).post_expense(expense)
-            await self.session.commit()
-            await self.session.refresh(expense)
-        except Exception:  # pragma: no cover — défensif
-            logger.exception(
-                "Comptabilisation automatique impossible pour la dépense %s",
-                expense.reference,
-            )
+        except Exception:
             await self.session.rollback()
+            raise
 
+        await self.session.commit()
+        await self.session.refresh(expense)
         return expense
 
     async def list_expenses(self, skip: int = 0, limit: int = 100) -> list[Expense]:
