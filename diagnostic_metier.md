@@ -1,10 +1,10 @@
 # Diagnostic métier — ERP Matériaux de construction
 
-> **Périmètre évalué** : Vente, Paie & RH, Comptabilité, Facturation.
+> **Périmètre évalué** : Vente, Paie & RH, Comptabilité, Facturation, puis extension du 15/12/2026 aux modules Point de vente, Contact, Catalogue, Stock, Livraison, Paiements, Dépenses, Trésorerie et Achats.
 > **Cible** : `D:\Travail\Projets\JR\ERP Matériaux de construction`
-> **Date** : 14/12/2026 · **Version** : 1.0 · **Auteur** : Cline
+> **Date** : 15/12/2026 · **Version** : 1.1 · **Auteur** : Cline
 > **Méthode** : lecture du code backend (FastAPI / SQLAlchemy) et des écrans frontend, cartographie des services et des statuts, revue multi-lentilles « review-team » (correction, sécurité, architecture, qualité, simplicité, performance, tests) et lentilles « founder » (board, CFO, pricing, concurrence, opérations).
-> **Preuve d'exécution** : `python test_payroll.py` → **59/59 contrôles passés** (moteur de paie 2026) ; test isolé de numérotation à deux entreprises → **collision `FAC-000001` confirmée**.
+> **Preuve d'exécution** : `python test_payroll.py` → **103 contrôles passés** (moteur de paie 2026) ; `python -m pytest -q` → **196 tests passés** ; test isolé de numérotation à deux entreprises → collision historique corrigée et couverte par `tests/test_sequence_company.py`.
 
 > ⚠️ **Portée et limites** : ce document est un **diagnostic statique et fonctionnel**, pas un audit exhaustif ni un audit légal. Aucun test de bout en bout complet des quatre processus n'a été exécuté sur une base de production. Les prix concurrents cités sont publics et datés ; les hypothèses commerciales non sourcées sont explicitement signalées. Les conclusions comptables, fiscales et sociales doivent être validées par un expert-comptable et un expert paie avant mise en production.
 
@@ -32,6 +32,8 @@ En revanche, l'ERP **n'est pas encore apte à une exploitation comptable sérieu
 | **Comptabilité** | **6 / 10** | Plan OHADA, journaux, équilibre, idempotence, verrouillage d'exercice, TVA, immobilisations | Écritures manquantes silencieuses, lettrage à deux vérités, bilan et TVA perfectibles |
 | **Paie & RH** | **7 / 10** | Moteur sûr (AST), barème ITS 2026, RICF, CNPS plafonnée, bulletins PDF, déclarations | Lots duplicables, prorata/absences absents, conformité CI incomplète (CMU, FDFP, État 301, DISA) |
 | **Transverse / SaaS** | **4 / 10** | Multi-agences, rôles, audit, PDF, sauvegarde ; mais isolation documentaire et événements non opérationnels | Numérotation, absence d'abonnés aux événements, pas d'offline |
+
+> Les neuf modules complémentaires (Point de vente, Contact, Catalogue, Stock, Livraison, Paiements, Dépenses, Trésorerie, Achats) sont évalués séparément en **section 14**, avec leurs constats, notes et priorités.
 
 ### 0.3 Top 10 des constats
 
@@ -978,8 +980,387 @@ Les sept corrections logicielles P0 ont été implémentées, couvertes par des 
 
 **Limites assumées**
 
-1. **P-08** : P-08.1 à P-08.5 sont livrés (paramètres versionnés, CNPS/CMU/FDFP/taxes, déclarations mensuelles avec exports et statuts, déclarations annuelles avec exports, dashboard conformité) ; la validation experte et la migration PostgreSQL restent à faire. Voir `docs/p08_integration_paie_cote_ivoire.md`.
+1. **P-08** : P-08.1 à P-08.5 sont livrés (paramètres versionnés, CNPS/CMU/FDFP/taxes, déclarations mensuelles avec exports, statuts et lignes figées, déclarations annuelles avec exports, dashboard conformité) ; la migration PostgreSQL a été appliquée sur le VPS dev le 15/12/2026. La validation experte reste à faire. Voir `docs/p08_integration_paie_cote_ivoire.md`.
 2. **Retour sans facture rattachable** : le stock et les quantités sont enregistrés, les montants sont calculés depuis la commande, mais aucun avoir automatique n'est émis ; la régularisation commerciale doit être créée manuellement.
 3. **Sauvegarde PostgreSQL** : le script de vérification automatique traite SQLite ; la restauration PostgreSQL doit viser une base cible dédiée et être validée par l'exploitant.
 
+
+
+---
+
+## 14. Diagnostic ciblé — modules complémentaires (15/12/2026)
+
+### 14.1 Périmètre et méthode
+
+Modules évalués : **Point de vente, Contact/CRM, Catalogue, Stock, Livraison, Paiements, Dépenses, Trésorerie, Achats**.
+
+Méthode identique aux sections 2 à 6 : lecture du code backend, des schémas, des routes et des services ; vérification des états et des champs réellement utilisés ; recherche des contrôles manquants ; application des lentilles `review-team` (correction, sécurité, architecture, qualité, performance, tests, simplicité) et des lentilles `founder` (Offers, Monopoly, Product).
+
+> **Important** : les corrections P0 de la section 13 sont prises en compte. Les constats V-01 (stock consommé à la livraison), C-01 (règlements fournisseurs), C-02 (paie payée), C-05 (atomicité factures/paiements) et les retours marchandise ne sont **pas** rejoués comme des défauts actuels.
+
+### 14.2 Synthèse par module
+
+| Module | Note logique métier | Maturité | Risque dominant |
+|---|---:|---|---|
+| **Point de vente** | **5 / 10** | Vente comptoir complète, session de caisse, ticket, stock unitaire | Vente non atomique, stock négatif, lignes au mètre non décrémentées |
+| **Contact / CRM** | **4 / 10** | Annuaire tiers, contacts, adresses, chantiers, surcharge par établissement | Crédit client jamais contrôlé, doublons, pas de suivi commercial |
+| **Catalogue** | **6 / 10** | Produits, variantes, prix, attributs, disponibilité par établissement | Références non uniques, conversions d'unités ignorées, produits désactivés vendables |
+| **Stock** | **4 / 10** | Mouvements, réservations, retours, multi-entrepôts | Stock négatif autorisé, pas de valorisation ni de comptabilisation |
+| **Livraison** | **6 / 10** | BL manuel/planifié, coupes, consommation stock, retours et avoirs | BL multiples pour une même commande, reste à livrer non suivi |
+| **Paiements** | **6 / 10** | Encaissement, sur-paiement contrôlé, comptabilisation atomique, annulation/reprise | Client du paiement non contrôlé vs facture, lettrage non unifié |
+| **Dépenses** | **3 / 10** | Saisie rapide et comptabilisation par catégorie | Dépense enregistrée sans écriture, pas de validation ni de pièce |
+| **Trésorerie** | **6 / 10** | Comptes, relevés, rapprochement manuel/automatique, rapport | Clôture de relevé sans contrôle d'exhaustivité |
+| **Achats** | **6 / 10** | BC, réceptions partielles, factures, règlements, rapprochement | Facture conforme au BC non exigée avant comptabilisation |
+
+### 14.3 Point de vente
+
+#### POS-01 — 🔴 Critique — La vente comptoir n'est pas une transaction unique
+
+- **Preuve** : `pos_service.py:103-144` crée la commande, écrit la sortie de stock puis **commit** ; `pos_service.py:148-176` crée ensuite la facture comptabilisée et le paiement. Le contrôle « montant reçu insuffisant » intervient seulement à la ligne 157, après ces écritures.
+- **Effet** : une erreur de paiement, de facture ou un arrêt du serveur peut laisser une commande, un mouvement de stock et une facture sans encaissement. Le ticket et la caisse divergent.
+- **Scénario** : le caissier valide un panier de 500 000 FCFA, le stock est décrémenté, la facture est comptabilisée, puis la connexion tombe avant le paiement. La marchandise est sortie et la créance existe, mais la caisse n'a rien reçu.
+- **Correction** : une seule unité de travail pour commande + stock + facture + paiement, ou saga avec compensation explicite ; valider l'encaissement avant les écritures définitives.
+
+#### POS-02 — 🔴 Critique — Le stock négatif et les lignes au mètre restent mal traités
+
+- **Preuve** : `pos_service.py:131-141` ne sort le stock que si `not line.sell_by_length`. `stock_service.py:555-557` décrémente `quantity_on_hand` sans vérifier le disponible ni refuser le négatif. `record_movement` **commit** lui-même à la ligne 579.
+- **Effet** : une tôle vendue au comptoir ne sort pas du stock ; un article peut être vendu au-delà du disponible et créer un stock négatif silencieux. La valorisation et le réapprovisionnement deviennent faux.
+- **Scénario** : stock réel 2 tôles, deux ventes de 5 mètres passent sans contrôle ; le stock reste à 2 ou devient négatif selon la ligne, et le magasinier ne peut pas préparer la découpe.
+- **Correction** : conversion des lignes au mètre vers l'unité de stock, contrôle du disponible avant sortie, refus ou alerte paramétrable sur stock négatif, et suppression des commits internes du service Stock.
+
+#### POS-03 — 🟠 Haute — Le rapport de caisse compte toutes les ventes comme des espèces
+
+- **Preuve** : `pos_session_service.py:311-324` calcule le théorique avec `SUM(SalesOrder.amount_total)` pour la session, sans filtrer le mode de paiement, le crédit ou l'absence de paiement.
+- **Effet** : une vente Mobile Money, carte ou à crédit gonfle le solde de caisse théorique ; l'écart de clôture est faux et le caissier peut être suspecté à tort.
+- **Scénario** : 1 000 000 FCFA de ventes dont 600 000 en Mobile Money ; la caisse affiche 1 000 000 attendus alors que seuls 400 000 espèces sont présents.
+- **Correction** : ne compter dans le théorique caisse que les paiements `cash` effectivement encaissés, et présenter les autres moyens dans des colonnes séparées.
+
+#### POS-04 — 🟡 Moyenne — Pas de paiement fractionné ni de mode hors ligne
+
+- **Preuve** : `PosSaleCreate` (`sales/schemas/__init__.py:253-267`) ne porte qu'un `method` et un `amount` uniques ; le service ne crée qu'un paiement.
+- **Effet** : impossibilité de régler une partie en espèces et une partie en Mobile Money, ou de continuer à vendre lors d'une coupure réseau — deux attentes fréquentes en magasin de matériaux.
+- **Correction** : liste de paiements par vente, statut `pending` pour les ventes hors ligne, file de synchronisation idempotente.
+
+
+### 14.4 Contact / CRM
+
+#### CT-01 — 🟠 Haute — La limite de crédit et les conditions de paiement ne sont jamais appliquées
+
+- **Preuve** : `Partner.credit_limit` et `Partner.payment_terms_days` existent (`crm/models/partner.py:69-70`), mais aucune occurrence métier hors CRM, import/export et fournisseurs. Aucun contrôle dans `OrderService`, `InvoiceService` ou `PaymentService`.
+- **Effet** : un client peut commander et être facturé bien au-delà de son plafond ; l'encours n'est pas bloqué et les conditions de paiement ne produisent pas d'échéance.
+- **Scénario** : plafond 2 000 000 FCFA, encours 1 800 000, nouvelle commande 1 000 000 acceptée sans alerte.
+- **Correction** : calculer l'encours (factures non soldées + commandes en cours), bloquer ou exiger une validation au-delà du plafond, reporter les conditions jusqu'à `due_date`.
+
+#### CT-02 — 🟠 Haute — Aucun contrôle de doublon sur les tiers
+
+- **Preuve** : `crm_service.create_partner` (`crm_service.py:25-56`) ne recherche ni téléphone, ni e-mail, ni nom normalisé ; `Partner` n'a pas de contrainte unique sur `code`, `phone` ou `email` (`partner.py:45-53`).
+- **Effet** : le même client peut exister plusieurs fois, avec des encours, des factures et des relances dispersés. Les imports Excel amplifient le problème.
+- **Correction** : déduplication par téléphone/e-mail/numéro fiscal, fusion de fiches, contrainte d'unicité sur le code par entreprise.
+
+#### CT-03 — 🟡 Moyenne — Suppression d'un tiers sans garde-fou documentaire
+
+- **Preuve** : `crm_service.delete_partner` (`crm_service.py:124-130`) supprime directement ; l'API `partners.py:231-256` ne vérifie ni factures, ni commandes, ni paiements. Les clés étrangères de `Invoice.partner_id` et `SalesOrder.partner_id` sont sans `ondelete`.
+- **Effet** : soit la suppression échoue en erreur d'intégrité peu explicite, soit elle laisse des documents orphelins selon le schéma. L'historique commercial devient fragile.
+- **Correction** : désactivation logique par défaut, refus explicite si documents ouverts, archivage avec conservation des références.
+
+#### CT-04 — 🟡 Moyenne — Ce n'est pas encore un CRM, mais un annuaire
+
+- **Preuve** : les modèles se limitent à `Partner`, `Contact`, `PartnerAddress`, `Site` et `PartnerCategory` ; aucun modèle d'activité, d'opportunité, de tâche, de relance ou de pipeline.
+- **Effet** : le commercial ne peut pas suivre un prospect, une visite, une relance ou un devis non signé dans le module. La valeur « CRM » est surestimée.
+- **Correction** : activités, tâches, opportunités et pipeline minimal, ou positionner le module comme « référentiel tiers ».
+
+### 14.5 Catalogue
+
+#### CAT-01 — 🟠 Haute — Référence produit non unique
+
+- **Preuve** : `Product.reference` et `Product.barcode` sont de simples colonnes indexées (`catalogue/models/product.py:154-155`), sans `UniqueConstraint`. `create_product` vérifie le code-barres en applicatif (`product_service.py:265-275`) mais ne vérifie **pas** une référence fournie ni ne protège la course concurrente.
+- **Effet** : deux produits peuvent porter `CIM-42` ou le même code-barres, ce qui rend le scan, les prix et les stocks ambigus.
+- **Scénario** : deux magasins créent le même jour un produit « Ciment 42,5 » avec la même référence ; les ventes et mouvements se répartissent sur deux fiches.
+- **Correction** : contrainte unique `(company_id, reference)` et `(company_id, barcode)` + validation applicative ; migration des doublons existants.
+
+#### CAT-02 — 🟠 Haute — Le facteur de conversion d'unité n'est jamais utilisé dans les flux
+
+- **Preuve** : `Product.conversion_factor`, `purchase_unit_id` et `sale_unit_id` existent (`product.py:171-177`), mais aucun service de vente, stock, achat ou livraison ne les applique. Les quantités sont utilisées telles quelles, par exemple `stock_service.py:555-557`.
+- **Effet** : acheter en tonnes et vendre en sacs, ou stocker en mètres et vendre en pièces, produit des quantités et des valorisations fausses.
+- **Scénario** : achat de 2 tonnes (conversion 20 sacs/t), stock enregistré comme 2 unités, vente de 10 sacs déduit 10 unités → stock négatif et prix de revient faux.
+- **Correction** : définir une unité de stock canonique, convertir à chaque entrée/sortie, stocker la quantité et l'unité d'origine, tester les conversions.
+
+#### CAT-03 — 🟠 Haute — Un produit désactivé ou non vendable reste vendable par API
+
+- **Preuve** : `product_agency_service.assert_available` (`product_agency_service.py:406-421`) ne vérifie que l'exception d'établissement `ProductAgency`. Il ne regarde ni `Product.status`, ni `enable_sales`, ni `enable_pos`, ni la catégorie inactive. `order_service.py:55-58` appelle uniquement ce contrôle.
+- **Effet** : un produit brouillon, désactivé ou interdit au POS peut être ajouté à une commande ou à une vente comptoir avec un identifiant forgé.
+- **Correction** : centraliser une règle `assert_sellable(product, agency, channel)` vérifiant statut, activation, catégorie et établissement ; l'appliquer au devis, à la commande, à la facture et au POS.
+
+#### CAT-04 — 🟡 Moyenne — Seuils de réapprovisionnement déclarés mais inutilisés
+
+- **Preuve** : `Product.reorder_point` et `reorder_quantity` (`product.py:200-201`) n'ont aucune occurrence dans les services ou les écrans.
+- **Effet** : aucune alerte de stock bas, aucun besoin d'achat automatique ; le module Stock ne peut pas piloter le réassort alors que la donnée est saisie.
+- **Correction** : calcul quotidien des produits sous seuil, alerte dashboard et proposition de besoin d'achat (lien avec V-02).
+
+
+### 14.6 Stock
+
+#### STK-01 — 🔴 Critique — Le stock négatif est accepté sans contrôle
+
+- **Preuve** : `stock_service.py:555-557` fait `quantity_on_hand -= quantity` pour un `outbound` ; `:563-565` fait de même pour un transfert ; aucune vérification de `level.available` ni refus de valeur négative. `loss` et `damage` retirent aussi sans plancher (`:573-574`).
+- **Effet** : une sortie ou un transfert supérieur au stock crée un stock négatif. Les ventes suivantes, le disponible et la valorisation sont faux ; le stock physique et le stock théorique divergent.
+- **Scénario** : stock 10 sacs, transfert de 15 vers un autre entrepôt → source à −5, cible à +15. Le total groupe peut rester cohérent, mais l'entrepôt source est irréel.
+- **Correction** : refuser toute sortie/transfert supérieur au disponible (ou paramètre d'alerte explicite), verrouiller la ligne de stock, tracer l'écart d'inventaire.
+
+#### STK-02 — 🔴 Critique — Les mouvements de stock committent à l'intérieur du service
+
+- **Preuve** : `record_movement` appelle `await self.session.commit()` (`stock_service.py:579`) ; `reserve` (`:101`), `release` (`:135`) et `reserve_across_warehouses` (`:181`) committent aussi. Les appelants (POS, réception, livraison) ne peuvent donc pas englober le mouvement dans leur propre transaction.
+- **Effet** : une vente ou une réception peut laisser un mouvement de stock validé alors que la facture, le paiement ou le statut du document échoue ensuite. L'atomicité métier est impossible.
+- **Correction** : supprimer les commits des services de domaine, laisser l'API/unité de travail committer une seule fois ; tests de panne injectée.
+
+#### STK-03 — 🟠 Haute — Aucune valorisation ni comptabilisation du stock
+
+- **Preuve** : `StockMovement.unit_cost` est stocké (`stock_service.py:542-554`) mais aucun service de comptabilité n'est appelé pour les entrées/sorties/ajustements. La recherche `post_stock`/`inventory.*post` ne retourne aucun posting.
+- **Effet** : le stock existe en quantité mais pas en valeur comptable ; le coût des ventes, la marge et le bilan ne sont pas alimentés par les mouvements. Le stock peut être vendu sans écriture de sortie de stock.
+- **Correction** : valorisation au coût moyen ou FIFO, écriture `D 603 / C 37` ou `D 37 / C 603` selon le sens, et état de rapprochement stock ↔ grand livre.
+
+#### STK-04 — 🟠 Haute — Pas d'inventaire physique ni d'état de valorisation
+
+- **Preuve** : `stock/api/inventory.py` n'expose que les entrepôts, niveaux, disponible et mouvements. Il n'y a ni session d'inventaire, ni comptage, ni écart, ni état valorisé.
+- **Effet** : l'entreprise ne peut pas figer un inventaire annuel, justifier les écarts ni produire une valeur de stock fiable pour la clôture.
+- **Correction** : session d'inventaire par entrepôt, comptage, validation des écarts avec motif, génération d'un mouvement d'ajustement et d'un état valorisé.
+
+#### STK-05 — 🟡 Moyenne — Les seuils de réapprovisionnement ne déclenchent rien
+
+- **Preuve** : voir CAT-04 ; `reorder_point` n'est utilisé nulle part.
+- **Effet** : le stock peut tomber à zéro sans alerte, alors que le champ est présent dans le catalogue.
+- **Correction** : alerte quotidienne et proposition de besoin d'achat.
+
+### 14.7 Livraison
+
+#### LIV-01 — 🔴 Critique — Plusieurs BL complets peuvent être créés pour une même commande
+
+- **Preuve** : `DeliveryNote.order_id` est nullable et sans contrainte d'unicité (`delivery/models/delivery.py:41-43`). `create_from_order` (`delivery_service.py:831-883`) ne vérifie pas l'existence d'un BL antérieur ; à la validation, chaque BL consomme le stock (`:376-377`).
+- **Effet** : deux BL complets pour la même commande sortent deux fois la marchandise. Le stock est surestimé en sortie, la commande peut être clôturée avec des quantités incohérentes.
+- **Scénario** : l'utilisateur clique deux fois sur « créer le BL » ; deux BL de 100 sacs sont validés → 200 sacs sortis pour une commande de 100.
+- **Correction** : contrainte/contrôle « un BL actif par commande », ou BL partiels avec quantités cumulées contrôlées ; idempotence de la création.
+
+#### LIV-02 — 🟠 Haute — `quantity_delivered` n'est jamais mis à jour
+
+- **Preuve** : `SalesOrderLine.quantity_delivered` existe (`sales/models/order.py:129`) mais aucune occurrence dans `delivery_service.py` ou `order_service.py`. Les BL portent leurs propres quantités (`delivery.py:125-126`) sans retour vers la ligne de commande.
+- **Effet** : le « reste à livrer » et les indicateurs de commande sont faux ; une commande partiellement livrée peut être clôturée ou relancée sans contrôle.
+- **Correction** : mettre à jour la quantité livrée à la validation du BL, contrôler le cumul ≤ commandé, exposer le reste à livrer.
+
+#### LIV-03 — 🟠 Haute — Le BL planifié automatiquement perd les coupes BAC
+
+- **Preuve** : `create_from_order` copie les coupes (`delivery_service.py:875-883`) ; `plan_from_invoice` crée les lignes sans `DeliveryLineCut` (`:247-259`). Le constat V-10 reste donc ouvert.
+- **Effet** : le magasinier reçoit « 190 m » sans le détail 10 × 5,50 m + 20 × 4,50 m + 15 × 3,00 m ; la préparation est impossible.
+- **Correction** : factoriser la construction des lignes et copier systématiquement les coupes, y compris depuis la facture.
+
+#### LIV-04 — 🟡 Moyenne — Aucun contrôle du statut de commande à la création manuelle
+
+- **Preuve** : `create_from_order` (`:831-846`) charge la commande et crée le BL sans vérifier `order.status` ; seules les transitions du BL sont contrôlées.
+- **Effet** : un BL peut être préparé pour une commande brouillon ou annulée.
+- **Correction** : n'autoriser que les commandes confirmées/en cours et bloquer les commandes annulées.
+
+
+### 14.8 Paiements
+
+#### PAY-01 — 🔴 Critique — Le client du paiement peut différer du client de la facture
+
+- **Preuve** : `create_payment` charge la facture (`payment_service.py:113-135`) et contrôle son statut et le reste dû, mais **ne compare pas** `invoice.partner_id` à `data.partner_id`. Le paiement est enregistré avec `data.partner_id` (`:137-142`), puis `post_payment` crédite le compte 411 avec `payment.partner_id` (`posting_service.py:422-428`).
+- **Effet** : un encaissement peut solder la facture d'un client tout en créditant le compte d'un autre. Les balances auxiliaires et les relances sont fausses.
+- **Scénario** : facture du client A, paiement saisi avec le client B ; la facture A passe à `paid`, mais la dette de B diminue.
+- **Correction** : exiger `payment.partner_id == invoice.partner_id` pour tout encaissement lié, ou dériver le partenaire de la facture et le journaliser.
+
+#### PAY-02 — 🟠 Haute — Le lettrage client reste à deux vérités
+
+- **Preuve** : `create_payment` met à jour `Invoice.paid_amount` (`payment_service.py:154-166`) sans créer d'`InvoiceAllocation`. Le constat C-06 reste donc ouvert pour les paiements.
+- **Effet** : l'écran de lettrage et l'encours facture peuvent afficher des restes différents ; un paiement lettré sur une autre facture n'est pas correctement réconcilié.
+- **Correction** : créer une allocation par paiement, dériver `paid_amount` des allocations et interdire la double saisie.
+
+#### PAY-03 — 🟡 Moyenne — Pas de statut « en attente / rejeté / impayé »
+
+- **Preuve** : `Payment.status` est créé directement à `paid` (`payment_service.py:147-149`) ; les seuls états utilisés sont `paid` et `draft` (retour en brouillon). Aucun traitement d'impayé, de chèque rejeté ou de virement non reçu.
+- **Effet** : un chèque ou un virement non encaissé est comptabilisé comme recette définitive ; la trésorerie et le compte client sont faux jusqu'à correction manuelle.
+- **Correction** : statuts `pending`, `cleared`, `bounced`, workflow de lettrage bancaire et écriture de rejet.
+
+#### PAY-04 — 🟡 Moyenne — Aucun rapprochement automatique paiement ↔ relevé
+
+- **Preuve** : `Payment` n'a pas de lien vers `BankStatementLine` ; la trésorerie rapproche des écritures, pas des paiements métier. Aucun `payment_id` sur la ligne de relevé.
+- **Effet** : le rapprochement bancaire ne peut pas prouver quel encaissement correspond à quel crédit bancaire ; le travail reste manuel.
+- **Correction** : conserver la référence paiement dans le libellé ou une colonne dédiée et proposer un rapprochement automatique.
+
+### 14.9 Dépenses
+
+#### DEP-01 — 🔴 Critique — Une dépense peut rester enregistrée sans écriture comptable
+
+- **Preuve** : `expense_service.create_expense` **commit** la dépense (`expense_service.py:49-51`), puis appelle `PostingService.post_expense` dans un `try/except Exception` qui se contente de `rollback` (`:53-65`). Le même schéma C-05 que les factures avant correction subsiste ici.
+- **Effet** : en cas de compte manquant, d'exercice clôturé ou de panne, la dépense existe, la trésorerie n'est pas débitée et aucune alerte bloquante n'est émise. Le résultat et la trésorerie divergent.
+- **Scénario** : dépense de 250 000 FCFA le 31/12 sur un exercice déjà clôturé ; la dépense est visible, mais aucune charge n'est comptabilisée.
+- **Correction** : statut `accounting_pending`, transaction unique dépense + écriture, file de reprise et blocage de clôture.
+
+#### DEP-02 — 🟠 Haute — Aucun contrôle de montant positif
+
+- **Preuve** : `ExpenseCreate.amount` est un `float` sans `gt=0` (`finance/schemas/__init__.py:9-17`) ; le service convertit directement `float(data.amount)` (`expense_service.py:42`).
+- **Effet** : une dépense nulle ou négative peut être enregistrée et comptabilisée à l'envers, ce qui réduit artificiellement les charges ou augmente la trésorerie.
+- **Correction** : `Field(gt=0)`, contrôle service et test de rejet.
+
+#### DEP-03 — 🟠 Haute — Pas de validation, de pièce jointe ni de taxe
+
+- **Preuve** : `Expense` ne contient que `reference`, `label`, `category`, `amount`, `expense_date`, `payment_method`, `supplier_id`, `notes` (`finance/models/expense.py:17-35`). Aucun statut, approbateur, justificatif, taux de TVA ou compte de charge explicite.
+- **Effet** : impossible d'appliquer un circuit d'approbation, de rattacher un reçu ou de justifier la TVA déductible. Le contrôle interne est faible.
+- **Correction** : statut brouillon/validé/payé, pièce jointe, taxe et compte de charge, seuils d'approbation.
+
+#### DEP-04 — 🟡 Moyenne — Le module ne sait que créer et lister
+
+- **Preuve** : `finance/api/expenses.py` n'expose que `GET /expenses` et `POST /expenses` ; aucun update, delete, validate, pay, export ou détail.
+- **Effet** : une erreur de saisie ne peut pas être corrigée dans l'interface ; le module reste une saisie rapide, pas une gestion de dépenses.
+- **Correction** : CRUD complet, workflow et export.
+
+
+### 14.10 Trésorerie
+
+#### TRE-01 — 🟠 Haute — Un relevé peut être clôturé avec des lignes non rapprochées
+
+- **Preuve** : `close_statement` (`treasury_service.py:191-198`) passe simplement `status = "closed"` ; il ne vérifie ni les lignes non rapprochées, ni l'égalité `solde initial + mouvements = solde final`.
+- **Effet** : une clôture bancaire peut masquer des écarts ou des opérations non pointées ; le rapport de rapprochement suivant part d'une base fausse.
+- **Correction** : refuser la clôture tant qu'il reste des lignes non rapprochées ou un écart de solde non justifié ; exiger une note d'écart.
+
+#### TRE-02 — 🟠 Haute — Plusieurs relevés ouverts possibles pour un même compte
+
+- **Preuve** : `create_statement` (`treasury_service.py:151-163`) ne vérifie pas qu'un relevé `open` existe déjà pour `account_id`. Aucune contrainte d'unicité partielle n'est posée.
+- **Effet** : deux relevés ouverts sur le même compte et la même période peuvent être saisis ; les lignes et les soldes se répartissent entre deux documents.
+- **Correction** : un seul relevé ouvert par compte/période, contrôle service et contrainte.
+
+#### TRE-03 — 🟡 Moyenne — Le compte comptable de trésorerie n'est pas validé
+
+- **Preuve** : `create_account` (`treasury_service.py:72-87`) enregistre `account_code` sans vérifier qu'il existe dans le plan comptable ni qu'il s'agit d'un compte de trésorerie (classe 5).
+- **Effet** : le rapprochement peut cibler un compte de charge ou un compte inexistant ; les écritures ne sont pas rattachées à la bonne trésorerie.
+- **Correction** : valider le compte, son type et son journal à la création ; empêcher la modification d'un compte déjà utilisé.
+
+#### TRE-04 — 🟡 Moyenne — Pas de virement interne ni d'import de relevé
+
+- **Preuve** : les méthodes se limitent aux comptes, relevés, lignes et rapprochement. Aucun transfert entre comptes, aucune importation CSV/OFX.
+- **Effet** : les virements caisse → banque et les relevés bancaires doivent être ressaisis hors ERP, avec risque d'oubli et de double saisie.
+- **Correction** : virement interne idempotent, import de relevé et règles de rapprochement.
+
+### 14.11 Achats
+
+#### ACH-01 — 🔴 Critique — Le rapprochement BC × BR × facture est informatif, jamais bloquant
+
+- **Preuve** : `create_invoice` calcule `matching_status` (`supplier_invoice_service.py:236-240`), mais `post` (`:301-337`) ne teste jamais ce statut. Une facture avec `qty_diff`, `price_diff` ou `no_reference` peut être comptabilisée puis payée.
+- **Effet** : une facture peut être payée sans réception, pour une quantité supérieure ou à un prix différent du bon de commande. Le contrôle à trois voies ne protège pas la trésorerie.
+- **Scénario** : BC 100 sacs à 5 000 ; facture 150 sacs à 6 000, aucune réception ; la facture est comptabilisée et réglée.
+- **Correction** : bloquer `post` si le matching n'est pas `match_ok`, ou exiger une dérogation tracée et limitée ; tester les trois cas.
+
+#### ACH-02 — 🟠 Haute — Une facture peut référencer le BC d'un autre fournisseur
+
+- **Preuve** : `create_invoice` (`supplier_invoice_service.py:189-243`) accepte `order_id` sans vérifier que `order.supplier_id == data.supplier_id`, ni que les lignes appartiennent au BC.
+- **Effet** : la dette est créée chez le mauvais fournisseur, et le rapprochement compare la facture à un BC étranger.
+- **Correction** : vérifier le fournisseur, les lignes et le statut du BC avant création ; refuser sinon.
+
+#### ACH-03 — 🟠 Haute — Deux réceptions brouillon peuvent dépasser le reste à recevoir
+
+- **Preuve** : `create_reception` contrôle la quantité au moment de la création (`reception_service.py:122-138`), mais `validate` (`:170-211`) ne refait pas le contrôle. Deux brouillons créés sur le même reste peuvent être validés successivement.
+- **Effet** : `quantity_received` dépasse `quantity`, le stock est sur-incrémenté et le statut de commande devient incohérent.
+- **Correction** : revalider le reste à réception sous verrou au moment de la validation, ou réserver la quantité à la création du brouillon.
+
+#### ACH-04 — 🟡 Moyenne — Pas de retour/avoir fournisseur structuré
+
+- **Preuve** : les services Achats couvrent BC, réception, facture, paiement et annulation de facture ; aucun flux de retour marchandise fournisseur ou d'avoir fournisseur avec sortie de stock n'est exposé.
+- **Effet** : un retour au fournisseur se traite manuellement, sans mouvement de stock ni réduction de dette suivie.
+- **Correction** : retour fournisseur ligne à ligne, sortie de stock, avoir fournisseur et lettrage.
+
+#### ACH-05 — 🟡 Moyenne — Le matching compare la facture au commandé avant le reçu
+
+- **Preuve** : `_compute_matching` (`supplier_invoice_service.py:552-573`) ajoute `qty_vs_ordered` et `qty_vs_received`, mais le statut global est calculé sans distinguer les deux. Une facture peut être marquée `qty_diff` pour un écart au commandé alors que la réception est partielle et normale.
+- **Effet** : les utilisateurs apprennent à ignorer l'alerte, ce qui vide le contrôle de son sens.
+- **Correction** : distinguer `qty_vs_ordered` (information) et `qty_vs_received` (bloquant), avec tolérance paramétrable.
+
+
+### 14.12 Lecture technique — lentilles « review-team »
+
+#### Correction
+
+- Les défauts de calcul et d'intégrité P0 corrigés en section 13 ne réapparaissent pas dans le code actuel : consommation du stock à la livraison, règlements fournisseurs, paie payée et atomicité facture/paiement sont bien traités.
+- Les défauts résiduels les plus graves sont **POS-01/POS-02**, **STK-01/STK-02**, **DEP-01**, **PAY-01** et **ACH-01** : ils peuvent produire un stock, une trésorerie ou une dette faux sans erreur visible pour l'utilisateur.
+
+#### Sécurité et abus
+
+- **PAY-01** permet de créditer le mauvais client ; **CT-01** permet de dépasser un plafond de crédit ; **DEP-02** accepte une dépense négative ; **ACH-01** permet de payer une facture non conforme.
+- Les permissions sont bien présentes par module, mais plusieurs contrôles métier ne sont pas doublés côté service : un utilisateur autorisé peut contourner l'écran.
+
+#### Architecture
+
+- Les services de domaine committent eux-mêmes (`stock_service.py:579`, `pos_service.py:144`, `expense_service.py:50`, `treasury_service.py:85`) : l'unité de travail métier est éclatée. C'est la cause racine de POS-01, STK-02 et DEP-01.
+- Les intégrations stock → comptabilité, livraison → commande et paiement → lettrage ne sont pas des contrats explicites ; elles reposent sur des champs rarement mis à jour (`quantity_delivered`) ou sur des services qui s'ignorent.
+
+#### Qualité et conventions
+
+- Les services sont lisibles et les schémas Pydantic sont présents, mais les contrôles de cohérence sont dispersés et parfois seulement côté API.
+- Les champs déclarés mais inutilisés restent nombreux : `conversion_factor`, `reorder_point`, `quantity_delivered`, `credit_limit`, `payment_terms_days`. Ils donnent une fausse impression de fonctionnalité.
+
+#### Performance et fiabilité
+
+- Les transactions longues et les commits intermédiaires augmentent le risque d'états partiels en cas de coupure.
+- Les recherches de doublons produit/tiers se font en applicatif sans contrainte base : deux requêtes concurrentes peuvent créer le même code.
+
+#### Tests
+
+- Les tests existants couvrent bien les corrections P0 : `test_delivery_stock.py`, `test_delivery_return_credit.py`, `test_supplier_payment_posting.py`, `test_accounting_atomicity.py`, `test_sequence_company.py`.
+- Il manque des tests de non-régression sur : paiement avec mauvais client, dépense non comptabilisée, stock négatif, double BL, réception concurrente, produit désactivé, conversion d'unité, clôture de relevé avec lignes non rapprochées.
+
+#### Simplicité et périmètre
+
+- Le POS, le CRM et les dépenses sont volontairement simples ; c'est acceptable pour un pilote, à condition de ne pas les vendre comme des modules complets.
+- Le catalogue est très riche (variantes, attributs, prix, e-commerce, établissements) mais les règles de vente ne suivent pas toute cette richesse.
+
+
+### 14.13 Lecture commerciale — lentilles « founder »
+
+#### Lens « Offers » — valeur perçue et obstacles à l'achat
+
+- **Force** : le couple **catalogue BAC + POS + livraison avec coupes** est une proposition concrète pour un négoce de matériaux. La paie ivoirienne et le multi-établissement renforcent la valeur.
+- **Faiblesse** : la promesse « stock juste, caisse juste, dépenses justes » n'est pas encore tenue. Un client perdra confiance au premier stock négatif ou à la première dépense non comptabilisée.
+- **Score : 6/10 — FUND IF**. Conditions : corriger les cinq constats critiques de cette section avant les pilotes payants.
+
+#### Lens « Monopoly » — positionnement défendable
+
+- **Niche réelle** : matériaux de construction + OHADA + paie CI + découpe BAC + multi-agences. C'est plus défendable qu'un ERP horizontal générique.
+- **Limite** : le POS, le CRM et les dépenses sont faciles à copier ; le vrai verrou reste la profondeur métier BAC, la paie locale et la qualité de la migration.
+- **Score : 6/10 — FUND IF** si le produit est vendu comme vertical assisté, pas comme « ERP complet ».
+
+#### Lens « Product » — « ça marche »
+
+- **Force** : les écrans existent, les statuts sont pensés, les PDF et les permissions sont là. La démonstration est crédible.
+- **Faiblesse** : les parcours stock, dépense, crédit client et achat peuvent produire des chiffres faux sans alerte. Le produit n'est pas encore « sûr » en exploitation.
+- **Score : 5/10 — FUND IF avec conditions**. Conditions : stock fiable, dépenses atomiques, crédit client appliqué, achats bloqués sur écart, caisse par mode de paiement.
+
+**Vote consolidé (modules complémentaires) : 2 FUND IF, 1 PASS — moyenne 5,7/10.**
+Le vote global de la section 8 reste cohérent : la valeur est réelle, mais la confiance d'exploitation doit être gagnée avant la vente large.
+
+### 14.14 Priorités issues de ce diagnostic
+
+| Priorité | Correction | Modules | Effet attendu |
+|---|---|---|---|
+| P0 | Rendre POS atomique et supprimer les commits internes du stock | POS, Stock | Caisse et stock cohérents |
+| P0 | Refuser le stock négatif et convertir les unités | Stock, Catalogue, POS | Quantités et valorisation fiables |
+| P0 | Rendre la dépense atomique et positive | Dépenses | Trésorerie et charges justes |
+| P0 | Vérifier le client du paiement vs la facture | Paiements | Balance client fiable |
+| P0 | Bloquer la comptabilisation d'une facture fournisseur non conforme | Achats | Pas de paiement sans réception/prix validé |
+| P1 | Empêcher les BL multiples et suivre `quantity_delivered` | Livraison, Vente | Reste à livrer fiable |
+| P1 | Appliquer le plafond de crédit et les conditions de paiement | Contact, Vente, Facturation | Encours maîtrisé |
+| P1 | Vérifier `status`/`enable_sales`/catégorie avant vente | Catalogue | Pas de vente de produit désactivé |
+| P1 | Refuser la clôture d'un relevé non rapproché | Trésorerie | Rapprochement bancaire probant |
+| P2 | Ajouter activités, opportunités et pipeline CRM | Contact | Passage d'annuaire à CRM |
+| P2 | Ajouter retours fournisseur et avoirs structurés | Achats | Boucle achat complète |
+| P2 | Ajouter import de relevé et virement interne | Trésorerie | Moins de ressaisie |
+
+
+### 14.15 Preuves, limites et vérifications
+
+- **Preuves principales** : `pos_service.py`, `pos_session_service.py`, `stock_service.py`, `delivery_service.py`, `payment_service.py`, `expense_service.py`, `treasury_service.py`, `supplier_invoice_service.py`, `reception_service.py`, `product_service.py`, `product_agency_service.py`, `crm_service.py`.
+- **Vérifications exécutées** : `python test_payroll.py` → **103 contrôles OK** ; `python -m pytest -q` → **196 tests passés** (les tests existants ne couvrent pas les constats ci-dessus) ; `ruff` → OK ; `npm run type-check` et `npm run build` → OK.
+- **Limites** : diagnostic statique, sans campagne de tests de charge ni test de panne injectée sur ces neuf modules. Les constats de concurrence (double BL, réception, doublon produit) sont déduits du code et doivent être confirmés par un test concurrent.
+- **Ce que ce diagnostic ne tranche pas** : les seuils de crédit par client, la politique de stock négatif (refus strict ou tolérance), le choix de valorisation (coût moyen/FIFO), le circuit d'approbation des dépenses et le niveau de détail attendu du CRM.
+
+---
+
+*Fin de l'extension du diagnostic — 15/12/2026.*
 
