@@ -219,8 +219,17 @@ async def return_delivery(
     if await service.get_delivery(delivery_id) is None:
         raise HTTPException(status_code=404, detail="Bon de livraison introuvable")
     try:
+        line_quantities = (
+            {line.line_id: line.quantity for line in body.lines}
+            if body.lines
+            else None
+        )
         return await service.return_delivery(
-            delivery_id, body.reason, user_id=user.id
+            delivery_id,
+            body.reason,
+            user_id=user.id,
+            line_quantities=line_quantities,
+            invoice_id=body.invoice_id,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))

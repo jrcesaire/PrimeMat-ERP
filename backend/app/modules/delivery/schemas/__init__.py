@@ -24,10 +24,54 @@ class DeliveryLineRead(BaseModel):
     description: str | None
     quantity: float
     quantity_ordered: float
+    quantity_returned: float = 0
     unit: str | None
     sell_by_length: bool
     total_length: float
     cuts: list[DeliveryCutRead] = []
+
+
+class DeliveryReturnLineRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    delivery_line_id: int
+    quantity: float
+    unit_price: float
+    tax_rate: float
+    amount_untaxed: float
+    tax_amount: float
+
+
+class DeliveryReturnRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    delivery_id: int
+    credit_note_id: int | None = None
+    credit_note_reference: str | None = None
+    reason: str | None = None
+    returned_at: datetime
+    amount_untaxed: float
+    tax_amount: float
+    amount_total: float
+    lines: list[DeliveryReturnLineRead] = []
+
+
+class DeliveryReturnLineRequest(BaseModel):
+    """Quantité reprise sur une ligne du BL."""
+
+    line_id: int
+    quantity: float = Field(gt=0)
+
+
+class DeliveryReturnRequest(BaseModel):
+    """Body : retour total (lignes omises) ou partiel ligne à ligne."""
+
+    reason: str | None = Field(default=None, max_length=300)
+    lines: list[DeliveryReturnLineRequest] | None = None
+    #: Facture à régulariser si le rattachement automatique ne convient pas.
+    invoice_id: int | None = None
 
 
 class DeliveryRead(BaseModel):
@@ -54,12 +98,7 @@ class DeliveryRead(BaseModel):
     #: Vrai quand la date prévue est volontairement « à préciser ».
     date_to_confirm: bool = False
     lines: list[DeliveryLineRead] = []
-
-
-class DeliveryReturnRequest(BaseModel):
-    """Body : retour total de la marchandise d'un BL livré."""
-
-    reason: str | None = Field(default=None, max_length=300)
+    returns: list[DeliveryReturnRead] = []
 
 
 class DeliveryFromOrder(BaseModel):

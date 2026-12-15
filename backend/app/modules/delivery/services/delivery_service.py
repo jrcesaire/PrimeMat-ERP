@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 from datetime import date, datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,6 +14,8 @@ from app.modules.delivery.models.delivery import (
     DeliveryLine,
     DeliveryLineCut,
     DeliveryNote,
+    DeliveryReturn,
+    DeliveryReturnLine,
 )
 from app.shared.enums import DeliveryStatus
 
@@ -70,7 +73,24 @@ class DeliveryService:
         self.sequences = SequenceService(session)
 
     async def get_delivery(self, delivery_id: int) -> DeliveryNote | None:
-        return await self.session.get(DeliveryNote, delivery_id)
+        return await self._load_delivery(delivery_id)
+
+    async def _load_delivery(self, delivery_id: int) -> DeliveryNote | None:
+        result = await self.session.execute(
+            select(DeliveryNote)
+            .options(
+                selectinload(DeliveryNote.lines).selectinload(DeliveryLine.cuts),
+                selectinload(DeliveryNote.returns).selectinload(
+                    DeliveryReturn.lines
+                ),
+                selectinload(DeliveryNote.returns).selectinload(
+                    DeliveryReturn.credit_note
+                ),
+            )
+            .where(DeliveryNote.id == delivery_id)
+            .execution_options(populate_existing=True)
+        )
+        return result.scalar_one_or_none()
 
     async def list_deliveries(
         self, skip: int = 0, limit: int = 100, order_id: int | None = None
@@ -82,6 +102,12 @@ class DeliveryService:
         result = await self.session.execute(
             stmt.options(
                 selectinload(DeliveryNote.lines).selectinload(DeliveryLine.cuts),
+                selectinload(DeliveryNote.returns).selectinload(
+                    DeliveryReturn.lines
+                ),
+                selectinload(DeliveryNote.returns).selectinload(
+                    DeliveryReturn.credit_note
+                ),
             )
             .order_by(DeliveryNote.id.desc())
             .offset(skip)
@@ -235,8 +261,8 @@ class DeliveryService:
 
         self.session.add(delivery)
         await self.session.commit()
-        await self.session.refresh(delivery)
-        return delivery
+        loaded = await self._load_delivery(delivery.id)
+        return loaded or delivery
 
     async def set_expected_date(
         self,
@@ -289,13 +315,13 @@ class DeliveryService:
             },
         )
         await self.session.commit()
-        await self.session.refresh(delivery)
+        loaded = await self._load_delivery(delivery_id)
         logger.info(
             "Date de livraison de %s fixée à %s",
             delivery.reference,
             expected_date or "« à préciser »",
         )
-        return delivery
+        return loaded or delivery
 
     async def _planning_delay_hours(self) -> int:
         """Délai (heures) entre l'encaissement et la livraison prévue."""
@@ -337,8 +363,10 @@ class DeliveryService:
             ):
                 await self._consume_stock_if_needed(delivery)
                 await self.session.commit()
-                await self.session.refresh(delivery)
-            return delivery
+                loaded = await self._load_delivery(delivery_id)
+                return loaded or delivery
+            loaded = await self._load_delivery(delivery_id)
+            return loaded or delivery
         allowed = self._NEXT_STATUS.get(current, ())
         if status not in allowed:
             raise ValueError(
@@ -355,8 +383,8 @@ class DeliveryService:
         ):
             delivery.delivery_date = date.today()
         await self.session.commit()
-        await self.session.refresh(delivery)
-        return delivery
+        loaded = await self._load_delivery(delivery_id)
+        return loaded or delivery
 
     async def _consume_stock_if_needed(self, delivery: DeliveryNote) -> None:
         """Sort le stock du bon et horodate l'opération (une seule fois)."""
@@ -380,14 +408,19 @@ class DeliveryService:
         delivery_id: int,
         reason: str | None = None,
         user_id: int | None = None,
+        *,
+        line_quantities: dict[int, float] | None = None,
+        invoice_id: int | None = None,
     ) -> DeliveryNote:
-        """Retourne la marchandise d'un BL livré et réintègre le stock.
+        """Retourne tout ou partie d'un BL livré.
 
-        Le retour est total, idempotent et tracé (audit + mouvement
-        ``delivery_return``). Après retour, la remise en brouillon devient
-        possible si aucun paiement ne bloque la suppression.
+        - ``line_quantities`` absent : retour de tout le reliquat ;
+        - ``line_quantities`` fourni : retour partiel ligne à ligne ;
+        - le stock est réintégré dans les entrepôts d'origine ;
+        - si une facture est rattachable, un **avoir client** est créé,
+          comptabilisé (D 709 + TVA / C 411) puis imputé si le solde le permet.
         """
-        delivery = await self.session.get(DeliveryNote, delivery_id)
+        delivery = await self._load_delivery(delivery_id)
         if delivery is None:
             raise ValueError(f"Bon de livraison {delivery_id} introuvable")
         if delivery.status not in (
@@ -399,33 +432,401 @@ class DeliveryService:
                 f"(statut actuel : {delivery.status})."
             )
 
-        from app.modules.stock.services.stock_service import StockService
-
+        requested = self._select_return_lines(delivery, line_quantities)
+        now = datetime.utcnow()
         try:
-            await StockService(self.session).return_delivery(delivery, reason)
+            product_quantities = await self._stock_return_quantities(
+                delivery, requested
+            )
+            if delivery.stock_consumed_at is not None and product_quantities:
+                from app.modules.stock.services.stock_service import StockService
+
+                await StockService(self.session).return_delivery(
+                    delivery,
+                    reason,
+                    quantities_by_product=product_quantities,
+                )
+
+            invoice, totals, line_amounts = await self._compute_return_amounts(
+                delivery, requested, invoice_id
+            )
+            credit_note = await self._create_return_credit_note(
+                delivery, invoice, totals, reason
+            )
+
+            for line, quantity in requested:
+                line.quantity_returned = float(line.quantity_returned or 0) + quantity
+
+            return_record = DeliveryReturn(
+                delivery_id=delivery.id,
+                credit_note_id=credit_note.id if credit_note else None,
+                reason=(reason or "").strip() or None,
+                returned_at=now,
+                amount_untaxed=totals["untaxed"],
+                tax_amount=totals["tax"],
+                amount_total=totals["total"],
+                company_id=delivery.company_id,
+                agency_id=delivery.agency_id,
+            )
+            for line, quantity in requested:
+                unit_price, tax_rate, untaxed, tax = line_amounts.get(
+                    line.id, (0.0, 0.0, 0.0, 0.0)
+                )
+                return_record.lines.append(
+                    DeliveryReturnLine(
+                        delivery_line_id=line.id,
+                        quantity=quantity,
+                        unit_price=unit_price,
+                        tax_rate=tax_rate,
+                        amount_untaxed=untaxed,
+                        tax_amount=tax,
+                        company_id=delivery.company_id,
+                        agency_id=delivery.agency_id,
+                    )
+                )
+            self.session.add(return_record)
+            delivery.returns.append(return_record)
+
+            fully_returned = all(
+                float(line.quantity_returned or 0) >= float(line.quantity or 0) - 1e-6
+                for line in delivery.lines
+                if float(line.quantity or 0) > 1e-9
+            )
+            if fully_returned:
+                delivery.stock_returned_at = now
+
+            from app.core.services.audit_service import AuditService
+
+            await AuditService(self.session).log(
+                "delivery.returned",
+                "delivery",
+                delivery.id,
+                company_id=delivery.company_id,
+                user_id=user_id,
+                new_values={
+                    "reference": delivery.reference,
+                    "reason": (reason or "").strip() or None,
+                    "returned_at": now.isoformat(),
+                    "amount_total": totals["total"],
+                    "credit_note_id": credit_note.id if credit_note else None,
+                    "lines": [
+                        {"line_id": line.id, "quantity": quantity}
+                        for line, quantity in requested
+                    ],
+                },
+            )
+            await self.session.commit()
         except Exception:
             await self.session.rollback()
             raise
-        delivery.stock_returned_at = datetime.utcnow()
 
-        from app.core.services.audit_service import AuditService
-
-        await AuditService(self.session).log(
-            "delivery.returned",
-            "delivery",
-            delivery.id,
-            company_id=delivery.company_id,
-            user_id=user_id,
-            new_values={
-                "reference": delivery.reference,
-                "reason": (reason or "").strip() or None,
-                "stock_returned_at": delivery.stock_returned_at.isoformat(),
-            },
+        loaded = await self._load_delivery(delivery_id)
+        if loaded is None:  # pragma: no cover — défensif
+            raise ValueError(f"Bon de livraison {delivery_id} introuvable")
+        logger.info(
+            "Retour %s sur le bon %s — %.2f",
+            "total" if loaded.stock_returned_at else "partiel",
+            loaded.reference,
+            totals["total"],
         )
-        await self.session.commit()
-        await self.session.refresh(delivery)
-        logger.info("Stock du bon de livraison %s retourné", delivery.reference)
-        return delivery
+        return loaded
+
+    def _select_return_lines(
+        self,
+        delivery: DeliveryNote,
+        line_quantities: dict[int, float] | None,
+    ) -> list[tuple[DeliveryLine, float]]:
+        """Valide les quantités demandées et retourne les lignes à reprendre."""
+        by_id = {line.id: line for line in delivery.lines}
+        selected: list[tuple[DeliveryLine, float]] = []
+        if line_quantities is None:
+            for line in delivery.lines:
+                remaining = max(
+                    float(line.quantity or 0) - float(line.quantity_returned or 0),
+                    0.0,
+                )
+                if remaining > 1e-9:
+                    selected.append((line, remaining))
+        else:
+            for line_id, quantity in line_quantities.items():
+                line = by_id.get(line_id)
+                if line is None:
+                    raise ValueError(
+                        f"La ligne {line_id} n'appartient pas à ce bon de livraison."
+                    )
+                remaining = max(
+                    float(line.quantity or 0) - float(line.quantity_returned or 0),
+                    0.0,
+                )
+                if quantity <= 1e-9:
+                    continue
+                if quantity > remaining + 1e-6:
+                    raise ValueError(
+                        "Quantité retournée supérieure au reliquat de la ligne "
+                        f"{line_id} : {quantity:.2f} demandé(s), "
+                        f"{remaining:.2f} disponible(s)."
+                    )
+                selected.append((line, float(quantity)))
+        if not selected:
+            raise ValueError(
+                "Aucune quantité retournable sur ce bon : le retour est déjà "
+                "complet ou les lignes demandées sont vides."
+            )
+        return selected
+
+    async def _stock_return_quantities(
+        self,
+        delivery: DeliveryNote,
+        requested: list[tuple[DeliveryLine, float]],
+    ) -> dict[int, float]:
+        """Quantités à réintégrer, en ignorant les produits sans stock interne."""
+        if delivery.stock_consumed_at is None:
+            return {}
+        from app.modules.catalogue.models.product import Product
+        from app.modules.sales.models.order import SalesOrder
+
+        if delivery.order_id:
+            order = await self.session.get(SalesOrder, delivery.order_id)
+            if order is not None and (order.fulfillment_mode or "stock") == "direct":
+                return {}
+
+        quantities: dict[int, float] = {}
+        for line, quantity in requested:
+            if not line.product_id:
+                continue
+            product = await self.session.get(Product, line.product_id)
+            if product is None:
+                continue
+            if str(getattr(product, "storage_type", "") or "") == "on_demand":
+                continue
+            quantities[line.product_id] = (
+                quantities.get(line.product_id, 0.0) + quantity
+            )
+        return quantities
+
+    @staticmethod
+    def _money(value: float | Decimal) -> float:
+        return float(
+            Decimal(str(value or 0)).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+        )
+
+
+    async def _resolve_return_invoice(
+        self, delivery: DeliveryNote, invoice_id: int | None
+    ):
+        """Facture à régulariser : explicite, source du BL, ou dernière de la commande."""
+        from app.modules.invoicing.models.invoice import Invoice
+
+        valid_statuses = ("posted", "paid", "partially_paid")
+
+        async def _load(candidate_id: int) -> Invoice | None:
+            result = await self.session.execute(
+                select(Invoice)
+                .options(selectinload(Invoice.lines))
+                .where(Invoice.id == candidate_id)
+            )
+            return result.scalar_one_or_none()
+
+        explicit = invoice_id is not None
+        if invoice_id is not None:
+            invoice = await _load(invoice_id)
+        elif delivery.source_invoice_id is not None:
+            invoice = await _load(delivery.source_invoice_id)
+        elif delivery.order_id is not None:
+            result = await self.session.execute(
+                select(Invoice)
+                .options(selectinload(Invoice.lines))
+                .where(
+                    Invoice.order_id == delivery.order_id,
+                    Invoice.company_id == delivery.company_id,
+                    Invoice.status.in_(valid_statuses),
+                )
+                .order_by(Invoice.id.desc())
+                .limit(1)
+            )
+            invoice = result.scalars().first()
+        else:
+            invoice = None
+
+        if invoice is None:
+            if explicit:
+                raise ValueError(f"Facture {invoice_id} introuvable.")
+            return None
+        if invoice.company_id != delivery.company_id:
+            if explicit:
+                raise ValueError("La facture n'appartient pas à l'entreprise du BL.")
+            return None
+        if invoice.partner_id != delivery.partner_id:
+            if explicit:
+                raise ValueError("Le client de la facture diffère de celui du BL.")
+            return None
+        if invoice.status not in valid_statuses:
+            if explicit:
+                raise ValueError(
+                    f"La facture {invoice.reference} n'est pas comptabilisée "
+                    f"(statut : {invoice.status})."
+                )
+            return None
+        return invoice
+
+    @staticmethod
+    def _matched_source_line(delivery_line: DeliveryLine, candidates):  # noqa: ANN001
+        """Ligne de facture/commande correspondant au produit ou libellé du BL."""
+        candidates = [
+            line for line in candidates
+            if (getattr(line, "position", 0) or 0) < 9998
+            and float(
+                getattr(line, "quantity", 0)
+                or getattr(line, "quantity_ordered", 0)
+                or 0
+            ) > 0
+        ]
+        if delivery_line.product_id:
+            for line in candidates:
+                if getattr(line, "product_id", None) != delivery_line.product_id:
+                    continue
+                if delivery_line.variant_id:
+                    if getattr(line, "variant_id", None) == delivery_line.variant_id:
+                        return line
+                    continue
+                return line
+        label = (delivery_line.description or "").strip().lower()
+        if label:
+            for line in candidates:
+                if (getattr(line, "description", None) or "").strip().lower() == label:
+                    return line
+        return None
+
+
+    async def _compute_return_amounts(
+        self,
+        delivery: DeliveryNote,
+        requested: list[tuple[DeliveryLine, float]],
+        invoice_id: int | None,
+    ) -> tuple[object | None, dict[str, float], dict[int, tuple[float, float, float, float]]]:
+        """Valorise le retour à partir de la facture, avec repli sur la commande."""
+        from app.modules.sales.models.order import SalesOrder
+
+        invoice = await self._resolve_return_invoice(delivery, invoice_id)
+        order = None
+        if delivery.order_id is not None:
+            result = await self.session.execute(
+                select(SalesOrder)
+                .options(selectinload(SalesOrder.lines))
+                .where(SalesOrder.id == delivery.order_id)
+            )
+            order = result.scalar_one_or_none()
+
+        def tax_rate(source) -> float:  # noqa: ANN001
+            untaxed = float(getattr(source, "amount_untaxed", 0) or 0)
+            tax = float(getattr(source, "tax_amount", 0) or 0)
+            if untaxed > 0:
+                return tax / untaxed
+            return float(getattr(source, "tax_percent", 0) or 0) / 100
+
+        rate = tax_rate(invoice if invoice is not None else order) if (
+            invoice is not None or order is not None
+        ) else 0.0
+        invoice_lines = list(getattr(invoice, "lines", []) or [])
+        order_lines = list(getattr(order, "lines", []) or [])
+
+        line_amounts: dict[int, tuple[float, float, float, float]] = {}
+        untaxed_total = 0.0
+        tax_total = 0.0
+        for line, quantity in requested:
+            source = self._matched_source_line(line, invoice_lines)
+            if source is None:
+                source = self._matched_source_line(line, order_lines)
+            if source is None:
+                line_amounts[line.id] = (0.0, 0.0, 0.0, 0.0)
+                continue
+            source_qty = float(
+                getattr(source, "quantity", 0)
+                or getattr(source, "quantity_ordered", 0)
+                or 0
+            )
+            if source_qty <= 0:
+                line_amounts[line.id] = (0.0, 0.0, 0.0, 0.0)
+                continue
+            unit_price = float(getattr(source, "subtotal", 0) or 0) / source_qty
+            untaxed = self._money(quantity * unit_price)
+            tax = self._money(untaxed * rate)
+            line_amounts[line.id] = (unit_price, rate, untaxed, tax)
+            untaxed_total += untaxed
+            tax_total += tax
+
+        totals = {
+            "untaxed": self._money(untaxed_total),
+            "tax": self._money(tax_total),
+            "total": self._money(untaxed_total + tax_total),
+        }
+        return invoice, totals, line_amounts
+
+    async def _create_return_credit_note(
+        self,
+        delivery: DeliveryNote,
+        invoice,  # noqa: ANN001
+        totals: dict[str, float],
+        reason: str | None,
+    ):
+        """Crée, comptabilise et (si possible) impute l'avoir client du retour."""
+        if invoice is None or totals["total"] <= 0:
+            return None
+        from app.modules.accounting.models.credit_note import CreditNote
+        from app.modules.accounting.services.posting_service import PostingService
+        from app.shared.enums import InvoiceStatus
+
+        reference = await self.sequences.next_value(
+            "credit_note", "AV", company_id=delivery.company_id
+        )
+        note = (
+            f"Retour marchandise BL {delivery.reference}"
+            + (f" — {reason.strip()}" if reason and reason.strip() else "")
+        )
+        credit_note = CreditNote(
+            reference=reference,
+            original_invoice_id=invoice.id,
+            partner_id=invoice.partner_id,
+            type="customer",
+            amount_untaxed=totals["untaxed"],
+            tax_amount=totals["tax"],
+            amount_total=totals["total"],
+            currency_code=invoice.currency_code or "XOF",
+            status="draft",
+            credit_date=date.today(),
+            reason=(reason or note)[:1000],
+            notes=note[:2000],
+            company_id=delivery.company_id,
+            agency_id=delivery.agency_id,
+        )
+        self.session.add(credit_note)
+        await self.session.flush()
+
+        entry, _created = await PostingService(self.session).post_credit_note(
+            credit_note
+        )
+        if entry is None:
+            return None
+        credit_note.status = "issued"
+        credit_note.journal_entry_id = entry.id
+
+        due = max(
+            float(invoice.amount_total or 0) - float(invoice.paid_amount or 0),
+            0.0,
+        )
+        if due + 1e-6 >= totals["total"]:
+            invoice.paid_amount = float(invoice.paid_amount or 0) + totals["total"]
+            invoice.status = (
+                InvoiceStatus.PAID.value
+                if float(invoice.amount_total or 0)
+                <= float(invoice.paid_amount or 0) + 1e-6
+                else InvoiceStatus.PARTIALLY_PAID.value
+            )
+            credit_note.status = "applied"
+        return credit_note
+
 
     async def create_from_order(
         self, order_id: int, expected_date=None, notes: str | None = None
@@ -485,14 +886,9 @@ class DeliveryService:
         await self.session.commit()
 
         # Recharge avec les relations (lazy-load interdit hors session sync)
-        result = await self.session.execute(
-            select(DeliveryNote)
-            .options(
-                selectinload(DeliveryNote.lines).selectinload(DeliveryLine.cuts),
-            )
-            .where(DeliveryNote.id == delivery.id)
-        )
-        loaded = result.scalar_one()
+        loaded = await self._load_delivery(delivery.id)
+        if loaded is None:  # pragma: no cover — défensif
+            raise ValueError(f"Bon de livraison {delivery.id} introuvable")
         return loaded
 
     # ------------------------------------------------------------------ #
@@ -508,7 +904,7 @@ class DeliveryService:
         jamais laisser une sortie de stock orpheline. Utilisez un retour /
         une réception pour réintégrer la marchandise.
         """
-        delivery = await self.session.get(DeliveryNote, delivery_id)
+        delivery = await self._load_delivery(delivery_id)
         if delivery is None:
             raise ValueError(f"Bon de livraison {delivery_id} introuvable")
         if (
@@ -518,6 +914,17 @@ class DeliveryService:
             raise ValueError(
                 "Impossible : le stock de ce bon de livraison est déjà sorti. "
                 "Enregistrez un retour de marchandise pour l'annuler."
+            )
+        if delivery.returns and delivery.stock_returned_at is None:
+            raise ValueError(
+                "Impossible : un retour partiel est en cours sur ce bon. "
+                "Terminez le retour avant de le remettre au brouillon."
+            )
+        if any(item.credit_note_id for item in delivery.returns):
+            raise ValueError(
+                "Impossible : un avoir a déjà été émis pour ce bon. "
+                "Créez une nouvelle vente/livraison plutôt que de réutiliser "
+                "un BL déjà régularisé comptablement."
             )
         if delivery.status == DeliveryStatus.DRAFT.value:
             raise ValueError("Ce bon de livraison est déjà en brouillon.")
@@ -531,6 +938,10 @@ class DeliveryService:
         if delivery.stock_returned_at is not None:
             delivery.stock_consumed_at = None
             delivery.stock_returned_at = None
+            # Un bon retourné peut être réutilisé : les quantités reprises
+            # doivent pouvoir l'être à nouveau lors d'une nouvelle livraison.
+            for line in delivery.lines:
+                line.quantity_returned = 0
 
         from app.core.services.audit_service import AuditService
 
@@ -544,9 +955,9 @@ class DeliveryService:
             new_values={"status": DeliveryStatus.DRAFT.value},
         )
         await self.session.commit()
-        await self.session.refresh(delivery)
+        loaded = await self._load_delivery(delivery_id)
         logger.info("Bon de livraison %s remis en brouillon", delivery.reference)
-        return delivery
+        return loaded or delivery
 
     async def delete_delivery(
         self, delivery_id: int, user_id: int | None = None
@@ -558,6 +969,7 @@ class DeliveryService:
         """
         result = await self.session.execute(
             select(DeliveryNote)
+            .options(selectinload(DeliveryNote.returns))
             .where(DeliveryNote.id == delivery_id)
             .with_for_update()
         )
@@ -577,6 +989,16 @@ class DeliveryService:
             raise ValueError(
                 "Impossible : le stock de ce bon de livraison est déjà sorti. "
                 "Enregistrez un retour de marchandise avant suppression."
+            )
+        if delivery.returns and delivery.stock_returned_at is None:
+            raise ValueError(
+                "Impossible : un retour partiel est en cours sur ce bon. "
+                "Terminez le retour avant suppression."
+            )
+        if any(item.credit_note_id for item in delivery.returns):
+            raise ValueError(
+                "Impossible : un avoir a déjà été émis pour ce bon. "
+                "Il ne peut pas être supprimé."
             )
 
         # Cascade : les paiements de la facture de cette commande doivent

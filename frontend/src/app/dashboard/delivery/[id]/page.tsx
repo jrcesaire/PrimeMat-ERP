@@ -5,6 +5,7 @@ import { use, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Printer, RotateCcw } from "lucide-react";
+import { NumberInput } from "@/components/ui/number-input";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,7 +32,7 @@ import {
   confirmDeleteOptions,
 } from "@/components/ui/confirm";
 import { printDelivery } from "@/lib/api/pdf";
-import { formatDate, StatusBadge } from "@/lib/utils";
+import { formatCurrency, formatDate, StatusBadge } from "@/lib/utils";
 
 const NEXT_STATUS: Record<string, { label: string; value: string }> = {
   draft: { label: "Confirmer", value: "pending" },
@@ -58,6 +59,9 @@ export default function DeliveryDetailPage({
   const returnDelivery = useReturnDelivery();
   const [returnOpen, setReturnOpen] = useState(false);
   const [returnReason, setReturnReason] = useState("");
+  const [returnQuantities, setReturnQuantities] = useState<
+    Record<number, string>
+  >({});
   const can = usePermission();
   const canEditDelivery = can("delivery:edit");
   const canDeleteDelivery = can("delivery:delete");
@@ -101,10 +105,21 @@ export default function DeliveryDetailPage({
   };
 
   const handleReturn = async () => {
+    const lines = Object.entries(returnQuantities)
+      .map(([lineId, value]) => ({
+        line_id: Number(lineId),
+        quantity: Number(value),
+      }))
+      .filter((line) => Number.isFinite(line.quantity) && line.quantity > 0);
+    if (lines.length === 0) {
+      alert("Indiquez au moins une quantité à retourner.");
+      return;
+    }
     try {
-      await returnDelivery.mutateAsync({ deliveryId: id, reason: returnReason });
+      await returnDelivery.mutateAsync({ deliveryId: id, reason: returnReason, lines });
       setReturnOpen(false);
       setReturnReason("");
+      setReturnQuantities({});
     } catch (err: unknown) {
       const detail = (err as { response?: { data?: { detail?: string } } })
         ?.response?.data?.detail;
@@ -114,6 +129,19 @@ export default function DeliveryDetailPage({
           : "Erreur lors du retour de marchandise",
       );
     }
+  };
+
+  const openReturnDialog = () => {
+    const quantities: Record<number, string> = {};
+    for (const line of d?.lines ?? []) {
+      const remaining =
+        Number(line.quantity ?? 0) - Number(line.quantity_returned ?? 0);
+      if (remaining > 0) {
+        quantities[line.id] = String(remaining);
+      }
+    }
+    setReturnQuantities(quantities);
+    setReturnOpen(true);
   };
 
   if (isLoading)
@@ -155,14 +183,13 @@ export default function DeliveryDetailPage({
               {next.label}
             </Button>
           )}
-          {d.stock_consumed_at &&
-            !d.stock_returned_at &&
+          {!d.stock_returned_at &&
             ["delivered", "completed"].includes(d.status) &&
             canEditDelivery && (
               <Button
                 variant="outline"
                 className="text-warning hover:bg-warning-soft"
-                onClick={() => setReturnOpen(true)}
+                onClick={openReturnDialog}
               >
                 <RotateCcw className="mr-2 h-4 w-4" /> Retourner la marchandise
               </Button>
@@ -175,7 +202,9 @@ export default function DeliveryDetailPage({
           </Button>
           {d.status !== "draft" &&
             canEditDelivery &&
-            (!d.stock_consumed_at || d.stock_returned_at) && (
+            ((!d.stock_consumed_at && (d.returns?.length ?? 0) === 0) ||
+              d.stock_returned_at) &&
+            !(d.returns ?? []).some((item) => item.credit_note_id) && (
             <Button
               variant="outline"
               className="text-warning hover:bg-warning-soft"
@@ -236,6 +265,7 @@ export default function DeliveryDetailPage({
               <th className="px-4 py-3">Produit</th>
               <th className="px-4 py-3 text-right">Commandé</th>
               <th className="px-4 py-3 text-right">Livré</th>
+              <th className="px-4 py-3 text-right">Retourné</th>
               <th className="px-4 py-3">Unité</th>
             </tr>
           </thead>
@@ -254,12 +284,15 @@ export default function DeliveryDetailPage({
                 <td className="px-4 py-3 text-right font-semibold">
                   {l.quantity}
                 </td>
+                <td className="px-4 py-3 text-right text-muted">
+                  {l.quantity_returned ?? 0}
+                </td>
                 <td className="px-4 py-3 text-muted">{l.unit ?? "—"}</td>
               </tr>
             ))}
             {(!d.lines || d.lines.length === 0) && (
               <tr>
-                <td colSpan={4} className="px-4 py-6 text-center text-body text-muted">
+                <td colSpan={5} className="px-4 py-6 text-center text-body text-muted">
                   Aucune ligne.
                 </td>
               </tr>
@@ -268,15 +301,100 @@ export default function DeliveryDetailPage({
         </table>
       </Card>
 
+      {(d.returns?.length ?? 0) > 0 && (
+        <Card className="overflow-hidden p-0">
+          <div className="border-b border-line px-4 py-3 text-body font-semibold text-ink">
+            Retours enregistrés
+          </div>
+          <table className="w-full text-body">
+            <thead>
+              <tr className="border-b border-line text-left text-micro uppercase tracking-[0.06em] text-muted">
+                <th className="px-4 py-2">Date</th>
+                <th className="px-4 py-2">Motif</th>
+                <th className="px-4 py-2">Avoir</th>
+                <th className="px-4 py-2 text-right">Montant TTC</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(d.returns ?? []).map((returned) => (
+                <tr key={returned.id} className="border-b border-line last:border-0">
+                  <td className="px-4 py-2 text-muted">
+                    {formatDate(returned.returned_at)}
+                  </td>
+                  <td className="px-4 py-2 text-ink">
+                    {returned.reason || "—"}
+                  </td>
+                  <td className="px-4 py-2 text-muted">
+                    {returned.credit_note_reference || "—"}
+                  </td>
+                  <td className="px-4 py-2 text-right tabular-nums text-ink">
+                    {formatCurrency(returned.amount_total)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
+
       <Dialog open={returnOpen} onOpenChange={setReturnOpen}>
-        <DialogContent className="sm:max-w-[440px]">
+        <DialogContent className="sm:max-w-[560px]">
           <DialogHeader>
             <DialogTitle>Retourner la marchandise</DialogTitle>
             <DialogDescription>
-              Le stock sorti par ce bon sera réintégré dans ses entrepôts
-              d'origine. Le retour est total et ne peut être effectué qu'une fois.
+              Indiquez les quantités reprises. Le stock est réintégré dans ses
+              entrepôts d&apos;origine et un avoir client est généré lorsque la
+              facture est rattachable.
             </DialogDescription>
           </DialogHeader>
+          <div className="max-h-56 overflow-auto rounded-control border border-line">
+            <table className="w-full text-body">
+              <thead>
+                <tr className="border-b border-line text-left text-micro uppercase tracking-[0.06em] text-muted">
+                  <th className="px-3 py-2">Produit</th>
+                  <th className="px-3 py-2 text-right">Livré</th>
+                  <th className="px-3 py-2 text-right">Déjà retourné</th>
+                  <th className="px-3 py-2 text-right">À retourner</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(d.lines ?? []).map((line) => {
+                  const remaining =
+                    Number(line.quantity ?? 0) -
+                    Number(line.quantity_returned ?? 0);
+                  if (remaining <= 0) return null;
+                  return (
+                    <tr key={line.id} className="border-b border-line last:border-0">
+                      <td className="px-3 py-2 text-ink">
+                        {line.description ?? `Produit #${line.product_id}`}
+                      </td>
+                      <td className="px-3 py-2 text-right text-muted">
+                        {line.quantity}
+                      </td>
+                      <td className="px-3 py-2 text-right text-muted">
+                        {line.quantity_returned ?? 0}
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        <NumberInput
+                          className="w-24 rounded-control border border-line px-2 py-1 text-right text-body"
+                          min="0"
+                          max={String(remaining)}
+                          step="any"
+                          value={returnQuantities[line.id] ?? ""}
+                          onChange={(value, raw) =>
+                            setReturnQuantities((previous) => ({
+                              ...previous,
+                              [line.id]: raw === "" ? "" : String(value),
+                            }))
+                          }
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
           <label className="space-y-1 text-body">
             <span className="text-small text-muted">Motif (facultatif)</span>
             <textarea

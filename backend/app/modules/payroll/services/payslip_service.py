@@ -79,6 +79,11 @@ class PayslipService:
             if with_relations
             else (*(noload(r) for r in relations),)
         )
+        if with_relations:
+            # Une génération de lot dans la même transaction peut avoir laissé
+            # une collection ``lines`` chargée avant l'ajout des lignes : on
+            # force le rafraîchissement pour l'impression / l'export CSV.
+            stmt = stmt.execution_options(populate_existing=True)
         if run_id is not None:
             stmt = stmt.where(Payslip.run_id == run_id)
         if employee_id is not None:
@@ -246,7 +251,7 @@ class PayslipService:
                 period_id=period.id,
                 payment_date=period.payment_date,
             )
-            await self.compute_sheet(payslip.id)
+            await self.compute_sheet(payslip.id, commit=False)
 
         await self.session.commit()
         await self.session.refresh(run)
@@ -295,8 +300,14 @@ class PayslipService:
     # ------------------------------------------------------------------ #
     # Moteur de calcul
     # ------------------------------------------------------------------ #
-    async def compute_sheet(self, payslip_id: int) -> Payslip:
-        """Calcule les lignes du bulletin à partir des règles de la structure."""
+    async def compute_sheet(
+        self, payslip_id: int, *, commit: bool = True
+    ) -> Payslip:
+        """Calcule les lignes du bulletin à partir des règles de la structure.
+
+        ``commit=False`` laisse la transaction ouverte : la génération et la
+        validation d'un lot peuvent ainsi être atomiques.
+        """
         payslip = await self._load_rich(payslip_id)
         if payslip is None:
             raise ValueError(f"Bulletin {payslip_id} introuvable")
@@ -384,8 +395,11 @@ class PayslipService:
         payslip.employer_cost = round(totals["earn"] + totals["patronal"], 2)
         payslip.state = PayslipState.VERIFY.value
 
-        await self.session.commit()
-        await self.session.refresh(payslip)
+        if commit:
+            await self.session.commit()
+            await self.session.refresh(payslip)
+        else:
+            await self.session.flush()
         logger.info(
             "Bulletin %s calculé : brut=%.2f net=%.2f",
             payslip.number, float(payslip.gross), float(payslip.net_wage),
@@ -396,8 +410,19 @@ class PayslipService:
     # ------------------------------------------------------------------ #
     # Workflow
     # ------------------------------------------------------------------ #
-    async def validate(self, payslip_id: int, user_id: int | None = None) -> Payslip:
-        """Valide un bulletin (verify → done) et le comptabilise."""
+    async def validate(
+        self,
+        payslip_id: int,
+        user_id: int | None = None,
+        *,
+        commit: bool = True,
+    ) -> Payslip:
+        """Valide un bulletin (verify → done) et le comptabilise.
+
+        ``commit=False`` est utilisé par ``validate_run`` : les écritures et
+        les audits de tous les bulletins sont alors validés dans une seule
+        transaction.
+        """
         payslip = await self._load_rich(payslip_id)
         if payslip is None:
             raise ValueError(f"Bulletin {payslip_id} introuvable")
@@ -405,7 +430,10 @@ class PayslipService:
             raise ValueError(f"Bulletin non validable (état : {payslip.state})")
 
         if not payslip.lines:
-            await self.compute_sheet(payslip_id)
+            await self.compute_sheet(payslip_id, commit=False)
+            payslip = await self._load_rich(payslip_id)
+            if payslip is None:  # pragma: no cover — défensif
+                raise ValueError(f"Bulletin {payslip_id} introuvable après calcul")
 
         payslip.state = PayslipState.DONE.value
         await self.session.flush()
@@ -422,9 +450,6 @@ class PayslipService:
         if created and entry is not None:
             payslip.entry_id = entry.id
 
-        await self.session.commit()
-        await self.session.refresh(payslip)
-
         from app.core.services.audit_service import AuditService
 
         await AuditService(self.session).log(
@@ -432,12 +457,22 @@ class PayslipService:
             company_id=payslip.company_id, user_id=user_id,
             new_values={"state": payslip.state, "net_wage": float(payslip.net_wage)},
         )
+
+        if commit:
+            await self.session.commit()
+            await self.session.refresh(payslip)
+        else:
+            await self.session.flush()
         return payslip
 
     async def validate_run(
         self, run_id: int, user_id: int | None = None
     ) -> PayrollRun:
-        """Valide tous les bulletins d'un lot puis marque le lot validé."""
+        """Valide tous les bulletins d'un lot dans **une seule transaction**.
+
+        Aucune écriture n'est visible si un bulletin échoue : le lot reste
+        rejouable et les bulletins restent en ``verify``/``draft``.
+        """
         run = await self.session.get(PayrollRun, run_id)
         if run is None:
             raise ValueError(f"Lot {run_id} introuvable")
@@ -450,11 +485,20 @@ class PayslipService:
                 f"(état actuel : {run.state})."
             )
         payslips = await self.list_payslips(run_id=run_id, limit=10_000)
-        for payslip in payslips:
-            if payslip.state in (PayslipState.DRAFT.value, PayslipState.VERIFY.value):
-                await self.validate(payslip.id, user_id=user_id)
-        run.state = PayrollRunState.VALIDATED.value
-        await self.session.commit()
+        try:
+            for payslip in payslips:
+                if payslip.state in (
+                    PayslipState.DRAFT.value,
+                    PayslipState.VERIFY.value,
+                ):
+                    await self.validate(
+                        payslip.id, user_id=user_id, commit=False
+                    )
+            run.state = PayrollRunState.VALIDATED.value
+            await self.session.commit()
+        except Exception:
+            await self.session.rollback()
+            raise
         await self.session.refresh(run)
         return run
 

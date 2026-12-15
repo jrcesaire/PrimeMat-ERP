@@ -954,14 +954,17 @@ Les sept corrections logicielles P0 ont été implémentées, couvertes par des 
 | **C-02** Paiement de paie non comptabilisé | Écriture `D 422 / C 521 ou 571` au paiement du lot ; trésorerie et date paramétrables | `posting_service.py`, `payslip_service.py`, `periods.py` | `tests/test_payroll_posting.py` |
 | **C-05** Échecs comptables silencieux | Statut métier et écriture validés dans la même transaction ; l'échec propage et laisse le document en brouillon/à valider | `invoice_service.py`, `payment_service.py`, `supplier_invoice_service.py`, `payslip_service.py` | `tests/test_accounting_atomicity.py` |
 | **P-01** Lots de paie duplicables | Contrôle service + contrainte `(company_id, period_id)` ; la course concurrente est tranchée par la base | `period.py`, `payslip_service.py`, migration | `tests/test_payroll_posting.py` |
+| **Retours marchandise** | Retour total **ou partiel ligne à ligne**, traçabilité `DeliveryReturn`, réintégration du stock et avoir client automatique (D 709 + TVA / C 411), imputé si le solde le permet | `delivery/models`, `delivery_service.py`, `stock_service.py`, `credit_note.py`, migration `delivery_returns_20261215` | `tests/test_delivery_return_credit.py` |
+| **Validation lot de paie** | `validate_run()` valide tous les bulletins dans une seule transaction ; aucune écriture partielle en cas de panne | `payslip_service.py` | `tests/test_accounting_atomicity.py` |
 
 **Validation exécutée**
 
-- `python -m pytest tests -q` → **193 tests passés** (dont 8 nouveaux).
+- `python -m pytest tests -q` → **195 tests passés** (dont les scénarios retour partiel/avoir et atomicité du lot de paie).
 - `python test_payroll.py` → **59/59 contrôles passés**.
-- `python scripts/backup_restore_check.py` → **98 tables, 4 394 lignes identiques**, intégrité `ok` après restauration réelle de `erp_dev.db`.
-- `python -m alembic upgrade head` → migration `p0_corrections_20261214` puis `company_scoped_refs_20261215` appliquées sur `erp_dev.db` (99 tables, aucune perte de lignes) et sur une base SQLite neuve.
+- `python scripts/backup_restore_check.py` → **101 tables, 4 394 lignes identiques**, intégrité `ok` après restauration réelle de `erp_dev.db`.
+- `python -m alembic upgrade head` → migrations `p0_corrections_20261214`, `company_scoped_refs_20261215` et `delivery_returns_20261215` appliquées sur `erp_dev.db` et sur une base SQLite neuve.
 - `python -m alembic downgrade p0_corrections_20261214` puis `upgrade head` → aller-retour validé ; les contraintes documentaires redeviennent globales au downgrade puis composites au réupgrade.
+- `python -m alembic downgrade company_scoped_refs_20261215` puis `upgrade head` → tables de retours créées/supprimées/recréées sans perte de données.
 - Règlement fournisseur en espèces via l'API → écriture `D 401 / C 571`, plus de mode de paiement ignoré par la route.
 - `ruff check` backend et `npm run type-check` / `npm run lint` frontend → aucun avertissement nouveau.
 
@@ -970,12 +973,12 @@ Les sept corrections logicielles P0 ont été implémentées, couvertes par des 
 1. **Sauvegarde/restauration** : `local_backup.py` sauvegarde réellement SQLite (API `backup`, plus de faux fichier marqueur) et PostgreSQL (`pg_dump` custom). Script `scripts/backup_restore_check.py` + test `tests/test_backup_restore.py` + procédure `docs/exploitation_sauvegarde_restauration.md`.
 2. **Historique des règlements fournisseurs** : `SupplierPaymentRead.payments` exposé par `SupplierInvoiceRead`, dialogue « Historique des règlements » dans l'écran Achats (référence, date, trésorerie, montant).
 3. **Date de sortie/retour de stock** : `stock_consumed_at` et `stock_returned_at` exposés dans `DeliveryRead` et affichés sur la fiche du bon.
-4. **Retour de marchandise** : `POST /delivery/notes/{id}/return` + `StockService.return_delivery()` + bouton et dialogue sur la fiche du BL. Le retour réintègre le stock dans les entrepôts d'origine, trace un mouvement `delivery_return`, puis autorise la remise en brouillon si aucun paiement ne bloque.
+4. **Retour de marchandise** : `POST /delivery/notes/{id}/return` accepte un retour total ou une liste de quantités par ligne. `DeliveryReturn` / `DeliveryReturnLine` tracent chaque reprise ; le stock est réintégré dans ses entrepôts d'origine ; un avoir client est créé, comptabilisé puis imputé à la facture si son solde le permet. L'écran BL expose les quantités, l'historique des retours et la référence de l'avoir.
 
 **Limites assumées**
 
 1. **P-08** : le périmètre paie ivoirien reste inchangé (CMU/FDFP/État 301/DISA non étendus), conformément à la décision de différer.
-2. **Retour marchandise** : le retour est **total** et purement stock ; la régularisation commerciale (avoir client, TVA, revenus) reste à faire manuellement. Un retour partiel ligne à ligne n'est pas encore exposé.
+2. **Retour sans facture rattachable** : le stock et les quantités sont enregistrés, les montants sont calculés depuis la commande, mais aucun avoir automatique n'est émis ; la régularisation commerciale doit être créée manuellement.
 3. **Sauvegarde PostgreSQL** : le script de vérification automatique traite SQLite ; la restauration PostgreSQL doit viser une base cible dédiée et être validée par l'exploitant.
 
 

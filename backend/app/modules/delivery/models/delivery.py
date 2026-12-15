@@ -22,6 +22,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
 from app.core.database import AgencyMixin, Base, TenantMixin
+from app.modules.accounting.models.credit_note import CreditNote
 from app.shared.enums import DeliveryStatus
 
 
@@ -90,6 +91,11 @@ class DeliveryNote(Base, TenantMixin, AgencyMixin):
         "DeliveryLine", back_populates="delivery",
         cascade="all, delete-orphan", lazy="selectin",
     )
+    returns: Mapped[list["DeliveryReturn"]] = relationship(
+        "DeliveryReturn", back_populates="delivery",
+        cascade="all, delete-orphan", lazy="selectin",
+        order_by="DeliveryReturn.id",
+    )
 
     partner: Mapped["Partner"] = relationship("Partner")
     company: Mapped["Company"] = relationship("Company")
@@ -118,6 +124,11 @@ class DeliveryLine(Base, TenantMixin, AgencyMixin):
     description: Mapped[str | None] = MappedColumn(String(500))
     quantity: Mapped[float] = MappedColumn(Numeric(14, 4), default=0)
     quantity_ordered: Mapped[float] = MappedColumn(Numeric(14, 4), default=0)
+    #: Quantité déjà retournée (retours partiels successifs). Le reliquat
+    #: retournable est ``quantity - quantity_returned``.
+    quantity_returned: Mapped[float] = MappedColumn(
+        Numeric(14, 4), default=0, nullable=False, server_default="0"
+    )
     unit: Mapped[str | None] = MappedColumn(String(20))
 
     sell_by_length: Mapped[bool] = MappedColumn(Boolean, default=False)
@@ -131,6 +142,10 @@ class DeliveryLine(Base, TenantMixin, AgencyMixin):
     cuts: Mapped[list["DeliveryLineCut"]] = relationship(
         "DeliveryLineCut", back_populates="line",
         cascade="all, delete-orphan", lazy="selectin",
+    )
+    return_lines: Mapped[list["DeliveryReturnLine"]] = relationship(
+        "DeliveryReturnLine", back_populates="delivery_line",
+        lazy="selectin",
     )
 
 
@@ -147,3 +162,74 @@ class DeliveryLineCut(Base):
     length: Mapped[float] = MappedColumn(Numeric(12, 4), nullable=False)
 
     line: Mapped["DeliveryLine"] = relationship("DeliveryLine", back_populates="cuts")
+
+
+class DeliveryReturn(Base, TenantMixin, AgencyMixin):
+    """Retour de marchandise — total ou partiel — d'un bon de livraison.
+
+    Chaque retour porte les quantités réellement reprises, leur valorisation
+    commerciale et, si une facture est rattachable, l'avoir client généré.
+    """
+
+    delivery_id: Mapped[int] = MappedColumn(
+        ForeignKey("delivery_notes.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    #: Avoir généré automatiquement (client) — nul si aucun rattachement
+    #: facture/valorisation n'était possible.
+    credit_note_id: Mapped[int | None] = MappedColumn(
+        ForeignKey("credit_notes.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    reason: Mapped[str | None] = MappedColumn(String(1000))
+    returned_at: Mapped[datetime] = MappedColumn(
+        DateTime, default=datetime.utcnow, nullable=False
+    )
+    amount_untaxed: Mapped[float] = MappedColumn(Numeric(14, 4), default=0)
+    tax_amount: Mapped[float] = MappedColumn(Numeric(14, 4), default=0)
+    amount_total: Mapped[float] = MappedColumn(Numeric(14, 4), default=0)
+
+    delivery: Mapped["DeliveryNote"] = relationship(
+        "DeliveryNote", back_populates="returns"
+    )
+    credit_note: Mapped["CreditNote | None"] = relationship(
+        CreditNote, lazy="selectin"
+    )
+    lines: Mapped[list["DeliveryReturnLine"]] = relationship(
+        "DeliveryReturnLine", back_populates="return_",
+        cascade="all, delete-orphan", lazy="selectin", order_by="DeliveryReturnLine.id",
+    )
+
+    @property
+    def credit_note_reference(self) -> str | None:
+        return self.credit_note.reference if self.credit_note else None
+
+    def __repr__(self) -> str:
+        return f"<DeliveryReturn delivery={self.delivery_id} total={self.amount_total}>"
+
+
+class DeliveryReturnLine(Base, TenantMixin, AgencyMixin):
+    """Ligne d'un retour de marchandise (quantité reprise et valorisation)."""
+
+    return_id: Mapped[int] = MappedColumn(
+        ForeignKey("delivery_returns.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    delivery_line_id: Mapped[int] = MappedColumn(
+        ForeignKey("delivery_lines.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    quantity: Mapped[float] = MappedColumn(Numeric(14, 4), nullable=False)
+    unit_price: Mapped[float] = MappedColumn(Numeric(14, 4), default=0)
+    tax_rate: Mapped[float] = MappedColumn(Numeric(6, 4), default=0)
+    amount_untaxed: Mapped[float] = MappedColumn(Numeric(14, 4), default=0)
+    tax_amount: Mapped[float] = MappedColumn(Numeric(14, 4), default=0)
+
+    return_: Mapped["DeliveryReturn"] = relationship(
+        "DeliveryReturn", back_populates="lines"
+    )
+    delivery_line: Mapped["DeliveryLine"] = relationship(
+        "DeliveryLine", back_populates="return_lines"
+    )

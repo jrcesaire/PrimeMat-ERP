@@ -68,6 +68,29 @@ export interface Payment {
   status: string;
 }
 
+export interface DeliveryReturnLine {
+  id: number;
+  delivery_line_id: number;
+  quantity: number;
+  unit_price: number;
+  tax_rate: number;
+  amount_untaxed: number;
+  tax_amount: number;
+}
+
+export interface DeliveryReturn {
+  id: number;
+  delivery_id: number;
+  credit_note_id: number | null;
+  credit_note_reference: string | null;
+  reason: string | null;
+  returned_at: string;
+  amount_untaxed: number;
+  tax_amount: number;
+  amount_total: number;
+  lines: DeliveryReturnLine[];
+}
+
 export interface DeliveryNote {
   id: number;
   reference: string;
@@ -87,6 +110,7 @@ export interface DeliveryNote {
   /** Horodatage de la sortie de stock et, le cas échéant, du retour. */
   stock_consumed_at?: string | null;
   stock_returned_at?: string | null;
+  returns?: DeliveryReturn[];
   lines?: {
     id: number;
     product_id: number | null;
@@ -96,6 +120,7 @@ export interface DeliveryNote {
     quantity_ordered: number;
     quantity: number;
     quantity_delivered?: number;
+    quantity_returned?: number;
     unit: string | null;
   }[];
 }
@@ -712,13 +737,15 @@ export function useReturnDelivery() {
     mutationFn: async ({
       deliveryId,
       reason,
+      lines,
     }: {
       deliveryId: number;
       reason?: string | null;
+      lines?: { line_id: number; quantity: number }[];
     }): Promise<DeliveryNote> => {
       const res = await apiClient.post(
         `/delivery/notes/${deliveryId}/return`,
-        { reason: reason ?? null },
+        { reason: reason ?? null, lines: lines ?? null },
       );
       return res.data;
     },

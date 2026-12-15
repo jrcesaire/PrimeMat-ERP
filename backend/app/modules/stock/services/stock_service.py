@@ -305,16 +305,21 @@ class StockService:
         await self.session.flush()
         return consumed
 
-    async def return_delivery(self, delivery, reason: str | None = None) -> int:
+    async def return_delivery(
+        self,
+        delivery,
+        reason: str | None = None,
+        quantities_by_product: dict[int, float] | None = None,
+    ) -> int:
         """Réintègre le stock sorti par un bon de livraison.
 
-        Rejoue **à l'envers** les mouvements ``outbound`` du bon : chaque
-        quantité retourne dans son entrepôt d'origine, avec un mouvement
-        ``return`` référencé ``delivery_return``. Le retour est total et
-        idempotent (``stock_returned_at``).
+        ``quantities_by_product`` permet un retour **partiel** : seules les
+        quantités demandées sont reprises, dans les entrepôts d'origine des
+        mouvements ``outbound`` du bon. Les retours déjà enregistrés sont
+        déduits pour qu'un même mouvement ne soit jamais rejoué deux fois.
 
-        Ne commit pas : l'appelant valide le retour et le statut du bon dans la
-        même transaction.
+        Ne commit pas : l'appelant valide le retour, le statut du bon et
+        l'avoir éventuel dans la même transaction.
         """
         from app.shared.enums import StockMovementType
 
@@ -322,16 +327,17 @@ class StockService:
             raise ValueError(
                 "Aucune sortie de stock à retourner pour ce bon de livraison."
             )
-        if delivery.stock_returned_at is not None:
-            raise ValueError("Le stock de ce bon de livraison a déjà été retourné.")
 
         movements = (
             await self.session.execute(
-                select(StockMovement).where(
+                select(StockMovement)
+                .where(
                     StockMovement.reference_document == "delivery",
                     StockMovement.reference_id == delivery.id,
                     StockMovement.movement_type == StockMovementType.OUTBOUND.value,
+                    StockMovement.company_id == delivery.company_id,
                 )
+                .order_by(StockMovement.id)
             )
         ).scalars().all()
         if not movements:
@@ -339,33 +345,104 @@ class StockService:
                 "Aucun mouvement de sortie retrouvé pour ce bon de livraison."
             )
 
+        previous = (
+            await self.session.execute(
+                select(StockMovement).where(
+                    StockMovement.reference_document == "delivery_return",
+                    StockMovement.reference_id == delivery.id,
+                    StockMovement.movement_type == StockMovementType.RETURN.value,
+                    StockMovement.company_id == delivery.company_id,
+                )
+            )
+        ).scalars().all()
+        already_returned: dict[int, float] = {}
+        for movement in previous:
+            already_returned[movement.product_id] = (
+                already_returned.get(movement.product_id, 0.0)
+                + float(movement.quantity or 0)
+            )
+
+        outbound: dict[int, list[StockMovement]] = {}
+        for movement in movements:
+            outbound.setdefault(movement.product_id, []).append(movement)
+
+        if quantities_by_product is None:
+            quantities_by_product = {
+                product_id: max(
+                    sum(float(m.quantity or 0) for m in product_movements)
+                    - already_returned.get(product_id, 0.0),
+                    0.0,
+                )
+                for product_id, product_movements in outbound.items()
+            }
+            quantities_by_product = {
+                product_id: quantity
+                for product_id, quantity in quantities_by_product.items()
+                if quantity > 1e-9
+            }
+
         returned = 0
         note = f"Retour BL {delivery.reference}"
         if reason:
             note = f"{note} — {reason.strip()[:180]}"
-        for movement in movements:
-            quantity = float(movement.quantity or 0)
-            if quantity <= 0:
+
+        for product_id, requested in quantities_by_product.items():
+            requested = float(requested or 0)
+            if requested <= 1e-9:
                 continue
-            level = await self.get_or_create_level(
-                movement.warehouse_id, movement.product_id
-            )
-            level.quantity_on_hand = float(level.quantity_on_hand) + quantity
-            self.session.add(
-                StockMovement(
-                    movement_type=StockMovementType.RETURN.value,
-                    warehouse_id=movement.warehouse_id,
-                    product_id=movement.product_id,
-                    quantity=quantity,
-                    unit_cost=movement.unit_cost,
-                    reference_document="delivery_return",
-                    reference_id=delivery.id,
-                    notes=note,
-                    company_id=level.company_id,
-                    agency_id=delivery.agency_id,
+            product_movements = outbound.get(product_id, [])
+            total_out = sum(float(m.quantity or 0) for m in product_movements)
+            already = already_returned.get(product_id, 0.0)
+            available = max(total_out - already, 0.0)
+            if requested > available + 1e-6:
+                raise ValueError(
+                    f"Retour impossible pour le produit {product_id} : "
+                    f"{requested:.2f} demandé(s), {available:.2f} encore "
+                    "retournable(s)."
                 )
-            )
-            returned += 1
+
+            # Les retours précédents consomment les mouvements de sortie par
+            # le début ; le nouveau retour reprend la suite.
+            skip = already
+            remaining = requested
+            for movement in product_movements:
+                if remaining <= 1e-9:
+                    break
+                quantity = float(movement.quantity or 0)
+                if skip >= quantity - 1e-9:
+                    skip -= quantity
+                    continue
+                take = min(quantity - skip, remaining)
+                skip = 0.0
+                if take <= 1e-9:
+                    continue
+                level = await self.get_or_create_level(
+                    movement.warehouse_id, movement.product_id
+                )
+                level.quantity_on_hand = float(level.quantity_on_hand) + take
+                self.session.add(
+                    StockMovement(
+                        movement_type=StockMovementType.RETURN.value,
+                        warehouse_id=movement.warehouse_id,
+                        product_id=movement.product_id,
+                        quantity=take,
+                        unit_cost=movement.unit_cost,
+                        reference_document="delivery_return",
+                        reference_id=delivery.id,
+                        notes=note,
+                        company_id=level.company_id,
+                        agency_id=delivery.agency_id,
+                    )
+                )
+                remaining -= take
+                returned += 1
+
+            if remaining > 1e-6:
+                raise ValueError(
+                    f"Stock de retour insuffisant pour le produit {product_id} : "
+                    f"{remaining:.2f} unité(s) non retrouvée(s) dans les "
+                    "mouvements du bon."
+                )
 
         await self.session.flush()
         return returned
