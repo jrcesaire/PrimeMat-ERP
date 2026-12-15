@@ -84,16 +84,22 @@ famille) = **2** ; **+0,5 par enfant à charge** (plafond 5 parts).
 
 ## 3. Retenues sociales — CNPS
 
-| Cotisation | Taux | Assiette |
+| Cotisation | Taux | Assiette / plafond |
 |---|---|---|
-| Retraite **salarié** (CR) | **6,3 %** | salaire brut social |
-| Retraite **employeur** | répartie ci-dessous | salaire brut social |
-| Prestations familiales (employeur) | **5,75 %** | salaire brut social |
-| Accidents du travail (employeur) | **2 %** (variable 2–5 %) | salaire brut social |
-| **Total employeur (≈)** | **15,45 %** | salaire brut social |
+| Retraite **salarié** | **6,30 %** | brut social, plafond **3 375 000 FCFA/mois** |
+| Retraite **employeur** | **7,70 %** | brut social, plafond **3 375 000 FCFA/mois** |
+| Prestations familiales (employeur) | **5,00 %** | brut social, plafond **75 000 FCFA/mois** |
+| Assurance maternité (employeur) | **0,75 %** | brut social, plafond **75 000 FCFA/mois** |
+| Accidents du travail (employeur) | **2 à 5 %** | brut social, plafond **75 000 FCFA/mois** |
 
-**Plafond** : cotisation plafonnée à **45 × SMIG**. Avec le **SMIG 2026 = 75 000 FCFA**,
-le plafond est **3 375 000 FCFA** (historiquement 2 700 000, soit 45 × 60 000).
+**Plancher** : la base ne peut être inférieure au **SMIG = 75 000 FCFA**.
+**Plafond retraite** : **45 × SMIG = 3 375 000 FCFA**.
+**Plafond PF / maternité / AT** : **75 000 FCFA** (et non 45 × SMIG).
+
+> ⚠️ Le total patronal de 15,45 % ne s'applique **pas** à une base unique de
+> 3 375 000 FCFA : seules les retraites sont plafonnées à 3 375 000 FCFA ;
+> PF, maternité et AT sont plafonnées à 75 000 FCFA. Le module P-08 applique
+> désormais des bases distinctes, paramétrées en base.
 
 ---
 
@@ -127,8 +133,11 @@ Net à payer    = Salaire net + indemnité de transport NON imposable
 | **ITS 2026 progressif** (0/16/21/24/28/32 %) | Placeholder `formula = "0"` ❌ | ✅ Règle `ITS_BRUT` `amount_type = scale` + barème 2026 |
 | **RICF** (parts fiscales) | Absent ❌ | ✅ Règle `RICF` (formule) + `PARTS` au contexte |
 | **Parts fiscales** | Absent ❌ | ✅ `Employee.tax_parts` (dérivé de la situation + enfants) |
-| **CNPS salarié 6,3 %** | Oui, **non plafonné** ⚠️ | ✅ Plafonné à **45 × SMIG** (formule `min(BRUT, 45*SMIG)*6.3/100`) |
-| **CNPS employeur (15,45 %)** | Oui, non plafonné ⚠️ | ✅ Plafonné, libellé « retraite + PF + AT » |
+| **CNPS salarié 6,3 %** | Oui, **non plafonné** ⚠️ | ✅ Plafonné à **3 375 000 FCFA** (`CNPS_RET_CEILING`) |
+| **CNPS employeur** | Taux agrégé 15,45 % sur un plafond unique ⚠️ | ✅ **Retraite 7,7 %** sur 3 375 000 ; **PF 5 % + maternité 0,75 % + AT 2-5 %** sur 75 000 |
+| **CMU** | Absent ❌ | ✅ Ligne salarié + employeur, forfait par personne |
+| **FDFP / contribution nationale** | Absent ❌ | ✅ TAP 0,4 %, TFP 1,2 %, CN 1,2 % — total 2,8 % local / 12 % expat |
+| **Paramètres versionnés** | Constantes dans le code ⚠️ | ✅ `payroll_parameter_sets` + seed `ci_2026.json` |
 | SMIG 2026 (75 000) | Absent | ✅ Variable `SMIG` du contexte |
 | Prime d'ancienneté, HS, exonération transport | Non modélisés | ⏳ À compléter (paramétrable, cf. §7) |
 
@@ -136,7 +145,7 @@ Net à payer    = Salaire net + indemnité de transport NON imposable
 - `models/employee.py` : colonne **`tax_parts`** (Numeric(3,1)).
 - `models/structure.py` : colonne **`scale_brackets`** (JSON) sur `PayrollRule`.
 - `services/rule_engine.py` : nouveau type **`amount_type = "scale"`** (barème progressif),
-  constantes **SMIG 2026** et **RICF** ; contexte enrichi (`SMIG`, `PARTS`, `SENIORITY`,
+  variables **SMIG**, **RICF** et bases CNPS injectées par le jeu de paramètres ; contexte enrichi (`SMIG`, `PARTS`, `SENIORITY`,
   `INPUTS_TOTAL`, chaque élément variable, chaque ligne calculée exposée comme variable).
 - `services/employee_service.py` : **dérivation automatique des parts fiscales**
   (situation matrimoniale + personnes à charge, plafond 5).

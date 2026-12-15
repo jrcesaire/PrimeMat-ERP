@@ -464,6 +464,7 @@ Prospect / Client
 - **Preuve** : le module couvre CNPS et ITS, mais aucun code ne mentionne la **CMU**, le **FDFP**, l'**État 301** ou la **DISA** (recherche sur tout le backend). Le comparatif de marché ivoirien les cite pourtant comme le socle minimal d'un logiciel de paie local (source : AfricaPaieRH, consulté le 14/12/2026).
 - **Effet** : l'entreprise devra produire ces déclarations hors ERP ou ressaisir ; le module ne peut pas être vendu comme « paie ivoirienne complète ».
 - **Correction** : soit étendre (CMU, FDFP, État 301, DISA, exports DGI), soit positionner explicitement le module comme « calcul de paie ITS/CNPS + bulletins », avec un partenariat déclaratif.
+- **Mise à jour (15/12/2026)** : P-08 est en cours. Les lots P-08.1 (paramètres versionnés), P-08.2 (CNPS par branche, CMU, FDFP, taxes) et une partie de P-08.3 (déclarations CNPS/ITS/CMU/FDFP/DGI) sont livrés ; P-08.4 (régularisation ITS, État 301, DISA, DASC) reste à faire. Voir `docs/p08_integration_paie_cote_ivoire.md`.
 
 #### P-09 — 🟡 Moyenne — Plusieurs contrats ouverts pour un même salarié
 
@@ -977,7 +978,7 @@ Les sept corrections logicielles P0 ont été implémentées, couvertes par des 
 
 **Limites assumées**
 
-1. **P-08** : le périmètre paie ivoirien reste inchangé (CMU/FDFP/État 301/DISA non étendus), conformément à la décision de différer.
+1. **P-08** : P-08.1 (paramètres versionnés), P-08.2 (CNPS/CMU/FDFP/taxes) et une partie de P-08.3 (déclarations) sont livrés ; P-08.4 (régularisation ITS, État 301, DISA, DASC) reste à réaliser. Voir `docs/p08_integration_paie_cote_ivoire.md`.
 2. **Retour sans facture rattachable** : le stock et les quantités sont enregistrés, les montants sont calculés depuis la commande, mais aucun avoir automatique n'est émis ; la régularisation commerciale doit être créée manuellement.
 3. **Sauvegarde PostgreSQL** : le script de vérification automatique traite SQLite ; la restauration PostgreSQL doit viser une base cible dédiée et être validée par l'exploitant.
 

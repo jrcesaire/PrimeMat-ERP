@@ -1,8 +1,8 @@
 """API Paramètres de paie — taux, barèmes et plafonds configurables."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, ConfigDict
 
 from app.api.deps import SessionDep
 from app.core.dependencies.permissions import require_permission
@@ -14,7 +14,14 @@ router = APIRouter()
 
 
 class PayrollSettingsIn(BaseModel):
-    """Surcharges partielles des paramètres de paie (les absents sont conservés)."""
+    """Surcharges partielles des paramètres de paie.
+
+    Les champs historiques restent acceptés ; ``extra="allow"`` permet aux
+    nouveaux paramètres (CMU, FDFP, échéances, comptes…) d'être enregistrés
+    sans modifier le schéma à chaque ajout de variable.
+    """
+
+    model_config = ConfigDict(extra="allow")
 
     currency: str | None = None
     smig: float | None = None
@@ -31,8 +38,34 @@ async def get_payroll_settings(
     session: SessionDep,
     user: User = Depends(require_permission("payroll_structure", "view")),
 ):
-    """Paramètres de paie effectifs (défauts + surcharges de l'entreprise)."""
-    return await PayrollSettingsService(session).get(user.company_id)
+    """Paramètres de paie effectifs (jeu actif daté)."""
+    settings = await PayrollSettingsService(session).get(user.company_id)
+    await session.commit()
+    return settings
+
+
+@router.get("/settings/history")
+async def get_payroll_settings_history(
+    session: SessionDep,
+    user: User = Depends(require_permission("payroll_structure", "view")),
+):
+    """Historique des versions de paramètres de l'entreprise."""
+    return await PayrollSettingsService(session).history(user.company_id)
+
+
+@router.get("/settings/{parameter_set_id}")
+async def get_payroll_settings_version(
+    parameter_set_id: int,
+    session: SessionDep,
+    user: User = Depends(require_permission("payroll_structure", "view")),
+):
+    """Valeurs d'une version précise (lecture seule)."""
+    try:
+        return await PayrollSettingsService(session).get_by_id(
+            parameter_set_id, user.company_id
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
 
 
 @router.put("/settings")

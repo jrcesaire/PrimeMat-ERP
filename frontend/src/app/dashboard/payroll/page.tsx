@@ -25,8 +25,8 @@ const LINKS = [
   },
   {
     href: "/dashboard/payroll/declarations",
-    title: "Déclarations CNPS / ITS",
-    desc: "Bordereau CNPS et état ITS par période.",
+    title: "Déclarations sociales & fiscales",
+    desc: "CNPS, ITS, CMU, FDFP et déclaration DGI par période.",
   },
   {
     href: "/dashboard/payroll/settings",

@@ -27,6 +27,9 @@ class EmployeeBase(BaseModel):
     cnps_number: str | None = None
     tax_id: str | None = None
     id_number: str | None = None
+    is_expatriate: bool = False
+    cmu_number: str | None = None
+    cmu_spouse_covered: bool = False
     bank_name: str | None = None
     bank_account: str | None = None
     payment_method: str | None = None
@@ -72,6 +75,9 @@ class EmployeeUpdate(BaseModel):
     cnps_number: str | None = None
     tax_id: str | None = None
     id_number: str | None = None
+    is_expatriate: bool | None = None
+    cmu_number: str | None = None
+    cmu_spouse_covered: bool | None = None
     bank_name: str | None = None
     bank_account: str | None = None
     payment_method: str | None = None
@@ -337,6 +343,7 @@ class PayslipRead(BaseModel):
     employee_id: int
     contract_id: int | None
     structure_id: int | None
+    parameter_set_id: int | None = None
     date_from: date
     date_to: date
     payment_date: date | None

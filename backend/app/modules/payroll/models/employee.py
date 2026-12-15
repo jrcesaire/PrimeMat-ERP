@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from sqlalchemy import Date, ForeignKey, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, ForeignKey, Integer, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
 from app.core.database import Base, TenantMixin
@@ -51,6 +51,15 @@ class Employee(Base, TenantMixin):
     cnps_number: Mapped[str | None] = MappedColumn(String(50))    # N° CNPS
     tax_id: Mapped[str | None] = MappedColumn(String(50))         # N° contribuable (NCC)
     id_number: Mapped[str | None] = MappedColumn(String(50))      # pièce d'identité
+    #: Personnel expatrié — soumis à la CE de 9,2 % et au total de 12 %.
+    is_expatriate: Mapped[bool] = MappedColumn(
+        Boolean, default=False, nullable=False, server_default="false"
+    )
+    #: CMU — numéro d'assuré et conjoint effectivement couvert.
+    cmu_number: Mapped[str | None] = MappedColumn(String(50))
+    cmu_spouse_covered: Mapped[bool] = MappedColumn(
+        Boolean, default=False, nullable=False, server_default="false"
+    )
 
     # Règlement de la paie
     bank_name: Mapped[str | None] = MappedColumn(String(120))

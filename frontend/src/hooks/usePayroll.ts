@@ -7,7 +7,10 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import {
+  CmuDeclaration,
   CnpsDeclaration,
+  DgiDeclaration,
+  FdfpDeclaration,
   ItsDeclaration,
   PayrollEmployee,
   PayrollEmployeeCreate,
@@ -26,6 +29,9 @@ export const PAYROLL_KEYS = {
   settings: "payroll-settings",
   cnps: "payroll-cnps",
   its: "payroll-its",
+  cmu: "payroll-cmu",
+  fdfp: "payroll-fdfp",
+  dgi: "payroll-dgi",
 };
 
 // --- Employés ------------------------------------------------------- #
@@ -357,6 +363,46 @@ export function useItsDeclaration(periodId: number | null) {
     enabled: !!periodId,
     queryFn: async (): Promise<ItsDeclaration> => {
       const res = await apiClient.get("/payroll/declarations/its", {
+        params: { period_id: periodId },
+      });
+      return res.data;
+    },
+  });
+}
+
+
+export function useCmuDeclaration(periodId: number | null) {
+  return useQuery({
+    queryKey: [PAYROLL_KEYS.cmu, periodId],
+    enabled: !!periodId,
+    queryFn: async (): Promise<CmuDeclaration> => {
+      const res = await apiClient.get("/payroll/declarations/cmu", {
+        params: { period_id: periodId },
+      });
+      return res.data;
+    },
+  });
+}
+
+export function useFdfpDeclaration(periodId: number | null) {
+  return useQuery({
+    queryKey: [PAYROLL_KEYS.fdfp, periodId],
+    enabled: !!periodId,
+    queryFn: async (): Promise<FdfpDeclaration> => {
+      const res = await apiClient.get("/payroll/declarations/fdfp", {
+        params: { period_id: periodId },
+      });
+      return res.data;
+    },
+  });
+}
+
+export function useDgiDeclaration(periodId: number | null) {
+  return useQuery({
+    queryKey: [PAYROLL_KEYS.dgi, periodId],
+    enabled: !!periodId,
+    queryFn: async (): Promise<DgiDeclaration> => {
+      const res = await apiClient.get("/payroll/declarations/dgi", {
         params: { period_id: periodId },
       });
       return res.data;

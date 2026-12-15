@@ -168,6 +168,9 @@ class PayslipService:
         number = await self.sequences.next_value(
             "payslip", "PAIE", company_id=contract.company_id
         )
+        parameter_set = await PayrollSettingsService(self.session).get_active_set(
+            contract.company_id, date_to
+        )
         payslip = Payslip(
             run_id=run_id,
             period_id=period_id,
@@ -175,6 +178,7 @@ class PayslipService:
             employee_id=contract.employee_id,
             contract_id=contract.id,
             structure_id=contract.structure_id,
+            parameter_set_id=parameter_set.id if parameter_set else None,
             date_from=date_from,
             date_to=date_to,
             payment_date=payment_date,
@@ -338,11 +342,16 @@ class PayslipService:
             ).scalars().all()
         )
 
+        settings_service = PayrollSettingsService(self.session)
+        if payslip.parameter_set_id:
+            settings = await settings_service.get_by_id(
+                payslip.parameter_set_id, payslip.company_id
+            )
+        else:
+            settings = await settings_service.get(payslip.company_id, payslip.date_to)
         ctx = build_context(
             payslip,
-            params=PayrollSettingsService.context_params(
-                await PayrollSettingsService(self.session).get(payslip.company_id)
-            ),
+            params=PayrollSettingsService.context_params(settings),
         )
         ctx["BRUT"] = 0.0
         totals = {"earn": 0.0, "deduct": 0.0, "patronal": 0.0}
@@ -364,6 +373,11 @@ class PayslipService:
                 )
             if cat_code in EARNING_CODES:
                 ctx["BRUT"] = ctx["BRUT"] + amount
+                # Assiettes séparées : pour l'instant identiques au brut tant
+                # que les drapeaux fiscaux/sociaux des lignes ne sont pas saisis.
+                ctx["BRUT_PAYE"] = ctx["BRUT"]
+                ctx["BRUT_IMPOSABLE"] = ctx["BRUT"]
+                ctx["BRUT_SOCIAL"] = ctx["BRUT"]
                 totals["earn"] += amount
             elif cat_code in DEDUCTION_CODES:
                 totals["deduct"] += amount

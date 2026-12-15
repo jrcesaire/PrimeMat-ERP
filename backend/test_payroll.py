@@ -5,7 +5,7 @@ Vérifie, sur une base SQLite temporaire :
 
 1. **moteur de règles** — calcul sûr des expressions (rejet des nœuds interdits) ;
 2. **barème ITS 2026** — exemples officiels (1 800 000 / 2 parts → 373 000) ;
-3. **CNPS** — taux 6,3 % salarié / 15,45 % patronal, plafonnés à 45 × SMIG ;
+3. **CNPS** — retraite 6,3 % salarié / 7,7 % employeur, PF/AM/AT sur 75 000 ;
 4. **paramètres de paie** — lecture, mise à jour, application à la structure ;
 5. **configurabilité** — un plafond/SMIG modifié change le calcul (sans code) ;
 6. **socle personnel** — salarié + contrat (paramètres de paie) en une création ;
@@ -205,7 +205,7 @@ async def test_seed_and_settings(session, company):
 
     created = await seed_payroll_ci(session, company.id)
     await session.commit()
-    check("structure semée (6 règles)", created["rules"] == 6, f"({created})")
+    check("structure semée (15 règles)", created["rules"] == 15, f"({created})")
 
     structure = (
         await session.execute(
@@ -222,7 +222,12 @@ async def test_seed_and_settings(session, company):
     ).scalars().all()
     codes = {r.code for r in rules}
     check("jeu de règles complet",
-          codes == {"SALAIRE_BASE", "PRIMES", "CNPS_SAL", "ITS_BRUT", "RICF", "CNPS_PAT"},
+          codes == {
+              "SALAIRE_BASE", "PRIMES", "CNPS_SAL", "CMU_SAL", "ITS_BRUT",
+              "RICF", "CNPS_PAT", "CNPS_PF_PAT", "CNPS_MAT_PAT",
+              "CNPS_AT_PAT", "CMU_PAT", "CN_PAT", "TAP_PAT", "TFP_PAT",
+              "CE_EXPAT_PAT",
+          },
           f"({sorted(codes)})")
     its_rule = next(r for r in rules if r.code == "ITS_BRUT")
     check("barème ITS porté par la règle (type scale)", its_rule.amount_type == "scale")
@@ -277,7 +282,7 @@ async def test_structure_autoseed(session) -> None:
             select(PayrollRule).where(PayrollRule.structure_id == structure.id)
         )
     ).scalars().all()
-    check("règles semées avec la structure (6)", len(rules) == 6, f"({len(rules)})")
+    check("règles semées avec la structure (15)", len(rules) == 15, f"({len(rules)})")
 
     again = await StructureService(session).ensure_default(company.id)
     check("création idempotente (même structure)", again.id == structure.id)
@@ -359,9 +364,9 @@ async def test_employee_and_payslip(session, company, structure):
     check("RICF = −11 000 (2 parts)", near(lines.get("RICF"), -11_000))
     check("ITS net = 373 000",
           near(lines.get("ITS_BRUT", 0) + lines.get("RICF", 0), 373_000))
-    check("retenues = 486 400", near(computed.total_deductions, 486_400))
-    check("net à payer = 1 313 600", near(computed.net_wage, 1_313_600))
-    check("coût employeur = 2 078 100", near(computed.employer_cost, 2_078_100))
+    check("retenues = 486 900 (CNPS + CMU + ITS)", near(computed.total_deductions, 486_900))
+    check("net à payer = 1 313 100", near(computed.net_wage, 1_313_100))
+    check("coût employeur = 1 995 312,50", near(computed.employer_cost, 1_995_312.5))
 
 
 
@@ -395,8 +400,8 @@ async def test_declarations(session, company, structure):
     check("bordereau CNPS : effectif = 1", cnps["employee_count"] == 1)
     check("bordereau CNPS : base cotisable", near(cnps["base"], 1_800_000))
     check("bordereau CNPS : part salariale", near(cnps["employee_total"], 113_400))
-    check("bordereau CNPS : part patronale", near(cnps["employer_total"], 278_100))
-    check("bordereau CNPS : total à verser", near(cnps["grand_total"], 391_500))
+    check("bordereau CNPS : part patronale", near(cnps["employer_total"], 144_412.5))
+    check("bordereau CNPS : total à verser", near(cnps["grand_total"], 257_812.5))
     check("bordereau CNPS : organisme CNPS identifié",
           any(r["code"] == "CNPS" for r in cnps["registers"]))
 
@@ -404,6 +409,25 @@ async def test_declarations(session, company, structure):
     check("état ITS : total retenu = 373 000", near(its["total_its"], 373_000))
     check("état ITS : 1 ligne par salarié", len(its["lines"]) == 1)
     check("état ITS : parts du salarié = 2", its["lines"][0]["parts"] == 2)
+
+    cmu = await declarations.cmu_declaration(company.id, period.id)
+    check("CMU : 1 personne couverte", cmu["covered_persons"] == 1)
+    check("CMU : part salariale 500", near(cmu["employee_total"], 500))
+    check("CMU : part employeur 500", near(cmu["employer_total"], 500))
+    check("CMU : total 1 000", near(cmu["grand_total"], 1_000))
+
+    fdfp = await declarations.fdfp_declaration(company.id, period.id)
+    check("FDFP : apprentissage 7 200", near(fdfp["apprenticeship_total"], 7_200))
+    check("FDFP : formation 21 600", near(fdfp["training_total"], 21_600))
+    check("FDFP : total 28 800", near(fdfp["grand_total"], 28_800))
+
+    dgi = await declarations.dgi_declaration(company.id, period.id)
+    check("DGI : ITS 373 000", near(dgi["its"], 373_000))
+    check("DGI : CN 21 600", near(dgi["contribution_nationale"], 21_600))
+    check("DGI : TAP + TFP = 28 800", near(
+        dgi["apprenticeship"] + dgi["training"], 28_800
+    ))
+    check("DGI : total 423 400", near(dgi["grand_total"], 423_400))
 
 
 async def test_workflow_and_posting(session, company, structure):

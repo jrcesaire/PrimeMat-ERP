@@ -44,6 +44,12 @@ class Payslip(Base, TenantMixin):
     structure_id: Mapped[int | None] = MappedColumn(
         ForeignKey("payroll_structures.id", ondelete="SET NULL"), nullable=True
     )
+    #: Jeu de paramètres utilisé pour ce bulletin (reproductibilité des taux).
+    parameter_set_id: Mapped[int | None] = MappedColumn(
+        ForeignKey("payroll_parameter_sets.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
 
     date_from: Mapped[date] = MappedColumn(Date, nullable=False)
     date_to: Mapped[date] = MappedColumn(Date, nullable=False)

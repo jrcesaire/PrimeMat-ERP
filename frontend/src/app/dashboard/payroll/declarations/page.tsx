@@ -8,7 +8,10 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import {
+  useCmuDeclaration,
   useCnpsDeclaration,
+  useDgiDeclaration,
+  useFdfpDeclaration,
   useItsDeclaration,
   usePayrollPeriods,
 } from "@/hooks/usePayroll";
@@ -21,14 +24,26 @@ const inputCls =
 export default function DeclarationsPage() {
   const { data: periods = [] } = usePayrollPeriods();
   const [periodId, setPeriodId] = useState<number | null>(null);
+  const [tab, setTab] = useState<"cnps" | "its" | "cmu" | "fdfp" | "dgi">("cnps");
   const { data: cnps } = useCnpsDeclaration(periodId);
   const { data: its } = useItsDeclaration(periodId);
+  const { data: cmu } = useCmuDeclaration(periodId);
+  const { data: fdfp } = useFdfpDeclaration(periodId);
+  const { data: dgi } = useDgiDeclaration(periodId);
+
+  const tabs: { key: typeof tab; label: string }[] = [
+    { key: "cnps", label: "CNPS" },
+    { key: "its", label: "ITS" },
+    { key: "cmu", label: "CMU" },
+    { key: "fdfp", label: "FDFP" },
+    { key: "dgi", label: "DGI" },
+  ];
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Déclarations CNPS & ITS"
-        subtitle="Bordereau des cotisations sociales et état de l'impôt sur salaires, par période."
+        title="Déclarations sociales et fiscales"
+        subtitle="CNPS, ITS, CMU, FDFP et déclaration DGI, par période de paie."
       />
 
       <Card className="flex flex-wrap items-end gap-3 p-5">
@@ -61,7 +76,24 @@ export default function DeclarationsPage() {
         </Button>
       </Card>
 
-      {cnps && (
+      <div className="flex flex-wrap gap-2">
+        {tabs.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() => setTab(item.key)}
+            className={`rounded-control px-4 py-2 text-body transition ${
+              tab === item.key
+                ? "bg-ink text-white"
+                : "border border-line bg-surface text-muted hover:text-ink"
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "cnps" && cnps && (
         <Card className="p-0">
           <div className="border-b border-line px-5 py-3">
             <h3 className="font-semibold">Bordereau CNPS</h3>
@@ -99,7 +131,7 @@ export default function DeclarationsPage() {
         </Card>
       )}
 
-      {its && (
+      {tab === "its" && its && (
         <Card className="p-0">
           <div className="border-b border-line px-5 py-3">
             <h3 className="font-semibold">État ITS</h3>
@@ -127,6 +159,138 @@ export default function DeclarationsPage() {
               ))}
             </tbody>
           </table>
+        </Card>
+      )}
+
+      {tab === "cmu" && cmu && (
+        <Card className="p-0">
+          <div className="border-b border-line px-5 py-3">
+            <h3 className="font-semibold">Déclaration CMU</h3>
+            <p className="text-small text-muted">
+              {cmu.covered_persons} personne(s) couverte(s) — total{" "}
+              {formatCurrency(cmu.grand_total)}.
+            </p>
+          </div>
+          <table className="w-full text-body">
+            <thead className="bg-subtle text-left text-micro uppercase tracking-[0.06em] text-muted">
+              <tr>
+                <th className="px-4 py-2">Salarié</th>
+                <th className="px-4 py-2 text-right">Personnes</th>
+                <th className="px-4 py-2 text-right">Part salariale</th>
+                <th className="px-4 py-2 text-right">Part employeur</th>
+                <th className="px-4 py-2 text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {cmu.lines.map((line) => (
+                <tr key={line.employee_id} className="border-t border-line">
+                  <td className="px-4 py-2">{line.employee}</td>
+                  <td className="px-4 py-2 text-right">{line.covered_persons}</td>
+                  <td className="px-4 py-2 text-right">{formatCurrency(line.employee_share)}</td>
+                  <td className="px-4 py-2 text-right">{formatCurrency(line.employer_share)}</td>
+                  <td className="px-4 py-2 text-right font-semibold">{formatCurrency(line.total)}</td>
+                </tr>
+              ))}
+              <tr className="border-t border-line bg-ink text-white">
+                <td className="px-4 py-2 font-semibold">TOTAL</td>
+                <td className="px-4 py-2 text-right">{cmu.covered_persons}</td>
+                <td className="px-4 py-2 text-right">{formatCurrency(cmu.employee_total)}</td>
+                <td className="px-4 py-2 text-right">{formatCurrency(cmu.employer_total)}</td>
+                <td className="px-4 py-2 text-right font-bold">{formatCurrency(cmu.grand_total)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </Card>
+      )}
+
+      {tab === "fdfp" && fdfp && (
+        <Card className="p-0">
+          <div className="border-b border-line px-5 py-3">
+            <h3 className="font-semibold">Déclaration FDFP</h3>
+            <p className="text-small text-muted">
+              Base {formatCurrency(fdfp.base)} — total {formatCurrency(fdfp.grand_total)}.
+            </p>
+          </div>
+          <table className="w-full text-body">
+            <thead className="bg-subtle text-left text-micro uppercase tracking-[0.06em] text-muted">
+              <tr>
+                <th className="px-4 py-2">Salarié</th>
+                <th className="px-4 py-2 text-right">Base</th>
+                <th className="px-4 py-2 text-right">Apprentissage 0,4 %</th>
+                <th className="px-4 py-2 text-right">Formation 1,2 %</th>
+                <th className="px-4 py-2 text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {fdfp.lines.map((line) => (
+                <tr key={line.employee_id} className="border-t border-line">
+                  <td className="px-4 py-2">{line.employee}</td>
+                  <td className="px-4 py-2 text-right">{formatCurrency(line.base)}</td>
+                  <td className="px-4 py-2 text-right">{formatCurrency(line.apprenticeship)}</td>
+                  <td className="px-4 py-2 text-right">{formatCurrency(line.training)}</td>
+                  <td className="px-4 py-2 text-right font-semibold">{formatCurrency(line.total)}</td>
+                </tr>
+              ))}
+              <tr className="border-t border-line bg-ink text-white">
+                <td className="px-4 py-2 font-semibold">TOTAL</td>
+                <td className="px-4 py-2 text-right">{formatCurrency(fdfp.base)}</td>
+                <td className="px-4 py-2 text-right">{formatCurrency(fdfp.apprenticeship_total)}</td>
+                <td className="px-4 py-2 text-right">{formatCurrency(fdfp.training_total)}</td>
+                <td className="px-4 py-2 text-right font-bold">{formatCurrency(fdfp.grand_total)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </Card>
+      )}
+
+      {tab === "dgi" && dgi && (
+        <Card className="p-0">
+          <div className="border-b border-line px-5 py-3">
+            <h3 className="font-semibold">Déclaration DGI mensuelle</h3>
+            <p className="text-small text-muted">
+              Base {formatCurrency(dgi.base)} — total {formatCurrency(dgi.grand_total)}.
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-body">
+              <thead className="bg-subtle text-left text-micro uppercase tracking-[0.06em] text-muted">
+                <tr>
+                  <th className="px-4 py-2">Salarié</th>
+                  <th className="px-4 py-2 text-right">Base</th>
+                  <th className="px-4 py-2 text-right">ITS</th>
+                  <th className="px-4 py-2 text-right">CN</th>
+                  <th className="px-4 py-2 text-right">TAP</th>
+                  <th className="px-4 py-2 text-right">TFP</th>
+                  <th className="px-4 py-2 text-right">CE expat.</th>
+                  <th className="px-4 py-2 text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {dgi.lines.map((line) => (
+                  <tr key={line.employee_id} className="border-t border-line">
+                    <td className="px-4 py-2">{line.employee}</td>
+                    <td className="px-4 py-2 text-right">{formatCurrency(line.base)}</td>
+                    <td className="px-4 py-2 text-right">{formatCurrency(line.its)}</td>
+                    <td className="px-4 py-2 text-right">{formatCurrency(line.contribution_nationale)}</td>
+                    <td className="px-4 py-2 text-right">{formatCurrency(line.apprenticeship)}</td>
+                    <td className="px-4 py-2 text-right">{formatCurrency(line.training)}</td>
+                    <td className="px-4 py-2 text-right">{formatCurrency(line.ce_expatriate)}</td>
+                    <td className="px-4 py-2 text-right font-semibold">{formatCurrency(line.total)}</td>
+                  </tr>
+                ))}
+                <tr className="border-t border-line bg-ink text-white">
+                  <td className="px-4 py-2 font-semibold">TOTAL</td>
+                  <td className="px-4 py-2 text-right">{formatCurrency(dgi.base)}</td>
+                  <td className="px-4 py-2 text-right">{formatCurrency(dgi.its)}</td>
+                  <td className="px-4 py-2 text-right">{formatCurrency(dgi.contribution_nationale)}</td>
+                  <td className="px-4 py-2 text-right">{formatCurrency(dgi.apprenticeship)}</td>
+                  <td className="px-4 py-2 text-right">{formatCurrency(dgi.training)}</td>
+                  <td className="px-4 py-2 text-right">{formatCurrency(dgi.ce_expatriate)}</td>
+                  <td className="px-4 py-2 text-right font-bold">{formatCurrency(dgi.grand_total)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </Card>
       )}
 

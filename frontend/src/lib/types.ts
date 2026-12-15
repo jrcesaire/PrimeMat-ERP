@@ -1654,6 +1654,9 @@ export interface PayrollEmployee {
   email?: string | null;
   cnps_number?: string | null;
   tax_id?: string | null;
+  is_expatriate?: boolean;
+  cmu_number?: string | null;
+  cmu_spouse_covered?: boolean;
   status: string;
 }
 
@@ -1681,6 +1684,9 @@ export interface PayrollEmployeeCreate {
   email?: string;
   cnps_number?: string;
   tax_id?: string;
+  is_expatriate?: boolean;
+  cmu_number?: string;
+  cmu_spouse_covered?: boolean;
   contract?: PayrollContractInline | null;
 }
 
@@ -1716,6 +1722,7 @@ export interface PayrollPayslip {
   employee_id: number;
   contract_id: number | null;
   structure_id: number | null;
+  parameter_set_id?: number | null;
   date_from: string;
   date_to: string;
   payment_date?: string | null;
@@ -1752,12 +1759,41 @@ export interface PayrollItsBracket {
 export interface PayrollSettings {
   currency: string;
   smig: number;
-  cnps_salary_rate: number;
-  cnps_employer_rate: number;
-  cnps_ceiling_multiple: number;
+  cnps_salary_rate?: number;
+  cnps_employer_rate?: number;
+  cnps_ceiling_multiple?: number;
+  cnps_ret_sal_rate?: number;
+  cnps_ret_pat_rate?: number;
+  cnps_pf_rate?: number;
+  cnps_maternity_rate?: number;
+  cnps_at_rate?: number;
+  cnps_retirement_ceiling?: number;
+  cnps_other_ceiling?: number;
+  cnps_floor?: number;
+  cmu_rate_per_person?: number;
+  cmu_employer_share?: number;
+  cmu_employee_share?: number;
+  cmu_max_children?: number;
   ricf_per_half_part: number;
+  max_tax_parts?: number;
   transport_exempt: number;
+  contribution_nationale_rate?: number;
+  apprenticeship_tax_rate?: number;
+  training_tax_rate?: number;
+  employer_contribution_expat_rate?: number;
   its_brackets: PayrollItsBracket[];
+  declaration_due_days?: Record<string, number>;
+  accounts?: Record<string, string>;
+  _meta?: {
+    id?: number;
+    code?: string;
+    name?: string;
+    version?: number;
+    status?: string;
+    effective_from?: string;
+    effective_to?: string | null;
+    source?: string;
+  };
 }
 
 export interface CnpsDeclaration {
@@ -1773,6 +1809,12 @@ export interface CnpsDeclaration {
     employee: number;
     employer: number;
     total: number;
+    branches?: {
+      code: string;
+      employee: number;
+      employer: number;
+      total: number;
+    }[];
   }[];
 }
 
@@ -1787,6 +1829,64 @@ export interface ItsDeclaration {
     parts: number;
     gross: number;
     its: number;
+  }[];
+}
+
+export interface CmuDeclaration {
+  period: PayrollPeriod & { id: number };
+  employee_count: number;
+  covered_persons: number;
+  employee_total: number;
+  employer_total: number;
+  grand_total: number;
+  lines: {
+    employee_id: number;
+    employee: string;
+    cmu_number?: string | null;
+    covered_persons: number;
+    employee_share: number;
+    employer_share: number;
+    total: number;
+  }[];
+}
+
+export interface FdfpDeclaration {
+  period: PayrollPeriod & { id: number };
+  employee_count: number;
+  base: number;
+  apprenticeship_total: number;
+  training_total: number;
+  grand_total: number;
+  lines: {
+    employee_id: number;
+    employee: string;
+    base: number;
+    apprenticeship: number;
+    training: number;
+    total: number;
+  }[];
+}
+
+export interface DgiDeclaration {
+  period: PayrollPeriod & { id: number };
+  employee_count: number;
+  base: number;
+  its: number;
+  contribution_nationale: number;
+  apprenticeship: number;
+  training: number;
+  ce_expatriate: number;
+  grand_total: number;
+  lines: {
+    employee_id: number;
+    employee: string;
+    base: number;
+    its: number;
+    contribution_nationale: number;
+    apprenticeship: number;
+    training: number;
+    ce_expatriate: number;
+    total: number;
   }[];
 }
 

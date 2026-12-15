@@ -616,19 +616,34 @@ class PostingService:
         social = await self._code_or(company_id, "social_charges", "salaries")
         tax = await self._code_or(company_id, "income_tax", "taxes")
 
-        social_total = Decimal("0")
-        tax_total = Decimal("0")
-        for line in payslip.lines:
-            category = (line.category_code or "").upper()
-            amount = Decimal(str(line.total or 0))
-            if category == "COTIS":
-                social_total += amount
-            elif category == "IMPOT":
-                tax_total += amount
-
         employee = getattr(payslip, "employee", None)
         partner_id = getattr(employee, "partner_id", None)
         label = f"bulletin {payslip.number}"
+
+        credits: dict[str, Decimal] = {}
+        patronal_from_lines = Decimal("0")
+        for line in payslip.lines:
+            category = (line.category_code or "").upper()
+            if category not in ("COTIS", "PATRONAL", "IMPOT"):
+                continue
+            amount = Decimal(str(line.total or 0))
+            if category == "IMPOT":
+                # L'ITS net est la somme des lignes IMPOT (ITS brut + RICF
+                # négative) : ne pas créditer l'ITS brut seul.
+                account = line.account_credit or tax
+                credits[account] = credits.get(account, Decimal("0")) + amount
+                continue
+            if amount <= 0:
+                continue
+            account = line.account_credit or social
+            credits[account] = credits.get(account, Decimal("0")) + amount
+            if category == "PATRONAL":
+                patronal_from_lines += amount
+
+        # Ancien bulletin sans lignes détaillées : conserver l'équilibre en
+        # portant la charge patronale sur le compte social historique.
+        if patronal > 0 and patronal_from_lines == 0:
+            credits[social] = credits.get(social, Decimal("0")) + patronal
 
         lines = []
         if gross > 0:
@@ -646,16 +661,13 @@ class PostingService:
                 account_code=payable, label=f"Net à payer — {label}",
                 debit=0, credit=float(net), partner_id=partner_id,
             ))
-        social_due = social_total + patronal
-        if social_due > 0:
+        for account, amount in credits.items():
+            if amount <= 0:
+                continue
             lines.append(JournalEntryLineCreate(
-                account_code=social, label=f"Cotisations sociales — {label}",
-                debit=0, credit=float(social_due),
-            ))
-        if tax_total > 0:
-            lines.append(JournalEntryLineCreate(
-                account_code=tax, label=f"Impôts sur salaires (ITS) — {label}",
-                debit=0, credit=float(tax_total),
+                account_code=account,
+                label=f"Cotisations et taxes — {label}",
+                debit=0, credit=float(amount),
             ))
 
         data = JournalEntryCreate(

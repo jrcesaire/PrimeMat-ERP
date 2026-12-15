@@ -19,10 +19,9 @@ from typing import Any
 from app.modules.payroll.models.payslip import Payslip
 from app.modules.payroll.models.structure import PayrollRule
 
-#: SMIG mensuel (Côte d'Ivoire, 2026) — sert de base au plafond CNPS (45×SMIG).
-SMIG_MENSUEL_CI = 75000.0
-#: Réduction d'impôt par demi-part supplémentaire (RICF), en FCFA/mois.
-RICF_PAR_DEMI_PART = 5500.0
+#: Le moteur ne contient volontairement aucune constante métier : SMIG, taux,
+#: plafonds, RICF, barèmes et seuils sont fournis par le jeu de paramètres actif.
+
 
 # --- Opérateurs et fonctions autorisés -------------------------------------
 _BIN_OPS = {
@@ -136,8 +135,8 @@ def build_context(
 ) -> dict[str, Any]:
     """Construit le dictionnaire de variables exposé aux règles.
 
-    ``params`` : paramètres de paie (SMIG, taux CNPS, plafond, RICF…) qui
-    surchargent les valeurs par défaut codées en dur.
+    ``params`` : paramètres du jeu de paie actif (SMIG, taux CNPS, plafonds,
+    RICF, CMU, taxes…). Aucune valeur métier n'est fournie par défaut.
     """
     contract = payslip.contract
     employee = payslip.employee
@@ -148,23 +147,33 @@ def build_context(
     inputs = {i.input_code: float(i.amount or 0) for i in payslip.inputs}
     days = sum(worked.values()) if worked else days_in_month
     parts = float(getattr(employee, "tax_parts", 1) or 1)
+    settings = params or {}
 
     # Ancienneté en années — base de la prime d'ancienneté (2 % à 2 ans, +1 %/an).
     reference = getattr(payslip, "date_to", None) or date.today()
     start = getattr(contract, "date_start", None) or getattr(employee, "hire_date", None)
     seniority = max(0.0, (reference - start).days / 365.25) if start else 0.0
 
+    cmu_adults = 1 + (1 if getattr(employee, "cmu_spouse_covered", False) else 0)
+    cmu_children = int(getattr(employee, "dependents", 0) or 0)
+
     ctx: dict[str, Any] = {
         "SALAIRE_BASE": wage,
         "WAGE": wage,
         "TAUX": float(getattr(contract, "work_rate", 100) or 100),
-        "SMIG": SMIG_MENSUEL_CI,
+        "SMIG": float(settings.get("SMIG") or 0),
         "PARTS": parts,
         "SENIORITY": seniority,
         "days": days,
         "worked_days": worked,
         "inputs": inputs,
         "INPUTS_TOTAL": sum(inputs.values()),
+        "BRUT_PAYE": 0.0,
+        "BRUT_IMPOSABLE": 0.0,
+        "BRUT_SOCIAL": 0.0,
+        "CMU_ADULTES": float(cmu_adults),
+        "CMU_ENFANTS": float(cmu_children),
+        "IS_EXPATRIATE": 1.0 if getattr(employee, "is_expatriate", False) else 0.0,
         "lines": {},          # code_règle -> total calculé
         "categories": {},     # code_catégorie -> cumul
         "employee": employee,

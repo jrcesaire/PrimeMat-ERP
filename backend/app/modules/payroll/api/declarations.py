@@ -86,6 +86,51 @@ async def its_declaration(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
 
+@router.get("/declarations/cmu")
+async def cmu_declaration(
+    period_id: int,
+    session: SessionDep,
+    user: User = Depends(require_permission("report", "view")),
+):
+    """Déclaration CMU d'une période (personnes couvertes, parts)."""
+    try:
+        return await PayrollDeclarationService(session).cmu_declaration(
+            user.company_id, period_id
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@router.get("/declarations/fdfp")
+async def fdfp_declaration(
+    period_id: int,
+    session: SessionDep,
+    user: User = Depends(require_permission("report", "view")),
+):
+    """Déclaration FDFP d'une période (apprentissage + formation)."""
+    try:
+        return await PayrollDeclarationService(session).fdfp_declaration(
+            user.company_id, period_id
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@router.get("/declarations/dgi")
+async def dgi_declaration(
+    period_id: int,
+    session: SessionDep,
+    user: User = Depends(require_permission("report", "view")),
+):
+    """Déclaration DGI mensuelle (ITS + CN + FDFP + CE)."""
+    try:
+        return await PayrollDeclarationService(session).dgi_declaration(
+            user.company_id, period_id
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
 @router.get("/declarations/cnps/pdf")
 async def cnps_declaration_pdf(
     period_id: int,
