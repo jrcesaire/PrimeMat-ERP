@@ -187,6 +187,241 @@ class StockService:
         return reserved_total
 
     # ------------------------------------------------------------------ #
+    # Sortie de stock à la livraison
+    # ------------------------------------------------------------------ #
+    async def consume_delivery(self, delivery) -> float:
+        """Consomme le stock des lignes d'un bon de livraison (V-01).
+
+        - un bon sans commande ou une commande ``direct`` ne touche pas au
+          stock interne ;
+        - les produits ``on_demand`` sont ignorés ;
+        - les réservations actives de la commande sont consommées en priorité ;
+        - le reliquat est prélevé sur le stock réel ; un manque bloque la
+          livraison plutôt que de créer un stock négatif silencieux ;
+        - chaque prélèvement produit un mouvement ``outbound`` référencé par le
+          bon (traçabilité et idempotence par ``stock_consumed_at``).
+
+        Ne commit pas : l'appelant valide la sortie et le statut du bon dans la
+        même transaction.
+        """
+        from app.modules.catalogue.models.product import Product
+        from app.modules.sales.models.order import SalesOrder
+        from app.shared.enums import StockMovementType
+
+        if getattr(delivery, "stock_consumed_at", None) is not None:
+            return 0.0
+        if delivery.order_id is None:
+            logger.info(
+                "BL %s sans commande : aucune sortie de stock interne",
+                delivery.reference,
+            )
+            return 0.0
+
+        order = await self.session.get(SalesOrder, delivery.order_id)
+        if order is None:
+            return 0.0
+        if (order.fulfillment_mode or "stock") == "direct":
+            logger.info(
+                "BL %s en fulfillment direct : aucune sortie de stock interne",
+                delivery.reference,
+            )
+            return 0.0
+
+        # Agrège les quantités par produit : deux lignes du même article ne
+        # doivent pas consommer deux fois la même réservation.
+        quantities: dict[int, float] = {}
+        for line in getattr(delivery, "lines", []) or []:
+            if not line.product_id:
+                continue
+            product = await self.session.get(Product, line.product_id)
+            if product is None:
+                continue
+            if str(getattr(product, "storage_type", "") or "") == "on_demand":
+                continue
+            quantity = float(line.quantity or 0)
+            if quantity <= 0:
+                continue
+            quantities[line.product_id] = quantities.get(line.product_id, 0.0) + quantity
+
+        consumed = 0.0
+        for product_id, quantity in quantities.items():
+            remaining = quantity
+
+            # 1) Réservations actives de la commande pour ce produit.
+            reservations = (
+                await self.session.execute(
+                    select(StockReservation)
+                    .join(StockLevel, StockLevel.id == StockReservation.level_id)
+                    .where(
+                        StockReservation.status == "active",
+                        StockReservation.order_id == delivery.order_id,
+                        StockLevel.product_id == product_id,
+                    )
+                    .order_by(StockReservation.id)
+                )
+            ).scalars().all()
+            for reservation in reservations:
+                if remaining <= 1e-9:
+                    break
+                level = await self.session.get(StockLevel, reservation.level_id)
+                if level is None:
+                    continue
+                take = min(
+                    float(reservation.quantity),
+                    remaining,
+                    max(float(level.quantity_on_hand), 0.0),
+                )
+                if take <= 1e-9:
+                    continue
+                level.quantity_reserved = max(
+                    float(level.quantity_reserved) - take, 0.0
+                )
+                level.quantity_on_hand = float(level.quantity_on_hand) - take
+                reservation.quantity = float(reservation.quantity) - take
+                if float(reservation.quantity) <= 1e-9:
+                    reservation.status = "consumed"
+                self.session.add(
+                    StockMovement(
+                        movement_type=StockMovementType.OUTBOUND.value,
+                        warehouse_id=level.warehouse_id,
+                        product_id=product_id,
+                        quantity=take,
+                        unit_cost=level.unit_cost,
+                        reference_document="delivery",
+                        reference_id=delivery.id,
+                        notes=f"BL {delivery.reference}",
+                        company_id=level.company_id,
+                        agency_id=delivery.agency_id,
+                    )
+                )
+                remaining -= take
+                consumed += take
+
+            consumed = await self._consume_remaining_stock(
+                delivery, product_id, remaining, consumed
+            )
+
+        await self.session.flush()
+        return consumed
+
+    async def return_delivery(self, delivery, reason: str | None = None) -> int:
+        """Réintègre le stock sorti par un bon de livraison.
+
+        Rejoue **à l'envers** les mouvements ``outbound`` du bon : chaque
+        quantité retourne dans son entrepôt d'origine, avec un mouvement
+        ``return`` référencé ``delivery_return``. Le retour est total et
+        idempotent (``stock_returned_at``).
+
+        Ne commit pas : l'appelant valide le retour et le statut du bon dans la
+        même transaction.
+        """
+        from app.shared.enums import StockMovementType
+
+        if delivery.stock_consumed_at is None:
+            raise ValueError(
+                "Aucune sortie de stock à retourner pour ce bon de livraison."
+            )
+        if delivery.stock_returned_at is not None:
+            raise ValueError("Le stock de ce bon de livraison a déjà été retourné.")
+
+        movements = (
+            await self.session.execute(
+                select(StockMovement).where(
+                    StockMovement.reference_document == "delivery",
+                    StockMovement.reference_id == delivery.id,
+                    StockMovement.movement_type == StockMovementType.OUTBOUND.value,
+                )
+            )
+        ).scalars().all()
+        if not movements:
+            raise ValueError(
+                "Aucun mouvement de sortie retrouvé pour ce bon de livraison."
+            )
+
+        returned = 0
+        note = f"Retour BL {delivery.reference}"
+        if reason:
+            note = f"{note} — {reason.strip()[:180]}"
+        for movement in movements:
+            quantity = float(movement.quantity or 0)
+            if quantity <= 0:
+                continue
+            level = await self.get_or_create_level(
+                movement.warehouse_id, movement.product_id
+            )
+            level.quantity_on_hand = float(level.quantity_on_hand) + quantity
+            self.session.add(
+                StockMovement(
+                    movement_type=StockMovementType.RETURN.value,
+                    warehouse_id=movement.warehouse_id,
+                    product_id=movement.product_id,
+                    quantity=quantity,
+                    unit_cost=movement.unit_cost,
+                    reference_document="delivery_return",
+                    reference_id=delivery.id,
+                    notes=note,
+                    company_id=level.company_id,
+                    agency_id=delivery.agency_id,
+                )
+            )
+            returned += 1
+
+        await self.session.flush()
+        return returned
+
+    async def _consume_remaining_stock(
+        self, delivery, product_id: int, remaining: float, consumed: float
+    ) -> float:
+        """Prélève le reliquat non réservé et bloque si le stock manque."""
+        from app.shared.enums import StockMovementType
+
+        if remaining <= 1e-9:
+            return consumed
+
+        levels = (
+            await self.session.execute(
+                select(StockLevel)
+                .where(
+                    StockLevel.product_id == product_id,
+                    StockLevel.quantity_on_hand > 0,
+                )
+                .order_by(StockLevel.id)
+            )
+        ).scalars().all()
+        for level in levels:
+            if remaining <= 1e-9:
+                break
+            take = min(float(level.quantity_on_hand), remaining)
+            if take <= 1e-9:
+                continue
+            level.quantity_on_hand = float(level.quantity_on_hand) - take
+            self.session.add(
+                StockMovement(
+                    movement_type=StockMovementType.OUTBOUND.value,
+                    warehouse_id=level.warehouse_id,
+                    product_id=product_id,
+                    quantity=take,
+                    unit_cost=level.unit_cost,
+                    reference_document="delivery",
+                    reference_id=delivery.id,
+                    notes=f"BL {delivery.reference}",
+                    company_id=level.company_id,
+                    agency_id=delivery.agency_id,
+                )
+            )
+            remaining -= take
+            consumed += take
+
+        if remaining > 1e-9:
+            raise ValueError(
+                "Stock insuffisant pour livrer le bon "
+                f"{delivery.reference} : produit {product_id}, "
+                f"{remaining:.2f} unité(s) manquante(s). Réceptionnez ou "
+                "ajustez le stock avant de valider la livraison."
+            )
+        return consumed
+
+    # ------------------------------------------------------------------ #
     # Mouvements
     # ------------------------------------------------------------------ #
     async def record_movement(

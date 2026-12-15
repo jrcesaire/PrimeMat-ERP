@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
-from sqlalchemy import JSON, Date, ForeignKey, Integer, String
+from sqlalchemy import JSON, Date, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
 from app.core.database import AgencyMixin, Base, TenantMixin
@@ -49,6 +49,18 @@ class Sequence(Base, TenantMixin, AgencyMixin):
         ForeignKey("companies.id", ondelete="CASCADE"), nullable=False, index=True
     )
     company: Mapped["Company"] = relationship("Company", back_populates="sequences")
+
+    #: Un compteur par (entreprise, type de document, établissement). Le
+    #: ``NULL`` d'``agency_id`` reste distinct dans PostgreSQL/SQLite : le
+    #: service garantit alors l'unicité par son verrou de lecture.
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id",
+            "model",
+            "agency_id",
+            name="uq_sequence_company_model_agency",
+        ),
+    )
 
     def __repr__(self) -> str:
         return f"<Sequence {self.model} ({self.prefix}{{last}}{self.suffix})>"

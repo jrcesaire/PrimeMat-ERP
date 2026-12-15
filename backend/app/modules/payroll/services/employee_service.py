@@ -101,7 +101,7 @@ class EmployeeService:
         # Séquences) — ex. MAT-0001, MAT-0002…
         if not (payload.get("reference") or "").strip():
             payload["reference"] = await SequenceService(self.session).next_value(
-                "employee", "MAT"
+                "employee", "MAT", company_id=company_id
             )
         employee = Employee(
             **payload,
@@ -117,7 +117,7 @@ class EmployeeService:
 
             reference = contract_payload.get("reference") or await SequenceService(
                 self.session
-            ).next_value("payroll_contract", "CTR")
+            ).next_value("payroll_contract", "CTR", company_id=company_id)
             start = (
                 contract_payload.get("date_start")
                 or payload.get("hire_date")

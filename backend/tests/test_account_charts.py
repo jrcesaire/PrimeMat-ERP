@@ -146,5 +146,6 @@ def test_account_charts_registry_covers_both_templates() -> None:
     assert set(ACCOUNT_CHARTS) == set(TEMPLATES)
     assert set(SEMANTIC_ACCOUNTS) == set(TEMPLATES)
     assert set(TREASURY_KINDS) == {
-        "cash", "bank_transfer", "check", "card", "mobile_money", "other"
+        "cash", "bank", "bank_transfer", "check", "card",
+        "mobile_money", "fintech", "other",
     }

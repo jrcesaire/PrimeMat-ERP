@@ -61,6 +61,14 @@ class DeliveryNote(Base, TenantMixin, AgencyMixin):
     #: Référence de cette facture, figée pour l'affichage (pas de jointure).
     source_invoice_reference: Mapped[str | None] = MappedColumn(String(30))
 
+    #: Horodatage de la sortie de stock (une seule fois par bon). Nul tant que
+    #: le bon n'a pas atteint ``delivered``/``completed`` : la validation est
+    #: alors idempotente et la remise en brouillon reste possible.
+    stock_consumed_at: Mapped[datetime | None] = MappedColumn(DateTime, nullable=True)
+    #: Horodatage du retour de marchandise (stock réintégré). Un bon retourné
+    #: peut être remis en brouillon / supprimé s'il n'a plus de paiement.
+    stock_returned_at: Mapped[datetime | None] = MappedColumn(DateTime, nullable=True)
+
     @property
     def date_to_confirm(self) -> bool:
         """Vrai quand la date prévue est volontairement **« à préciser »**.

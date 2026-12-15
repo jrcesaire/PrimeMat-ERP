@@ -12,7 +12,17 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Date, DateTime, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import (
+    JSON,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, MappedColumn, mapped_column, relationship
 
 from app.core.database import AgencyMixin, Base, TenantMixin
@@ -297,6 +307,13 @@ class SupplierInvoice(Base, TenantMixin, AgencyMixin):
     )
     supplier: Mapped["Partner"] = relationship(Partner, lazy="selectin")
     order: Mapped["PurchaseOrder | None"] = relationship("PurchaseOrder", lazy="selectin")
+    payments: Mapped[list["SupplierPayment"]] = relationship(
+        "SupplierPayment",
+        back_populates="invoice",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+        order_by="SupplierPayment.id",
+    )
 
     @property
     def amount_due(self) -> float:
@@ -341,10 +358,48 @@ class SupplierInvoiceLine(Base, TenantMixin, AgencyMixin):
         return f"<SupplierInvoiceLine invoice={self.invoice_id} qty={self.quantity}>"
 
 
+class SupplierPayment(Base, TenantMixin, AgencyMixin):
+    """Règlement fournisseur — un enregistrement par décaissement.
+
+    La facture conserve un ``paid_amount`` cumulé pour l'affichage, mais chaque
+    règlement est désormais un objet à part entière : la comptabilité peut
+    poster ``D 401 / C trésorerie`` **une fois par paiement**, sans l'écraser
+    au deuxième versement (C-01).
+    """
+
+    __tablename__ = "supplier_payments"
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id", "reference", name="uq_supplier_payment_company_reference"
+        ),
+    )
+
+    supplier_invoice_id: Mapped[int] = MappedColumn(
+        ForeignKey("supplier_invoices.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    reference: Mapped[str] = MappedColumn(String(40), nullable=False, index=True)
+    amount: Mapped[float] = MappedColumn(Numeric(14, 4), nullable=False, default=0)
+    payment_date: Mapped[date] = MappedColumn(Date, default=date.today)
+    #: Nature de la trésorerie décaissée : ``bank`` ou ``cash``.
+    treasury: Mapped[str] = MappedColumn(String(20), default="bank")
+    #: Compte de trésorerie forcé (facultatif) et journal explicite.
+    treasury_account: Mapped[str | None] = MappedColumn(String(20))
+    journal_code: Mapped[str | None] = MappedColumn(String(10))
+
+    invoice: Mapped["SupplierInvoice"] = relationship(
+        "SupplierInvoice", back_populates="payments"
+    )
+
+    def __repr__(self) -> str:
+        return f"<SupplierPayment {self.reference} {self.amount}>"
+
+
 __all__ = [
     "PurchaseRequest", "PurchaseRequestLine",
     "PurchaseOrder", "PurchaseOrderLine",
     "PurchaseReception", "PurchaseReceptionLine",
-    "SupplierInvoice", "SupplierInvoiceLine",
+    "SupplierInvoice", "SupplierInvoiceLine", "SupplierPayment",
 ]
 

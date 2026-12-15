@@ -1,17 +1,27 @@
 "use client";
 import { RowsSkeleton } from "@/components/ui/skeleton";
 
-import { use } from "react";
+import { use, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Printer } from "lucide-react";
+import { ArrowLeft, Printer, RotateCcw } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   useDeliveryNote,
   useUpdateDeliveryStatus,
   useBackToDraftDelivery,
   useDeleteDelivery,
+  useReturnDelivery,
 } from "@/hooks/useOperations";
 import { useClients } from "@/hooks/useCRM";
 import { usePermission } from "@/hooks/useAuth";
@@ -45,6 +55,9 @@ export default function DeliveryDetailPage({
   const updateStatus = useUpdateDeliveryStatus();
   const backToDraft = useBackToDraftDelivery();
   const deleteDelivery = useDeleteDelivery();
+  const returnDelivery = useReturnDelivery();
+  const [returnOpen, setReturnOpen] = useState(false);
+  const [returnReason, setReturnReason] = useState("");
   const can = usePermission();
   const canEditDelivery = can("delivery:edit");
   const canDeleteDelivery = can("delivery:delete");
@@ -87,6 +100,22 @@ export default function DeliveryDetailPage({
     }
   };
 
+  const handleReturn = async () => {
+    try {
+      await returnDelivery.mutateAsync({ deliveryId: id, reason: returnReason });
+      setReturnOpen(false);
+      setReturnReason("");
+    } catch (err: unknown) {
+      const detail = (err as { response?: { data?: { detail?: string } } })
+        ?.response?.data?.detail;
+      alert(
+        typeof detail === "string"
+          ? detail
+          : "Erreur lors du retour de marchandise",
+      );
+    }
+  };
+
   if (isLoading)
     return <RowsSkeleton />;
   if (!d)
@@ -126,13 +155,27 @@ export default function DeliveryDetailPage({
               {next.label}
             </Button>
           )}
+          {d.stock_consumed_at &&
+            !d.stock_returned_at &&
+            ["delivered", "completed"].includes(d.status) &&
+            canEditDelivery && (
+              <Button
+                variant="outline"
+                className="text-warning hover:bg-warning-soft"
+                onClick={() => setReturnOpen(true)}
+              >
+                <RotateCcw className="mr-2 h-4 w-4" /> Retourner la marchandise
+              </Button>
+            )}
           <Button
             className="flex items-center gap-2"
             onClick={() => printDelivery(d.id)}
           >
             <Printer className="h-4 w-4" /> Imprimer
           </Button>
-          {d.status !== "draft" && canEditDelivery && (
+          {d.status !== "draft" &&
+            canEditDelivery &&
+            (!d.stock_consumed_at || d.stock_returned_at) && (
             <Button
               variant="outline"
               className="text-warning hover:bg-warning-soft"
@@ -167,9 +210,21 @@ export default function DeliveryDetailPage({
           </p>
         </div>
         <div>
-          <p className="text-small text-muted">Expédié</p>
+          <p className="text-small text-muted">Livré le</p>
           <p className="text-body font-medium text-ink">
-            {d.shipped_date ? formatDate(d.shipped_date) : "—"}
+            {d.delivery_date ? formatDate(d.delivery_date) : "—"}
+          </p>
+        </div>
+        <div>
+          <p className="text-small text-muted">Stock sorti</p>
+          <p className="text-body font-medium text-ink">
+            {d.stock_consumed_at ? formatDate(d.stock_consumed_at) : "—"}
+          </p>
+        </div>
+        <div>
+          <p className="text-small text-muted">Retour stock</p>
+          <p className="text-body font-medium text-ink">
+            {d.stock_returned_at ? formatDate(d.stock_returned_at) : "—"}
           </p>
         </div>
       </Card>
@@ -197,7 +252,7 @@ export default function DeliveryDetailPage({
                 </td>
                 <td className="px-4 py-3 text-right">{l.quantity_ordered}</td>
                 <td className="px-4 py-3 text-right font-semibold">
-                  {l.quantity_delivered}
+                  {l.quantity}
                 </td>
                 <td className="px-4 py-3 text-muted">{l.unit ?? "—"}</td>
               </tr>
@@ -212,6 +267,41 @@ export default function DeliveryDetailPage({
           </tbody>
         </table>
       </Card>
+
+      <Dialog open={returnOpen} onOpenChange={setReturnOpen}>
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle>Retourner la marchandise</DialogTitle>
+            <DialogDescription>
+              Le stock sorti par ce bon sera réintégré dans ses entrepôts
+              d'origine. Le retour est total et ne peut être effectué qu'une fois.
+            </DialogDescription>
+          </DialogHeader>
+          <label className="space-y-1 text-body">
+            <span className="text-small text-muted">Motif (facultatif)</span>
+            <textarea
+              value={returnReason}
+              onChange={(event) => setReturnReason(event.target.value)}
+              maxLength={300}
+              rows={3}
+              className="w-full rounded-control border border-line px-3 py-2 text-body"
+              placeholder="Client absent, marchandise refusée, erreur de préparation…"
+            />
+          </label>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="outline">Annuler</Button>
+            </DialogClose>
+            <Button
+              onClick={handleReturn}
+              disabled={returnDelivery.isPending}
+              className="text-warning hover:bg-warning-soft"
+            >
+              {returnDelivery.isPending ? "Retour…" : "Confirmer le retour"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

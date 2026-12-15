@@ -86,14 +86,15 @@ class PaymentService:
         if amount <= 0:
             raise ValueError("Le montant du paiement doit être strictement positif")
 
-        reference = await self.sequences.next_value("payment", prefix)
-
         from app.modules.crm.models.partner import Partner
 
         partner = await self.session.get(Partner, data.partner_id)
         if partner is None:
             raise ValueError(f"Client {data.partner_id} introuvable")
         company_id = partner.company_id
+        reference = await self.sequences.next_value(
+            "payment", prefix, company_id=company_id
+        )
 
         # Journal comptable explicite (facultatif) — validé avant toute écriture
         journal_code = (data.journal_code or "").strip() or None
@@ -164,22 +165,20 @@ class PaymentService:
                 if invoice.company_id:
                     payment.company_id = invoice.company_id
 
-        await self.session.commit()
-        await self.session.refresh(payment)
+        await self.session.flush()
 
-        # Comptabilisation automatique (idempotente) — défensive
+        # Comptabilisation dans la même transaction : un échec annule
+        # l'encaissement au lieu de laisser un paiement valide sans écriture.
         try:
             from app.modules.accounting.services.posting_service import PostingService
 
             await PostingService(self.session).post_payment(payment)
-            await self.session.commit()
-            await self.session.refresh(payment)
-        except Exception:  # pragma: no cover — défensif
-            logger.exception(
-                "Comptabilisation automatique impossible pour le paiement %s",
-                payment.reference,
-            )
+        except Exception:
             await self.session.rollback()
+            raise
+
+        await self.session.commit()
+        await self.session.refresh(payment)
 
         # Livraison planifiée : le **premier** encaissement rattaché à une
         # facture (acompte) programme la livraison à 72 h. Les paiements
@@ -411,22 +410,19 @@ class PaymentService:
             old_values={"status": old_status},
             new_values={"status": PaymentStatus.PAID.value},
         )
-        await self.session.commit()
-        await self.session.refresh(payment)
+        await self.session.flush()
 
-        # 3. Comptabilisation (idempotente) — défensive, même garde que create
+        # 3. Comptabilisation (idempotente) dans la même transaction.
         try:
             from app.modules.accounting.services.posting_service import PostingService
 
             await PostingService(self.session).post_payment(payment)
-            await self.session.commit()
-            await self.session.refresh(payment)
-        except Exception:  # pragma: no cover — défensif
-            logger.exception(
-                "Comptabilisation automatique impossible pour le paiement %s",
-                payment.reference,
-            )
+        except Exception:
             await self.session.rollback()
+            raise
+
+        await self.session.commit()
+        await self.session.refresh(payment)
 
         # Livraison planifiée à la confirmation d'un encaissement (acompte/solde).
         if payment.direction == "in" and payment.invoice_id:

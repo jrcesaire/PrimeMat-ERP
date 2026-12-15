@@ -264,63 +264,125 @@ class PostingService:
         return await self._post(invoice.company_id, "supplier_invoice", invoice.id, data)
 
     async def post_supplier_payment(
-        self,
-        invoice,
-        amount: float,
-        payment_date: date | None = None,
-        *,
-        treasury: str = "bank",
-        treasury_account: str | None = None,
-        journal_code: str | None = None,
+        self, payment, invoice
     ) -> tuple[JournalEntry, bool] | None:
         """Règlement fournisseur : D fournisseur / C trésorerie.
 
-        ``treasury`` désigne la **nature** de trésorerie décaissée — ``bank``
-        (journal ``BAN``) par défaut, ``cash`` (journal ``CAI``) pour un achat
-        comptoir saisi depuis le Point de Vente. ``treasury_account`` permet de
-        forcer un compte précis du plan ; ``journal_code`` fixe alors le journal.
-
-        Idempotence via ``source_type="supplier_payment"`` /
-        ``source_id=invoice.id`` (un règlement cumulé par facture).
+        Chaque ``SupplierPayment`` est une source comptable distincte
+        (``source_type="supplier_disbursement"`` / ``source_id=payment.id``) :
+        deux acomptes sur la même facture produisent donc **deux écritures**, et
+        non une seule écriture écrasée par l'idempotence (C-01). Le type dédié
+        évite toute collision avec les anciennes écritures
+        ``supplier_payment`` qui étaient indexées par l'ID de la facture.
         """
-        total = Decimal(str(amount or 0))
+        total = Decimal(str(payment.amount or 0))
         if total <= 0:
             return None
 
         company_id = invoice.company_id
         debit_account = await self._code(company_id, "suppliers")
-        credit_account = treasury_account or await self._code(company_id, treasury)
-        if journal_code is None:
-            journal_code = "CAI" if treasury == "cash" else "BAN"
+        credit_account = payment.treasury_account or await self._code(
+            company_id, payment.treasury or "bank"
+        )
+        journal_code = payment.journal_code or (
+            "CAI" if payment.treasury == "cash" else "BAN"
+        )
 
-        number = getattr(invoice, "reference", None) or getattr(invoice, "number", "") or ""
+        number = (
+            getattr(invoice, "reference", None)
+            or getattr(invoice, "number", "")
+            or ""
+        )
         lines = [
             JournalEntryLineCreate(
                 account_code=debit_account,
-                label=f"Fournisseur - reglement {number}",
+                label=f"Fournisseur - reglement {number} ({payment.reference})",
                 debit=float(total),
                 credit=0,
                 partner_id=invoice.supplier_id,
             ),
             JournalEntryLineCreate(
                 account_code=credit_account,
-                label=f"Decaissement {number}",
+                label=f"Decaissement {number} ({payment.reference})",
                 debit=0,
                 credit=float(total),
             ),
         ]
 
         data = JournalEntryCreate(
-            entry_date=payment_date or date.today(),
+            entry_date=payment.payment_date or date.today(),
             journal_code=journal_code,
-            source_type="supplier_payment",
-            source_id=invoice.id,
-            description=f"Paiement fournisseur - {number}",
+            source_type="supplier_disbursement",
+            source_id=payment.id,
+            description=f"Paiement fournisseur - {number} ({payment.reference})",
             lines=lines,
         )
         return await self._post(
-            invoice.company_id, "supplier_payment", invoice.id, data
+            company_id, "supplier_disbursement", payment.id, data
         )
+
+    async def post_payroll_payment(
+        self,
+        run,
+        *,
+        payment_date: date | None = None,
+        treasury: str = "bank",
+        treasury_account: str | None = None,
+        journal_code: str | None = None,
+    ) -> tuple[JournalEntry, bool] | None:
+        """Paiement du net d'un lot de paie : D 422 / C trésorerie.
+
+        La charge de personnel a déjà été comptabilisée bulletin par bulletin
+        (``post_payslip``) ; ce règlement solde le compte de personnel à payer.
+        Une seule écriture par lot, idempotente par ``source_type`` /
+        ``source_id=run.id`` (C-02).
+        """
+        from sqlalchemy import func
+
+        from app.modules.payroll.models.payslip import Payslip
+
+        company_id = run.company_id
+        total_net = Decimal(
+            str(
+                await self.session.scalar(
+                    select(func.coalesce(func.sum(Payslip.net_wage), 0)).where(
+                        Payslip.run_id == run.id,
+                        Payslip.state == "paid",
+                    )
+                )
+                or 0
+            )
+        )
+        if total_net <= 0:
+            return None
+
+        debit_account = await self._code(company_id, "payroll_payable")
+        credit_account = treasury_account or await self._code(company_id, treasury)
+        journal = journal_code or ("CAI" if treasury == "cash" else "BAN")
+
+        lines = [
+            JournalEntryLineCreate(
+                account_code=debit_account,
+                label=f"Net à payer — paie {run.reference}",
+                debit=float(total_net),
+                credit=0,
+            ),
+            JournalEntryLineCreate(
+                account_code=credit_account,
+                label=f"Décaissement paie {run.reference}",
+                debit=0,
+                credit=float(total_net),
+            ),
+        ]
+        data = JournalEntryCreate(
+            entry_date=payment_date or date.today(),
+            journal_code=journal,
+            source_type="payroll_payment",
+            source_id=run.id,
+            description=f"Paiement paie — {run.reference}",
+            lines=lines,
+        )
+        return await self._post(company_id, "payroll_payment", run.id, data)
 
     # ------------------------------------------------------------------ #
     # Paiement (encaissement / décaissement)

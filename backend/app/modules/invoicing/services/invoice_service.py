@@ -110,13 +110,20 @@ class InvoiceService:
     # Helpers — reste à facturer
     # ------------------------------------------------------------------ #
     async def get_order_invoiced_total(self, order_id: int) -> float:
-        """Total déjà facturé pour une commande (hors avoirs/annulées)."""
+        """Total déjà facturé pour une commande (hors brouillons/avoirs/annulées).
+
+        Un brouillon n'est pas une facture émise : il ne doit jamais consommer
+        le droit de facturer la commande. Sans cette exclusion, abandonner un
+        brouillon bloquait définitivement la vente.
+        """
         result = await self.session.execute(
             select(Invoice.status, Invoice.amount_total).where(
                 Invoice.order_id == order_id
             )
         )
         excluded = {
+            InvoiceStatus.DRAFT.value,
+            InvoiceStatus.PROFORMA.value,
             InvoiceStatus.CANCELLED.value,
             InvoiceStatus.CREDIT.value,
         }
@@ -142,6 +149,8 @@ class InvoiceService:
         sont exclues (facturées au moment de la vente).
         """
         excluded = (
+            InvoiceStatus.DRAFT.value,
+            InvoiceStatus.PROFORMA.value,
             InvoiceStatus.CANCELLED.value,
             InvoiceStatus.CREDIT.value,
         )
@@ -366,7 +375,9 @@ class InvoiceService:
         # Ratio TVA proportionnel (0 si commande sans taxe)
         untaxed = float(order.amount_untaxed or 0)
 
-        reference = await self.sequences.next_value("invoice", "INV")
+        reference = await self.sequences.next_value(
+            "invoice", "INV", company_id=order.company_id
+        )
 
         invoice = Invoice(
             reference=reference,
@@ -527,15 +538,25 @@ class InvoiceService:
         self._recompute_totals(invoice)
 
         self.session.add(invoice)
+        await self.session.flush()
+
+        if post:
+            # Comptabilisation dans la **même transaction** : un échec
+            # comptable annule la facture au lieu de laisser un document
+            # « posted » sans écriture (C-05).
+            from app.modules.accounting.services.posting_service import PostingService
+
+            invoice.status = InvoiceStatus.POSTED.value
+            try:
+                await PostingService(self.session).post_invoice(invoice)
+            except Exception:
+                await self.session.rollback()
+                raise
+
         await self.session.commit()
 
         # Recharge avec les relations (lazy-load interdit hors session sync)
-        loaded = await self._reload_invoice(invoice.id)
-
-        if post:
-            await self._post(loaded)
-
-        return loaded
+        return await self._reload_invoice(invoice.id)
 
     # ------------------------------------------------------------------ #
     # Édition d'une facture brouillon
@@ -736,7 +757,12 @@ class InvoiceService:
         return await self._reload_invoice(invoice.id)
 
     async def post_invoice(self, invoice_id: int) -> Invoice:
-        """Confirme une facture brouillon → POSTED (+ comptabilisation)."""
+        """Confirme une facture brouillon → POSTED (+ comptabilisation).
+
+        Le statut et l'écriture sont validés dans la même transaction : en cas
+        d'échec comptable, la facture reste en brouillon (aucun document
+        confirmé sans écriture).
+        """
         invoice = await self.get_invoice(invoice_id)
         if invoice is None:
             raise ValueError(f"Facture {invoice_id} introuvable")
@@ -746,10 +772,16 @@ class InvoiceService:
                 f"(statut actuel : {invoice.status})"
             )
         invoice.status = InvoiceStatus.POSTED.value
+        await self.session.flush()
+        try:
+            from app.modules.accounting.services.posting_service import PostingService
+
+            await PostingService(self.session).post_invoice(invoice)
+        except Exception:
+            await self.session.rollback()
+            raise
         await self.session.commit()
-        loaded = await self._reload_invoice(invoice_id)
-        await self._post(loaded)
-        return loaded
+        return await self._reload_invoice(invoice_id)
 
     async def _reload_invoice(self, invoice_id: int) -> Invoice:
         result = await self.session.execute(
@@ -761,21 +793,6 @@ class InvoiceService:
         )
         return result.scalar_one()
 
-    async def _post(self, invoice: Invoice) -> None:
-        """Comptabilisation automatique (idempotente) — ne bloque pas le flux
-        métier si la comptabilité échoue (module inactif, compte absent…)."""
-        try:
-            from app.modules.accounting.services.posting_service import PostingService
-
-            await PostingService(self.session).post_invoice(invoice)
-            await self.session.commit()
-        except Exception:  # pragma: no cover — défensif
-            logger.exception(
-                "Comptabilisation automatique impossible pour la facture %s",
-                invoice.reference,
-            )
-            await self.session.rollback()
-
     # ------------------------------------------------------------------ #
     # Reprise du document — retour en brouillon / annulation
     # ------------------------------------------------------------------ #
@@ -783,37 +800,34 @@ class InvoiceService:
         """Supprime l'écriture comptable générée pour cette facture.
 
         ``post_invoice`` comptabilise en une passe (écriture créée d'emblée au
-        statut ``posted``).  La remise en brouillon / l'annulation étant une
+        statut ``posted``). La remise en brouillon / l'annulation étant une
         reprise du document avant tout paiement, l'écriture est retirée pour
         qu'une confirmation ultérieure comptabilise à nouveau sans doublon
         (``PostingService`` est idempotent par ``source_type``/``source_id``).
 
-        Échec non bloquant : le module comptable peut être inactif.
+        Un échec de suppression est **propagé** : mieux vaut refuser la reprise
+        qu'annuler un document en laissant son écriture au grand livre.
         """
-        try:
-            from app.modules.accounting.services.posting_service import PostingService
+        from app.modules.accounting.services.posting_service import PostingService
 
-            entry = await PostingService(self.session).find_by_source(
-                invoice.company_id, "invoice", invoice.id
-            )
-            if entry is None:
-                return False
-            reference = entry.reference
+        entry = await PostingService(self.session).find_by_source(
+            invoice.company_id, "invoice", invoice.id
+        )
+        if entry is None:
+            return False
+        reference = entry.reference
+        try:
             await self.session.delete(entry)  # lignes en cascade
             await self.session.commit()
-            logger.info(
-                "Écriture %s supprimée — facture %s reprise en amont",
-                reference,
-                invoice.reference,
-            )
-            return True
-        except Exception:  # pragma: no cover — défensif
-            logger.exception(
-                "Écriture comptable non supprimée pour la facture %s",
-                invoice.reference,
-            )
+        except Exception:
             await self.session.rollback()
-            return False
+            raise
+        logger.info(
+            "Écriture %s supprimée — facture %s reprise en amont",
+            reference,
+            invoice.reference,
+        )
+        return True
 
     async def _assert_not_paid(self, invoice: Invoice) -> None:
         """Refuse la reprise d'une facture déjà encaissée (même partiellement)."""

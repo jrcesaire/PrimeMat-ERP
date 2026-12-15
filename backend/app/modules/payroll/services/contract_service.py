@@ -57,7 +57,7 @@ class ContractService:
             raise ValueError("Le salaire de base ne peut pas être négatif")
 
         reference = data.reference or await self.sequences.next_value(
-            "payroll_contract", "CTR"
+            "payroll_contract", "CTR", company_id=employee.company_id
         )
         contract = PayrollContract(
             reference=reference,

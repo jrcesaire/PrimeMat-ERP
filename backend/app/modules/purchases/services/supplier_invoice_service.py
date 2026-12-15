@@ -29,6 +29,7 @@ from app.modules.purchases.models import (
     PurchaseOrderLine,
     SupplierInvoice,
     SupplierInvoiceLine,
+    SupplierPayment,
 )
 from app.modules.purchases.schemas import (
     MatchingLineDetail,
@@ -191,7 +192,9 @@ class SupplierInvoiceService:
         if not data.lines:
             raise ValueError("La facture fournisseur doit comporter au moins une ligne.")
 
-        reference = await self.sequences.next_value("supplier_invoice", "FAF")
+        reference = await self.sequences.next_value(
+            "supplier_invoice", "FAF", company_id=company_id
+        )
 
         # Échéance : date facture + conditions de paiement du fournisseur
         due_date = data.due_date
@@ -296,7 +299,11 @@ class SupplierInvoiceService:
     # Workflow — comptabilisation / paiement
     # ------------------------------------------------------------------ #
     async def post(self, invoice_id: int) -> SupplierInvoice | None:
-        """Enregistre la facture et génère l'écriture comptable ACH."""
+        """Enregistre la facture et génère l'écriture comptable ACH.
+
+        Le statut ``posted`` et l'écriture sont validés ensemble : un échec
+        comptable laisse la facture en brouillon (C-05), donc rejouable.
+        """
         invoice = await self.get_invoice(invoice_id)
         if invoice is None:
             return None
@@ -305,21 +312,18 @@ class SupplierInvoiceService:
 
         invoice.status = SupplierInvoiceStatus.POSTED.value
         invoice.posted_at = datetime.utcnow()
-        await self.session.commit()
+        await self.session.flush()
 
         # Écriture comptable (idempotente — gérée par PostingService)
         try:
             from app.modules.accounting.services.posting_service import PostingService
 
             await PostingService(self.session).post_supplier_invoice(invoice)
-            await self.session.commit()
         except Exception:
-            logger.exception(
-                "Écriture comptable non générée pour la facture %s",
-                invoice.reference,
-            )
             await self.session.rollback()
+            raise
 
+        await self.session.commit()
         await self.session.refresh(invoice)
         # Alerte régime fiscal : informatif, la comptabilisation n'est JAMAIS bloquée
         await self.attach_tva_warning(invoice)
@@ -364,30 +368,38 @@ class SupplierInvoiceService:
                 f"Montant supérieur au reste dû ({float(invoice.amount_due):.2f})."
             )
 
+        reference = await self.sequences.next_value(
+            "supplier_payment", "RGF", company_id=invoice.company_id
+        )
+        payment = SupplierPayment(
+            supplier_invoice_id=invoice.id,
+            reference=reference,
+            amount=amount,
+            payment_date=payment_date or date.today(),
+            treasury=treasury,
+            treasury_account=treasury_account,
+            journal_code=journal_code,
+            company_id=invoice.company_id,
+        )
+        self.session.add(payment)
+
         invoice.paid_amount = float(invoice.paid_amount) + amount
         if float(invoice.paid_amount) >= float(invoice.amount_total) - 1e-9:
             invoice.status = SupplierInvoiceStatus.PAID.value
-        await self.session.commit()
+
+        await self.session.flush()
 
         try:
             from app.modules.accounting.services.posting_service import PostingService
 
-            await PostingService(self.session).post_supplier_payment(
-                invoice,
-                amount,
-                payment_date or date.today(),
-                treasury=treasury,
-                treasury_account=treasury_account,
-                journal_code=journal_code,
-            )
-            await self.session.commit()
+            await PostingService(self.session).post_supplier_payment(payment, invoice)
         except Exception:
-            logger.exception(
-                "Écriture de règlement non générée pour %s", invoice.reference
-            )
             await self.session.rollback()
+            raise
 
+        await self.session.commit()
         await self.session.refresh(invoice)
+
         await self.attach_tva_warning(invoice)
         logger.info("Règlement %.2f enregistré sur %s", amount, invoice.reference)
         return invoice

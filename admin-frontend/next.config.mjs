@@ -12,11 +12,14 @@ const nextConfig = {
     /**
      * Le worker de build webpack est désactivé : sur Windows, Next 15.5 échoue
      * au moment de la génération des pages (`spawn UNKNOWN`) quand les
-     * sous-processus de build sont activés. Le build reste identique, seulement
-     * plus lent de quelques secondes — la CI (Linux) n'est pas concernée, mais
-     * un poste de développement doit pouvoir construire.
+     * sous-processus de build sont activés. On force également un seul worker
+     * et on désactive les threads : le build reste identique, seulement plus
+     * lent de quelques secondes — la CI (Linux) n'est pas concernée, mais un
+     * poste de développement doit pouvoir construire.
      */
     webpackBuildWorker: false,
+    cpus: 1,
+    workerThreads: false,
   },
   /**
    * En-têtes appliqués par le serveur Next lui-même : ils restent valables en

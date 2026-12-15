@@ -26,9 +26,13 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.models.company import Agency
+from app.core.models.company import Agency, Company
 from app.core.models.sequence import Sequence
-from app.core.tenant import INCLUDE_ALL_AGENCIES, get_current_agency
+from app.core.tenant import (
+    INCLUDE_ALL_AGENCIES,
+    get_current_agency,
+    get_current_company,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +46,27 @@ class SequenceService:
         self.session = session
         #: Code court par établissement (évite une requête par numéro).
         self._agency_codes: dict[int, str] = {}
+
+    async def _resolve_company(self, company_id: int | None) -> int:
+        """Entreprise cible de la numérotation.
+
+        Le contexte de requête est la source par défaut. Une tâche de fond
+        (cron, import, script de test) doit passer ``company_id``. À défaut de
+        contexte, une base **mono-entreprise** est résolue sans ambiguïté ;
+        une base multi-entreprises est refusée plutôt que d'écrire dans
+        l'entreprise 1 (collision entre sociétés).
+        """
+        resolved = company_id if company_id is not None else get_current_company()
+        if resolved is not None:
+            return int(resolved)
+        ids = list((await self.session.execute(select(Company.id))).scalars().all())
+        if len(ids) == 1:
+            return int(ids[0])
+        raise ValueError(
+            "Aucune entreprise active : la numérotation nécessite un "
+            "contexte d'entreprise (company_id explicite pour une tâche "
+            "de fond)."
+        )
 
     async def agency_code(self, agency_id: int | None = None) -> str:
         """Code de numérotation (3 caractères) de l'établissement.
@@ -65,12 +90,17 @@ class SequenceService:
         self,
         model: str,
         prefix: str | None = None,
-        company_id: int = 1,
+        company_id: int | None = None,
     ) -> str:
         """Prochaine référence complète — ex. ``DEV-YOP-000001-2609``.
 
         ``prefix`` sert de repli si aucune nomenclature n'est configurée.
+        ``company_id`` est résolu depuis le contexte de la requête lorsqu'il
+        n'est pas fourni : une tâche système doit fixer explicitement
+        l'entreprise, sinon la numérotation est refusée plutôt que d'utiliser
+        silencieusement l'entreprise 1 (collision entre sociétés).
         """
+        company_id = await self._resolve_company(company_id)
         seq = await self._get_or_create(model, company_id, prefix)
         cfg = await self._get_config(model)
         current = self._advance(seq, cfg) + seq.number_increment
@@ -78,8 +108,9 @@ class SequenceService:
         await self.session.flush()
         return self._compose(cfg, seq, current, await self.agency_code())
 
-    async def next_number(self, model: str, company_id: int) -> str:
+    async def next_number(self, model: str, company_id: int | None = None) -> str:
         """Compatibilité — identique à ``next_value`` (config-driven)."""
+        company_id = await self._resolve_company(company_id)
         seq = await self._get_or_create(model, company_id, None)
         cfg = await self._get_config(model)
         current = self._advance(seq, cfg) + seq.number_increment
@@ -87,8 +118,9 @@ class SequenceService:
         await self.session.flush()
         return self._compose(cfg, seq, current, await self.agency_code())
 
-    async def preview(self, model: str, company_id: int = 1) -> str:
+    async def preview(self, model: str, company_id: int | None = None) -> str:
         """Aperçu de la prochaine référence SANS consommer le compteur."""
+        company_id = await self._resolve_company(company_id)
         seq = await self._find(model, company_id)
         # Site jamais utilisé : l'aperçu reprend la nomenclature modèle, comme
         # le fera la création du compteur au premier document.

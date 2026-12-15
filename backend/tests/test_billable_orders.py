@@ -143,7 +143,9 @@ def test_commandes_facturables_filtrees_et_triees_avant_la_limite() -> None:
                 # Tri décroissant sur la date de commande : la commande en
                 # brouillon (issue d'un devis confirmé) et la partiellement
                 # facturée restent proposées ; la vente comptoir, la commande
-                # soldée et l'annulée sont écartées.
+                # soldée et l'annulée sont écartées. La facture **brouillon**
+                # de 30 ne compte pas dans le déjà facturé : la commande reste
+                # facturable pour son montant total.
                 assert [row["reference"] for row in billable] == [
                     "CONF-NEW",
                     "DRAFT",
@@ -154,8 +156,8 @@ def test_commandes_facturables_filtrees_et_triees_avant_la_limite() -> None:
                     "draft",
                     "confirmed",
                 ]
-                assert billable[2]["invoiced_amount"] == 30
-                assert billable[2]["remaining_amount"] == 50
+                assert billable[2]["invoiced_amount"] == 0
+                assert billable[2]["remaining_amount"] == 80
 
                 # Statuts définitivement non facturables
                 assert set(NON_BILLABLE_ORDER_STATUSES) == {"cancelled", "returned"}

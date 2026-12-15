@@ -1,6 +1,8 @@
 """API Périodes de paie et lots de bulletins."""
 from __future__ import annotations
 
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import noload
@@ -74,10 +76,17 @@ async def validate_run(
 async def pay_run(
     run_id: int,
     session: SessionDep,
+    treasury: str = "bank",
+    payment_date: date | None = None,
     user: User = Depends(require_permission("payslip", "pay")),
 ):
-    """Marque le lot comme payé."""
+    """Marque le lot comme payé et comptabilise le décaissement (D 422 / C 5xx)."""
     try:
-        return await PayslipService(session).pay(run_id, user_id=user.id)
+        return await PayslipService(session).pay(
+            run_id,
+            user_id=user.id,
+            payment_date=payment_date,
+            treasury=treasury,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))

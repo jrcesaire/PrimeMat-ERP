@@ -197,7 +197,9 @@ class DeliveryService:
                 .where(Partner.id == invoice.partner_id)
             )
         ).scalar_one_or_none()
-        reference = await self.sequences.next_value("delivery", "BL")
+        reference = await self.sequences.next_value(
+            "delivery", "BL", company_id=invoice.company_id
+        )
 
         delivery = DeliveryNote(
             reference=reference,
@@ -269,7 +271,6 @@ class DeliveryService:
         if previous == expected_date:
             return delivery
         delivery.expected_date = expected_date
-
         from app.core.services.audit_service import AuditService
 
         await AuditService(self.session).log(
@@ -314,15 +315,29 @@ class DeliveryService:
         """Fait avancer un bon de livraison selon les transitions autorisées.
 
         ``pending → in_progress → delivered → completed`` (ou ``cancelled``
-        avant complétion).  La date de livraison est horodatée dès la
+        avant complétion). La date de livraison est horodatée dès la
         livraison (ou à la complétion si livrée directement).
-        Lève ``ValueError`` si la transition demandée est interdite.
+        La première transition vers ``delivered``/``completed`` **sort le
+        stock** des produits de la commande (réservations consommées et
+        mouvements ``outbound``), une seule fois par bon.
+        Lève ``ValueError`` si la transition demandée est interdite ou si le
+        stock est insuffisant.
         """
         delivery = await self.session.get(DeliveryNote, delivery_id)
         if delivery is None:
             return None
         current = delivery.status or DeliveryStatus.PENDING.value
         if status == current:
+            # Reprise d'un bon historique livré avant l'ajout de la sortie de
+            # stock : la validation idempotente régularise le stock.
+            if (
+                status
+                in (DeliveryStatus.DELIVERED.value, DeliveryStatus.COMPLETED.value)
+                and delivery.stock_consumed_at is None
+            ):
+                await self._consume_stock_if_needed(delivery)
+                await self.session.commit()
+                await self.session.refresh(delivery)
             return delivery
         allowed = self._NEXT_STATUS.get(current, ())
         if status not in allowed:
@@ -330,6 +345,8 @@ class DeliveryService:
                 f"Transition « {current} » → « {status} » impossible "
                 f"(statut attendu : {', '.join(allowed) or 'aucun'})."
             )
+        if status in (DeliveryStatus.DELIVERED.value, DeliveryStatus.COMPLETED.value):
+            await self._consume_stock_if_needed(delivery)
         delivery.status = status
         if (
             status
@@ -339,6 +356,75 @@ class DeliveryService:
             delivery.delivery_date = date.today()
         await self.session.commit()
         await self.session.refresh(delivery)
+        return delivery
+
+    async def _consume_stock_if_needed(self, delivery: DeliveryNote) -> None:
+        """Sort le stock du bon et horodate l'opération (une seule fois)."""
+        if delivery.stock_consumed_at is not None:
+            return
+        from app.modules.stock.services.stock_service import StockService
+
+        try:
+            consumed = await StockService(self.session).consume_delivery(delivery)
+        except Exception:
+            await self.session.rollback()
+            raise
+        # Un bon sans stock interne (vente directe, produit à la demande) reste
+        # remis en brouillon possible : on ne fige l'horodatage que si une
+        # sortie réelle a eu lieu.
+        if consumed > 0:
+            delivery.stock_consumed_at = datetime.utcnow()
+
+    async def return_delivery(
+        self,
+        delivery_id: int,
+        reason: str | None = None,
+        user_id: int | None = None,
+    ) -> DeliveryNote:
+        """Retourne la marchandise d'un BL livré et réintègre le stock.
+
+        Le retour est total, idempotent et tracé (audit + mouvement
+        ``delivery_return``). Après retour, la remise en brouillon devient
+        possible si aucun paiement ne bloque la suppression.
+        """
+        delivery = await self.session.get(DeliveryNote, delivery_id)
+        if delivery is None:
+            raise ValueError(f"Bon de livraison {delivery_id} introuvable")
+        if delivery.status not in (
+            DeliveryStatus.DELIVERED.value,
+            DeliveryStatus.COMPLETED.value,
+        ):
+            raise ValueError(
+                "Seul un bon livré ou complété peut faire l'objet d'un retour "
+                f"(statut actuel : {delivery.status})."
+            )
+
+        from app.modules.stock.services.stock_service import StockService
+
+        try:
+            await StockService(self.session).return_delivery(delivery, reason)
+        except Exception:
+            await self.session.rollback()
+            raise
+        delivery.stock_returned_at = datetime.utcnow()
+
+        from app.core.services.audit_service import AuditService
+
+        await AuditService(self.session).log(
+            "delivery.returned",
+            "delivery",
+            delivery.id,
+            company_id=delivery.company_id,
+            user_id=user_id,
+            new_values={
+                "reference": delivery.reference,
+                "reason": (reason or "").strip() or None,
+                "stock_returned_at": delivery.stock_returned_at.isoformat(),
+            },
+        )
+        await self.session.commit()
+        await self.session.refresh(delivery)
+        logger.info("Stock du bon de livraison %s retourné", delivery.reference)
         return delivery
 
     async def create_from_order(
@@ -358,7 +444,9 @@ class DeliveryService:
         if order is None:
             raise ValueError(f"Commande {order_id} introuvable")
 
-        reference = await self.sequences.next_value("delivery", "BL")
+        reference = await self.sequences.next_value(
+            "delivery", "BL", company_id=order.company_id
+        )
 
         delivery = DeliveryNote(
             reference=reference,
@@ -416,18 +504,33 @@ class DeliveryService:
         """Remet un bon de livraison au brouillon (tout statut → draft).
 
         Étape préalable à la suppression (les BL naissent en ``pending``).
-        Aucun impact stock : le module livraison ne déclenche aucun
-        mouvement — seule l'horodatage ``delivery_date`` est révoqué.
+        Refusé si le stock est déjà sorti : la remise en brouillon ne doit
+        jamais laisser une sortie de stock orpheline. Utilisez un retour /
+        une réception pour réintégrer la marchandise.
         """
         delivery = await self.session.get(DeliveryNote, delivery_id)
         if delivery is None:
             raise ValueError(f"Bon de livraison {delivery_id} introuvable")
+        if (
+            delivery.stock_consumed_at is not None
+            and delivery.stock_returned_at is None
+        ):
+            raise ValueError(
+                "Impossible : le stock de ce bon de livraison est déjà sorti. "
+                "Enregistrez un retour de marchandise pour l'annuler."
+            )
         if delivery.status == DeliveryStatus.DRAFT.value:
             raise ValueError("Ce bon de livraison est déjà en brouillon.")
 
         old_status = delivery.status
         delivery.status = DeliveryStatus.DRAFT.value
         delivery.delivery_date = None
+        # Un bon retourné peut être réutilisé : la prochaine livraison doit
+        # pouvoir ressortir le stock. Les mouvements `delivery_return` restent
+        # la trace de l'aller-retour.
+        if delivery.stock_returned_at is not None:
+            delivery.stock_consumed_at = None
+            delivery.stock_returned_at = None
 
         from app.core.services.audit_service import AuditService
 
@@ -466,6 +569,14 @@ class DeliveryService:
                 "Seul un bon de livraison au statut « brouillon » peut être "
                 "supprimé — remettez-le d'abord au brouillon "
                 f"(statut actuel : {delivery.status})."
+            )
+        if (
+            delivery.stock_consumed_at is not None
+            and delivery.stock_returned_at is None
+        ):
+            raise ValueError(
+                "Impossible : le stock de ce bon de livraison est déjà sorti. "
+                "Enregistrez un retour de marchandise avant suppression."
             )
 
         # Cascade : les paiements de la facture de cette commande doivent

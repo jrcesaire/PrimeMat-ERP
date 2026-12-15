@@ -1091,6 +1091,18 @@ export interface SupplierInvoiceLine {
   tax_amount: number;
 }
 
+export interface SupplierPayment {
+  id: number;
+  supplier_invoice_id: number;
+  reference: string;
+  amount: number;
+  payment_date: string | null;
+  treasury: string | null;
+  treasury_account: string | null;
+  journal_code: string | null;
+  created_at: string;
+}
+
 export interface SupplierInvoice {
   id: number;
   company_id: number;
@@ -1113,6 +1125,7 @@ export interface SupplierInvoice {
   posted_at: string | null;
   notes: string | null;
   lines: SupplierInvoiceLine[];
+  payments: SupplierPayment[];
   created_at: string;
   updated_at: string;
 }

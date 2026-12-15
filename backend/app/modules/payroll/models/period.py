@@ -65,6 +65,9 @@ class PayrollRun(Base, TenantMixin):
 
     __table_args__ = (
         UniqueConstraint("company_id", "reference", name="uq_run_company_reference"),
+        #: Un seul lot par période et par entreprise : un second traitement
+        #: créerait des bulletins et écritures en double (P-01).
+        UniqueConstraint("company_id", "period_id", name="uq_run_company_period"),
     )
 
     @property

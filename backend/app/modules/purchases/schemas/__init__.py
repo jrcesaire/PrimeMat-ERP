@@ -329,6 +329,22 @@ class SupplierInvoiceUpdate(BaseModel):
     lines: list[SupplierInvoiceLineCreate] | None = None
 
 
+class SupplierPaymentRead(BaseModel):
+    """Règlement fournisseur — un décaissement, une écriture."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    supplier_invoice_id: int
+    reference: str
+    amount: float
+    payment_date: date | None = None
+    treasury: str | None = None
+    treasury_account: str | None = None
+    journal_code: str | None = None
+    created_at: datetime
+
+
 class SupplierInvoiceRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -355,6 +371,7 @@ class SupplierInvoiceRead(BaseModel):
     # Alerte régime fiscal (TEE/RME = TVA non applicable) — informatif, jamais bloquant.
     tva_regime_warning: str | None = None
     lines: list[SupplierInvoiceLineRead] = Field(default_factory=list)
+    payments: list[SupplierPaymentRead] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 

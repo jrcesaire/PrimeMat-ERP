@@ -74,6 +74,7 @@ export interface DeliveryNote {
   order_id: number | null;
   partner_id: number;
   status: string;
+  delivery_date?: string | null;
   expected_date: string | null;
   shipped_date: string | null;
   delivered_date: string | null;
@@ -83,6 +84,9 @@ export interface DeliveryNote {
   date_to_confirm?: boolean;
   /** Facture à l'origine de la planification (traçabilité). */
   source_invoice_reference?: string | null;
+  /** Horodatage de la sortie de stock et, le cas échéant, du retour. */
+  stock_consumed_at?: string | null;
+  stock_returned_at?: string | null;
   lines?: {
     id: number;
     product_id: number | null;
@@ -90,7 +94,8 @@ export interface DeliveryNote {
     variant_name?: string | null;
     description: string | null;
     quantity_ordered: number;
-    quantity_delivered: number;
+    quantity: number;
+    quantity_delivered?: number;
     unit: string | null;
   }[];
 }
@@ -695,6 +700,32 @@ export function useBackToDraftDelivery() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [OPERATIONS_KEYS.deliveries] });
+      queryClient.invalidateQueries({ queryKey: ["sales-orders"] });
+    },
+  });
+}
+
+/** Retourne la marchandise d'un BL livré et réintègre le stock. */
+export function useReturnDelivery() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      deliveryId,
+      reason,
+    }: {
+      deliveryId: number;
+      reason?: string | null;
+    }): Promise<DeliveryNote> => {
+      const res = await apiClient.post(
+        `/delivery/notes/${deliveryId}/return`,
+        { reason: reason ?? null },
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [OPERATIONS_KEYS.deliveries] });
+      queryClient.invalidateQueries({ queryKey: ["stock"] });
+      queryClient.invalidateQueries({ queryKey: ["stock-levels"] });
       queryClient.invalidateQueries({ queryKey: ["sales-orders"] });
     },
   });

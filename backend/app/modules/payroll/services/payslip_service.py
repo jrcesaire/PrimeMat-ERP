@@ -160,7 +160,9 @@ class PayslipService:
         if contract.state == ContractState.CANCELLED.value:
             raise ValueError("Impossible de payer un contrat annulé")
 
-        number = await self.sequences.next_value("payslip", "PAIE")
+        number = await self.sequences.next_value(
+            "payslip", "PAIE", company_id=contract.company_id
+        )
         payslip = Payslip(
             run_id=run_id,
             period_id=period_id,
@@ -179,12 +181,35 @@ class PayslipService:
         return payslip
 
     async def generate_run(self, period_id: int) -> PayrollRun:
-        """Génère un lot : un bulletin par contrat actif sur la période."""
+        """Génère un lot : un bulletin par contrat actif sur la période.
+
+        Un seul lot est autorisé par période et par entreprise (P-01) : une
+        seconde génération créerait des bulletins et des écritures en double.
+        """
+        from sqlalchemy.exc import IntegrityError
+
         period = await self.session.get(PayrollPeriod, period_id)
         if period is None:
             raise ValueError(f"Période {period_id} introuvable")
 
-        reference = await self.sequences.next_value("payroll_run", "LPAIE")
+        existing = (
+            await self.session.execute(
+                select(PayrollRun).where(
+                    PayrollRun.period_id == period_id,
+                    PayrollRun.state != PayrollRunState.CANCELLED.value,
+                )
+            )
+        ).scalars().first()
+        if existing is not None:
+            raise ValueError(
+                "Un lot de paie existe déjà pour cette période "
+                f"({existing.reference}). Supprimez-le ou annulez-le avant de "
+                "régénérer."
+            )
+
+        reference = await self.sequences.next_value(
+            "payroll_run", "LPAIE", company_id=period.company_id
+        )
         run = PayrollRun(
             period_id=period_id,
             reference=reference,
@@ -192,7 +217,15 @@ class PayslipService:
             company_id=period.company_id,
         )
         self.session.add(run)
-        await self.session.flush()
+        try:
+            await self.session.flush()
+        except IntegrityError as exc:
+            # Course entre deux générations simultanées : la contrainte
+            # d'unicité (company_id, period_id) tranche.
+            await self.session.rollback()
+            raise ValueError(
+                "Un lot de paie existe déjà pour cette période."
+            ) from exc
 
         result = await self.session.execute(
             select(PayrollContract).where(
@@ -374,23 +407,22 @@ class PayslipService:
             await self.compute_sheet(payslip_id)
 
         payslip.state = PayslipState.DONE.value
+        await self.session.flush()
+
+        # Comptabilisation dans la même transaction : un échec laisse le
+        # bulletin en « verify », visible et rejouable (C-05).
+        from app.modules.accounting.services.posting_service import PostingService
+
+        try:
+            entry, created = await PostingService(self.session).post_payslip(payslip)
+        except Exception:
+            await self.session.rollback()
+            raise
+        if created and entry is not None:
+            payslip.entry_id = entry.id
+
         await self.session.commit()
         await self.session.refresh(payslip)
-
-        # Comptabilisation défensive (ne bloque pas la validation)
-        try:
-            from app.modules.accounting.services.posting_service import PostingService
-
-            entry, created = await PostingService(self.session).post_payslip(payslip)
-            if created and entry is not None:
-                payslip.entry_id = entry.id
-                await self.session.commit()
-                await self.session.refresh(payslip)
-        except Exception:  # pragma: no cover - défensif
-            logger.exception(
-                "Comptabilisation impossible pour le bulletin %s", payslip.number
-            )
-            await self.session.rollback()
 
         from app.core.services.audit_service import AuditService
 
@@ -418,8 +450,19 @@ class PayslipService:
         return run
 
 
-    async def pay(self, run_id: int, user_id: int | None = None) -> PayrollRun:
-        """Marque un lot validé comme payé."""
+    async def pay(
+        self,
+        run_id: int,
+        user_id: int | None = None,
+        *,
+        payment_date: date | None = None,
+        treasury: str = "bank",
+    ) -> PayrollRun:
+        """Marque un lot validé comme payé et comptabilise le décaissement.
+
+        Écriture : D 422 (net à payer) / C 521 ou 571 (trésorerie). Le statut
+        « payé » n'est validé qu'avec l'écriture (C-02/C-05).
+        """
         run = await self.session.get(PayrollRun, run_id)
         if run is None:
             raise ValueError(f"Lot {run_id} introuvable")
@@ -429,6 +472,20 @@ class PayslipService:
         for payslip in payslips:
             payslip.state = PayslipState.PAID.value
         run.state = PayrollRunState.PAID.value
+        await self.session.flush()
+
+        from app.modules.accounting.services.posting_service import PostingService
+
+        try:
+            await PostingService(self.session).post_payroll_payment(
+                run,
+                payment_date=payment_date,
+                treasury=treasury,
+            )
+        except Exception:
+            await self.session.rollback()
+            raise
+
         await self.session.commit()
         await self.session.refresh(run)
 

@@ -29,7 +29,7 @@ import { usePermission } from "@/hooks/useAuth";
 import { useOrders } from "@/hooks/useSales";
 import { useProducts } from "@/hooks/useCatalogue";
 import { ProductPicker } from "@/components/sales/product-picker";
-import { Edit, Trash2, Printer, CheckCircle2, X, ChevronRight } from "lucide-react";
+import { Edit, Trash2, Printer, CheckCircle2, X, ChevronRight, History } from "lucide-react";
 import {
   useSuppliers,
   useSuppliersPage,
@@ -1643,6 +1643,7 @@ function InvoicesTab() {
   } | null>(null);
   const [payId, setPayId] = useState<number | null>(null);
   const [payAmount, setPayAmount] = useState("");
+  const [historyInvoice, setHistoryInvoice] = useState<SupplierInvoice | null>(null);
 
   const { data: orderLines = [] } = usePurchaseOrderLines(
     orderId ? Number(orderId) : null,
@@ -1929,6 +1930,13 @@ function InvoicesTab() {
                 hidden: invoice.status !== "draft" || !can("purchase_invoice:post"),
               },
               {
+                key: "payments",
+                label: "Historique des règlements",
+                icon: <History className="h-4 w-4" />,
+                onSelect: () => setHistoryInvoice(invoice),
+                hidden: (invoice.payments ?? []).length === 0,
+              },
+              {
                 key: "pay",
                 label: "Régler",
                 icon: <ChevronRight className="h-4 w-4" />,
@@ -1973,6 +1981,69 @@ function InvoicesTab() {
             </Button>
           </div>
           <DialogClose />
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={historyInvoice !== null}
+        onOpenChange={(open) => !open && setHistoryInvoice(null)}
+      >
+        <DialogContent className="sm:max-w-[640px]">
+          <DialogHeader>
+            <DialogTitle>
+              Règlements — {historyInvoice?.reference ?? ""}
+            </DialogTitle>
+            <DialogDescription>
+              Chaque règlement est comptabilisé séparément (D 401 / C trésorerie).
+            </DialogDescription>
+          </DialogHeader>
+          <div className="max-h-80 overflow-auto rounded-control border border-line">
+            <table className="w-full text-body">
+              <thead>
+                <tr className="border-b border-line text-left text-micro uppercase tracking-[0.06em] text-muted">
+                  <th className="px-3 py-2">Référence</th>
+                  <th className="px-3 py-2">Date</th>
+                  <th className="px-3 py-2">Trésorerie</th>
+                  <th className="px-3 py-2 text-right">Montant</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(historyInvoice?.payments ?? []).map((payment) => (
+                  <tr key={payment.id} className="border-b border-line last:border-0">
+                    <td className="px-3 py-2 font-medium text-ink">
+                      {payment.reference}
+                    </td>
+                    <td className="px-3 py-2 text-muted">
+                      {payment.payment_date ? formatDate(payment.payment_date) : "—"}
+                    </td>
+                    <td className="px-3 py-2 text-muted">
+                      {payment.treasury === "cash" ? "Caisse" : "Banque"}
+                      {payment.journal_code ? ` · ${payment.journal_code}` : ""}
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums text-ink">
+                      {formatCurrency(payment.amount)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <DialogFooter>
+            <p className="mr-auto text-small text-muted">
+              Total réglé :{" "}
+              <span className="font-medium text-ink">
+                {formatCurrency(
+                  (historyInvoice?.payments ?? []).reduce(
+                    (sum, payment) => sum + Number(payment.amount || 0),
+                    0,
+                  ),
+                )}
+              </span>
+            </p>
+            <Button variant="outline" onClick={() => setHistoryInvoice(null)}>
+              Fermer
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

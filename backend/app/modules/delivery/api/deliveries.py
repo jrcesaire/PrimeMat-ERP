@@ -15,6 +15,7 @@ from app.core.models.user import User
 from app.modules.delivery.schemas import (
     DeliveryFromOrder,
     DeliveryRead,
+    DeliveryReturnRequest,
     DeliveryScheduleUpdate,
 )
 from app.modules.delivery.services.delivery_service import DeliveryService
@@ -197,6 +198,30 @@ async def back_to_draft_delivery(
         raise HTTPException(status_code=404, detail="Bon de livraison introuvable")
     try:
         return await service.back_to_draft(delivery_id, user_id=user.id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/notes/{delivery_id}/return", response_model=DeliveryRead)
+async def return_delivery(
+    delivery_id: int,
+    body: DeliveryReturnRequest,
+    session: SessionDep,
+    user: User = Depends(require_permission("delivery", "edit")),
+):
+    """Retourne la marchandise d'un BL livré et réintègre le stock.
+
+    Le retour est total et idempotent : il rejoue à l'envers les mouvements de
+    sortie du bon. Après retour, le BL peut être remis au brouillon s'il ne
+    porte plus de paiement.
+    """
+    service = DeliveryService(session)
+    if await service.get_delivery(delivery_id) is None:
+        raise HTTPException(status_code=404, detail="Bon de livraison introuvable")
+    try:
+        return await service.return_delivery(
+            delivery_id, body.reason, user_id=user.id
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 

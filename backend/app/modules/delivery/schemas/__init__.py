@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class DeliveryCutRead(BaseModel):
@@ -39,7 +39,7 @@ class DeliveryRead(BaseModel):
     order_id: int | None = None
     partner_id: int
     status: str
-    delivery_date: date | None
+    delivery_date: date | None = None
     expected_date: date | None
     notes: str | None
     shipping_address: str | None
@@ -48,9 +48,18 @@ class DeliveryRead(BaseModel):
     planned_at: datetime | None = None
     source_invoice_id: int | None = None
     source_invoice_reference: str | None = None
+    #: Horodatage de la sortie de stock et, le cas échéant, du retour.
+    stock_consumed_at: datetime | None = None
+    stock_returned_at: datetime | None = None
     #: Vrai quand la date prévue est volontairement « à préciser ».
     date_to_confirm: bool = False
     lines: list[DeliveryLineRead] = []
+
+
+class DeliveryReturnRequest(BaseModel):
+    """Body : retour total de la marchandise d'un BL livré."""
+
+    reason: str | None = Field(default=None, max_length=300)
 
 
 class DeliveryFromOrder(BaseModel):
