@@ -12,7 +12,7 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision: str = "payroll_declaration_lines_20261215"
+revision: str = "payroll_decl_lines_20261215"
 down_revision: Union[str, None] = "payroll_declarations_20261215"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
