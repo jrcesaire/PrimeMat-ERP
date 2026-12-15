@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>{{ doc_title }}</title>
+{% include "_payroll_style.html" %}
+</head>
+<body>
+<div class="pg-head">
+  <div class="brand">
+    {% if company %}<span class="mono">{{ company_monogram(company) }}</span>{{ company.name }}{% else %}Entreprise{% endif %}
+    <div style="font-size:8px;color:#5a6272;font-weight:400;margin-top:2px">{{ fmt_addr(company) if company else '' }}</div>
+  </div>
+  <div class="title">
+    <h1>DISA {{ declaration.year }}</h1>
+    <div class="ref">Déclaration individuelle des salaires annuels</div>
+  </div>
+</div>
+
+<p style="color:#5a6272">Effectif : <b>{{ declaration.employee_count }}</b> —
+brut annuel : <b>{{ fmt_num(declaration.totals.gross_annual) }} {{ currency }}</b>.</p>
+
+<table class="grid">
+  <thead><tr>
+    <th style="width:7%">#</th><th>Salarié</th>
+    <th style="width:12%">CNPS</th>
+    <th style="width:7%">Naiss.</th>
+    <th style="width:7%">Type</th>
+    <th style="width:8%" class="num">Mois</th>
+    <th style="width:14%" class="num">Brut annuel</th>
+    <th style="width:14%" class="num">Base retraite</th>
+    <th style="width:14%" class="num">Base PF/AT/AM</th>
+  </tr></thead>
+  <tbody>
+  {% for line in declaration.lines %}
+    <tr>
+      <td>{{ loop.index }}</td>
+      <td>{{ line.employee }}</td>
+      <td>{{ line.cnps_number or '—' }}</td>
+      <td>{{ line.birth_year or '—' }}</td>
+      <td>{{ line.salary_type }}</td>
+      <td class="num">{{ line.months_worked }}</td>
+      <td class="num">{{ fmt_num(line.gross_annual) }}</td>
+      <td class="num">{{ fmt_num(line.retirement_base) }}</td>
+      <td class="num">{{ fmt_num(line.other_branches_base) }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<div class="totals">
+  <div class="row"><span>Brut annuel</span><b>{{ fmt_num(declaration.totals.gross_annual) }}</b></div>
+  <div class="row"><span>Base retraite</span><b>{{ fmt_num(declaration.totals.retirement_base) }}</b></div>
+  <div class="row"><span>Base PF/AT/AM</span><b>{{ fmt_num(declaration.totals.other_branches_base) }}</b></div>
+</div>
+
+<div class="foot">
+  {% if company %}{{ company.name }}{% if company.cnps_number %} · N° CNPS {{ company.cnps_number }}{% endif %}{% endif %}
+  · DISA — Document à transmettre à la CNPS
+</div>
+</body></html>

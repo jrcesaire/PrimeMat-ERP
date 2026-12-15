@@ -64,6 +64,30 @@ async def _load_dgi(company_id: int, period_id: int) -> dict:
     return await ContextBuilder().load_dgi(company_id, period_id)
 
 
+async def _load_disa(company_id: int, year: int) -> dict:
+    from app.core.documents.context import ContextBuilder
+
+    return await ContextBuilder().load_disa(company_id, year)
+
+
+async def _load_dasc(company_id: int, year: int) -> dict:
+    from app.core.documents.context import ContextBuilder
+
+    return await ContextBuilder().load_dasc(company_id, year)
+
+
+async def _load_state301(company_id: int, year: int) -> dict:
+    from app.core.documents.context import ContextBuilder
+
+    return await ContextBuilder().load_state301(company_id, year)
+
+
+async def _load_its_regularization(company_id: int, year: int) -> dict:
+    from app.core.documents.context import ContextBuilder
+
+    return await ContextBuilder().load_its_regularization(company_id, year)
+
+
 async def _excel(
     kind: str, loader, company_id: int, period_id: int
 ) -> StreamingResponse:
@@ -175,15 +199,141 @@ async def _excel(
     )
 
 
+async def _excel_annual(
+    kind: str, loader, company_id: int, year: int
+) -> StreamingResponse:
+    """Génère un classeur Excel de déclaration annuelle."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+
+    from app.core.documents.naming import content_disposition, document_filename
+
+    try:
+        context = await loader(company_id, year)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    data = context["declaration"]
+    label = str(data.get("year") or year)
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = kind.upper()[:31]
+    ws["A1"] = f"Déclaration {kind.upper()} — {label}"
+    ws["A1"].font = Font(bold=True, size=14)
+
+    if kind == "disa":
+        headers = [
+            "Salarié",
+            "CNPS",
+            "Type",
+            "Mois",
+            "Brut annuel",
+            "Base retraite",
+            "Base PF/AT/AM",
+        ]
+        rows = [
+            [
+                r["employee"],
+                r.get("cnps_number"),
+                r["salary_type"],
+                r["months_worked"],
+                r["gross_annual"],
+                r["retirement_base"],
+                r["other_branches_base"],
+            ]
+            for r in data["lines"]
+        ]
+    elif kind == "dasc":
+        headers = ["Indicateur", "Montant"]
+        rows = [
+            ["Total I — déclaré", data["total_i_declared"]],
+            ["Total II — payé", data["total_ii_paid"]],
+            ["Total III — dû", data["total_iii_due"]],
+            ["Total IV — régularisation", data["total_iv_regularization"]],
+            ["Total V — solde", data["total_v_balance"]],
+            ["À payer", data["amount_due"]],
+        ]
+    elif kind == "state301":
+        headers = [
+            "Nom",
+            "Prénom",
+            "Emploi",
+            "CNPS",
+            "Enfants",
+            "Brut avant retraite",
+            "Brut après retraite",
+            "ITS retenu",
+        ]
+        rows = [
+            [
+                r["last_name"],
+                r["first_name"],
+                r.get("job_title"),
+                r.get("cnps_number"),
+                r["children"],
+                r["gross_before_retirement"],
+                r["gross_after_retirement"],
+                r["its_withheld"],
+            ]
+            for r in data["lines"]
+        ]
+    else:
+        headers = [
+            "Salarié",
+            "Parts",
+            "Mois",
+            "Brut annuel",
+            "ITS retenu",
+            "ITS dû",
+            "Ajustement",
+        ]
+        rows = [
+            [
+                r["employee"],
+                r["parts"],
+                r["months"],
+                r["gross_annual"],
+                r["its_withheld"],
+                r["its_due"],
+                r["adjustment"],
+            ]
+            for r in data["lines"]
+        ]
+
+    ws.append([])
+    ws.append(headers)
+    for cell in ws[3]:
+        cell.font = Font(bold=True)
+    for row in rows:
+        ws.append(row)
+    for column in ws.columns:
+        width = max(len(str(cell.value or "")) for cell in column) + 2
+        ws.column_dimensions[column[0].column_letter].width = min(width, 42)
+
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+    filename = document_filename(f"{kind}_return", label, "xlsx")
+    return StreamingResponse(
+        buffer,
+        media_type=(
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        ),
+        headers={
+            "Content-Disposition": content_disposition(filename, inline=False)
+        },
+    )
+
+
 async def _pdf(
-    template: str, loader, company_id: int, period_id: int
+    template: str, loader, company_id: int, reference_id: int
 ) -> StreamingResponse:
     """Rend un document de déclaration et le renvoie en flux."""
     from app.core.documents.engine import DocumentEngine
     from app.core.documents.naming import content_disposition
 
     try:
-        context = await loader(company_id, period_id)
+        context = await loader(company_id, reference_id)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
     path = await asyncio.to_thread(
@@ -344,6 +494,85 @@ async def annual_its_regularization(
         )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@router.get("/declarations/annual/disa/pdf")
+async def annual_disa_pdf(
+    year: int,
+    user: User = Depends(require_permission("report", "view")),
+):
+    """DISA au format PDF."""
+    return await _pdf("disa_return.html", _load_disa, user.company_id, year)
+
+
+@router.get("/declarations/annual/dasc/pdf")
+async def annual_dasc_pdf(
+    year: int,
+    user: User = Depends(require_permission("report", "view")),
+):
+    """DASC au format PDF."""
+    return await _pdf("dasc_return.html", _load_dasc, user.company_id, year)
+
+
+@router.get("/declarations/annual/state-301/pdf")
+async def annual_state_301_pdf(
+    year: int,
+    user: User = Depends(require_permission("report", "view")),
+):
+    """État 301 au format PDF."""
+    return await _pdf("state301_return.html", _load_state301, user.company_id, year)
+
+
+@router.get("/declarations/annual/its-regularization/pdf")
+async def annual_its_regularization_pdf(
+    year: int,
+    user: User = Depends(require_permission("report", "view")),
+):
+    """Régularisation annuelle ITS au format PDF."""
+    return await _pdf(
+        "its_regularization_return.html",
+        _load_its_regularization,
+        user.company_id,
+        year,
+    )
+
+
+@router.get("/declarations/annual/disa/excel")
+async def annual_disa_excel(
+    year: int,
+    user: User = Depends(require_permission("report", "view")),
+):
+    """DISA au format Excel."""
+    return await _excel_annual("disa", _load_disa, user.company_id, year)
+
+
+@router.get("/declarations/annual/dasc/excel")
+async def annual_dasc_excel(
+    year: int,
+    user: User = Depends(require_permission("report", "view")),
+):
+    """DASC au format Excel."""
+    return await _excel_annual("dasc", _load_dasc, user.company_id, year)
+
+
+@router.get("/declarations/annual/state-301/excel")
+async def annual_state_301_excel(
+    year: int,
+    user: User = Depends(require_permission("report", "view")),
+):
+    """État 301 au format Excel."""
+    return await _excel_annual("state301", _load_state301, user.company_id, year)
+
+
+@router.get("/declarations/annual/its-regularization/excel")
+async def annual_its_regularization_excel(
+    year: int,
+    user: User = Depends(require_permission("report", "view")),
+):
+    """Régularisation annuelle ITS au format Excel."""
+    return await _excel_annual(
+        "its", _load_its_regularization, user.company_id, year
+    )
 
 
 @router.get("/declarations/cnps/pdf")

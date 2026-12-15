@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>{{ doc_title }}</title>
+{% include "_payroll_style.html" %}
+</head>
+<body>
+<div class="pg-head">
+  <div class="brand">
+    {% if company %}<span class="mono">{{ company_monogram(company) }}</span>{{ company.name }}{% else %}Entreprise{% endif %}
+    <div style="font-size:8px;color:#5a6272;font-weight:400;margin-top:2px">{{ fmt_addr(company) if company else '' }}</div>
+  </div>
+  <div class="title">
+    <h1>ÉTAT 301 — {{ declaration.year }}</h1>
+    <div class="ref">Rémunérations et ITS annuels par salarié</div>
+  </div>
+</div>
+
+<p style="color:#5a6272">Seuil de déclaration : <b>{{ fmt_num(declaration.threshold) }} {{ currency }}</b> —
+{{ declaration.employee_count }} salarié(s) concerné(s).</p>
+
+<table class="grid">
+  <thead><tr>
+    <th style="width:7%">#</th><th>Salarié</th>
+    <th>Emploi</th>
+    <th style="width:10%">CNPS</th>
+    <th style="width:7%" class="num">Enf.</th>
+    <th style="width:16%" class="num">Brut avant retraite</th>
+    <th style="width:16%" class="num">Brut après retraite</th>
+    <th style="width:14%" class="num">ITS retenu</th>
+  </tr></thead>
+  <tbody>
+  {% for line in declaration.lines %}
+    <tr>
+      <td>{{ loop.index }}</td>
+      <td>{{ line.last_name }} {{ line.first_name }}</td>
+      <td>{{ line.job_title or '—' }}</td>
+      <td>{{ line.cnps_number or '—' }}</td>
+      <td class="num">{{ line.children }}</td>
+      <td class="num">{{ fmt_num(line.gross_before_retirement) }}</td>
+      <td class="num">{{ fmt_num(line.gross_after_retirement) }}</td>
+      <td class="num"><b>{{ fmt_num(line.its_withheld) }}</b></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+{% if declaration.departed %}
+<h2 style="margin-top:14px;font-size:11px">Salariés sortis</h2>
+<table class="grid">
+  <thead><tr><th>Salarié</th><th>Départ</th><th class="num">Salaire</th><th class="num">Indemnités</th></tr></thead>
+  <tbody>
+  {% for line in declaration.departed %}
+    <tr><td>{{ line.employee }}</td><td>{{ line.departure_date }}</td>
+      <td class="num">{{ fmt_num(line.salary) }}</td>
+      <td class="num">{{ fmt_num(line.termination_amount) }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+<div class="foot">
+  {% if company %}{{ company.name }}{% if company.ncc %} · NCC {{ company.ncc }}{% endif %}{% endif %}
+  · État 301 — Document à transmettre à la DGI
+</div>
+</body></html>

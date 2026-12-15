@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>{{ doc_title }}</title>
+{% include "_payroll_style.html" %}
+</head>
+<body>
+<div class="pg-head">
+  <div class="brand">
+    {% if company %}<span class="mono">{{ company_monogram(company) }}</span>{{ company.name }}{% else %}Entreprise{% endif %}
+    <div style="font-size:8px;color:#5a6272;font-weight:400;margin-top:2px">{{ fmt_addr(company) if company else '' }}</div>
+  </div>
+  <div class="title">
+    <h1>RÉGULARISATION ITS — {{ declaration.year }}</h1>
+    <div class="ref">Méthode : {{ declaration.method }}</div>
+  </div>
+</div>
+
+<table class="grid">
+  <thead><tr>
+    <th style="width:7%">#</th><th>Salarié</th>
+    <th style="width:8%" class="num">Parts</th>
+    <th style="width:8%" class="num">Mois</th>
+    <th style="width:18%" class="num">Brut annuel</th>
+    <th style="width:15%" class="num">ITS retenu</th>
+    <th style="width:15%" class="num">ITS dû</th>
+    <th style="width:15%" class="num">Ajustement</th>
+  </tr></thead>
+  <tbody>
+  {% for line in declaration.lines %}
+    <tr>
+      <td>{{ loop.index }}</td>
+      <td>{{ line.employee }}</td>
+      <td class="num">{{ line.parts }}</td>
+      <td class="num">{{ line.months }}</td>
+      <td class="num">{{ fmt_num(line.gross_annual) }}</td>
+      <td class="num">{{ fmt_num(line.its_withheld) }}</td>
+      <td class="num">{{ fmt_num(line.its_due) }}</td>
+      <td class="num"><b>{{ fmt_num(line.adjustment) }}</b></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<div class="totals">
+  <div class="row"><span>Total retenu</span><b>{{ fmt_num(declaration.total_withheld) }}</b></div>
+  <div class="row"><span>Total dû</span><b>{{ fmt_num(declaration.total_due) }}</b></div>
+  <div class="grand"><span>AJUSTEMENT</span><span>{{ fmt_num(declaration.total_adjustment) }} {{ currency }}</span></div>
+</div>
+
+<div class="foot">
+  {% if company %}{{ company.name }}{% if company.ncc %} · NCC {{ company.ncc }}{% endif %}{% endif %}
+  · Régularisation annuelle ITS — méthode à valider avec la DGI
+</div>
+</body></html>

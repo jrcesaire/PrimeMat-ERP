@@ -34,6 +34,10 @@ DOC_TITLES: dict[str, str] = {
     "cmu_return": "Déclaration CMU",
     "fdfp_return": "Déclaration FDFP",
     "dgi_return": "Déclaration DGI",
+    "disa_return": "DISA",
+    "dasc_return": "DASC",
+    "state301_return": "État 301",
+    "its_regularization_return": "Régularisation ITS",
 }
 
 #: Caractères interdits dans un nom de fichier (Windows) + séparateurs de chemin.

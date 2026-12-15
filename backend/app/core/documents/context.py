@@ -613,3 +613,49 @@ class ContextBuilder:
             "document_type": "dgi_return",
             **_naming("dgi_return", data["period"]["name"]),
         }
+
+
+    async def _annual_context(
+        self, company_id: int, year: int, method: str, kind: str
+    ) -> dict[str, Any]:
+        from app.core.database import AsyncSessionLocal
+        from app.core.models.company import Company
+        from app.modules.payroll.services.annual_declaration_service import (
+            AnnualPayrollDeclarationService,
+        )
+
+        async with AsyncSessionLocal() as session:
+            service = AnnualPayrollDeclarationService(session)
+            data = await getattr(service, method)(company_id, year)
+            company = await session.get(Company, company_id) if company_id else None
+
+        return {
+            "declaration": data,
+            "year": year,
+            "company": company,
+            "currency": getattr(company, "currency_code", "XOF") if company else "XOF",
+            "document_type": kind,
+            **_naming(kind, str(year)),
+        }
+
+    async def load_disa(self, company_id: int, year: int) -> dict[str, Any]:
+        """Contexte pour la DISA d'un exercice."""
+        return await self._annual_context(company_id, year, "disa", "disa_return")
+
+    async def load_dasc(self, company_id: int, year: int) -> dict[str, Any]:
+        """Contexte pour la DASC d'un exercice."""
+        return await self._annual_context(company_id, year, "dasc", "dasc_return")
+
+    async def load_state301(self, company_id: int, year: int) -> dict[str, Any]:
+        """Contexte pour l'État 301 d'un exercice."""
+        return await self._annual_context(
+            company_id, year, "state_301", "state301_return"
+        )
+
+    async def load_its_regularization(
+        self, company_id: int, year: int
+    ) -> dict[str, Any]:
+        """Contexte pour la régularisation annuelle ITS."""
+        return await self._annual_context(
+            company_id, year, "its_regularization", "its_regularization_return"
+        )

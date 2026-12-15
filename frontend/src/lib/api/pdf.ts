@@ -126,6 +126,52 @@ async function downloadExcelTask(path: string, fallbackName: string): Promise<vo
   saveBlob(res.data as Blob, filename);
 }
 
+/** DISA annuelle. */
+export function printDisaReturn(year: number | string): Promise<void> {
+  return openPdf(
+    `/payroll/declarations/annual/disa/pdf?year=${year}`,
+    "DISA.pdf",
+  );
+}
+
+/** DASC annuelle. */
+export function printDascReturn(year: number | string): Promise<void> {
+  return openPdf(
+    `/payroll/declarations/annual/dasc/pdf?year=${year}`,
+    "DASC.pdf",
+  );
+}
+
+/** État 301 annuel. */
+export function printState301Return(year: number | string): Promise<void> {
+  return openPdf(
+    `/payroll/declarations/annual/state-301/pdf?year=${year}`,
+    "Etat 301.pdf",
+  );
+}
+
+/** Régularisation annuelle ITS. */
+export function printItsRegularization(year: number | string): Promise<void> {
+  return openPdf(
+    `/payroll/declarations/annual/its-regularization/pdf?year=${year}`,
+    "Regularisation ITS.pdf",
+  );
+}
+
+/** Télécharge une déclaration annuelle au format Excel. */
+export function downloadAnnualExcel(
+  kind: "disa" | "dasc" | "state-301" | "its-regularization",
+  year: number | string,
+): Promise<void> {
+  return withLoader(
+    downloadExcelTask(
+      `/payroll/declarations/annual/${kind}/excel?year=${year}`,
+      `Declaration ${kind}.xlsx`,
+    ),
+    "Génération du fichier Excel…",
+  );
+}
+
 /**
  * Impression ticket POS sur imprimante thermique 80 mm :
  * récupère le HTML du ticket et l'envoie dans une fenêtre d'impression

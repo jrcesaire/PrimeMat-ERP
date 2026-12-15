@@ -13,6 +13,13 @@ import {
   useItsRegularization,
   useState301Declaration,
 } from "@/hooks/usePayroll";
+import {
+  downloadAnnualExcel,
+  printDascReturn,
+  printDisaReturn,
+  printItsRegularization,
+  printState301Return,
+} from "@/lib/api/pdf";
 import { formatCurrency } from "@/lib/utils";
 
 const inputCls =
@@ -28,6 +35,20 @@ export default function AnnualDeclarationsPage() {
   const { data: dasc } = useDascDeclaration(year);
   const { data: state301 } = useState301Declaration(year);
   const { data: its } = useItsRegularization(year);
+
+  const exportKey = {
+    disa: "disa",
+    dasc: "dasc",
+    state301: "state-301",
+    its: "its-regularization",
+  } as const;
+
+  const printCurrent = () => {
+    if (tab === "disa") return printDisaReturn(year);
+    if (tab === "dasc") return printDascReturn(year);
+    if (tab === "state301") return printState301Return(year);
+    return printItsRegularization(year);
+  };
 
   const tabs: { key: Tab; label: string }[] = [
     { key: "disa", label: "DISA" },
@@ -76,6 +97,23 @@ export default function AnnualDeclarationsPage() {
             {item.label}
           </button>
         ))}
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={printCurrent}
+          className="rounded-control border border-line px-4 py-2 text-body text-muted hover:text-ink"
+        >
+          Exporter en PDF
+        </button>
+        <button
+          type="button"
+          onClick={() => downloadAnnualExcel(exportKey[tab], year)}
+          className="rounded-control border border-line px-4 py-2 text-body text-muted hover:text-ink"
+        >
+          Exporter en Excel
+        </button>
       </div>
 
       {tab === "disa" && disa && (

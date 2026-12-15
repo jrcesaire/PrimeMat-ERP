@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>{{ doc_title }}</title>
+{% include "_payroll_style.html" %}
+</head>
+<body>
+<div class="pg-head">
+  <div class="brand">
+    {% if company %}<span class="mono">{{ company_monogram(company) }}</span>{{ company.name }}{% else %}Entreprise{% endif %}
+    <div style="font-size:8px;color:#5a6272;font-weight:400;margin-top:2px">{{ fmt_addr(company) if company else '' }}</div>
+  </div>
+  <div class="title">
+    <h1>DASC {{ declaration.year }}</h1>
+    <div class="ref">Déclaration annuelle des salaires et cotisations</div>
+  </div>
+</div>
+
+<div class="totals">
+  <div class="row"><span>Total I — cotisations déclarées</span><b>{{ fmt_num(declaration.total_i_declared) }}</b></div>
+  <div class="row"><span>Total II — paiements CNPS</span><b>{{ fmt_num(declaration.total_ii_paid) }}</b></div>
+  <div class="row"><span>Total III — cotisations dues</span><b>{{ fmt_num(declaration.total_iii_due) }}</b></div>
+  <div class="row"><span>Total IV — régularisation</span><b>{{ fmt_num(declaration.total_iv_regularization) }}</b></div>
+  <div class="row"><span>Total V — solde</span><b>{{ fmt_num(declaration.total_v_balance) }}</b></div>
+  <div class="grand"><span>MONTANT À PAYER</span><span>{{ fmt_num(declaration.amount_due) }} {{ currency }}</span></div>
+</div>
+
+<table class="grid" style="margin-top:14px">
+  <thead><tr><th>Base</th><th class="num">Montant</th></tr></thead>
+  <tbody>
+    <tr><td>Base retraite</td><td class="num">{{ fmt_num(declaration.detail.retirement_base) }}</td></tr>
+    <tr><td>Base PF/AT/AM</td><td class="num">{{ fmt_num(declaration.detail.other_branches_base) }}</td></tr>
+    <tr><td>Cotisations retraite annuelles</td><td class="num">{{ fmt_num(declaration.detail.annual_retirement) }}</td></tr>
+    <tr><td>Cotisations PF/AT/AM annuelles</td><td class="num">{{ fmt_num(declaration.detail.annual_other) }}</td></tr>
+  </tbody>
+</table>
+
+<p style="margin-top:10px;color:#5a6272">{{ declaration.note }}</p>
+<div class="foot">
+  {% if company %}{{ company.name }}{% if company.cnps_number %} · N° CNPS {{ company.cnps_number }}{% endif %}{% endif %}
+  · DASC — Document à transmettre à la CNPS
+</div>
+</body></html>
