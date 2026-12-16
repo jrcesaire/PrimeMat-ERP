@@ -65,3 +65,11 @@ Sorties :
 La validation locale a révélé puis fait corriger un 422 sur
 `/purchases/suppliers/suggestions` (route statique masquée par
 `/suppliers/{supplier_id}`).
+
+## Résultat de la dernière exécution dev
+
+- Environnement : `https://erp-dev.groupeentrepriseaka.com`
+- Vérifications : **302/302**
+- Erreurs console : **0**
+- Requêtes HTTP en échec : **0**
+- Captures : **76**
