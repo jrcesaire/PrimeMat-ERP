@@ -142,6 +142,7 @@ class TreasuryService:
                 BankStatement.company_id == company_id,
                 BankStatement.id == statement_id,
             )
+            .execution_options(populate_existing=True)
         )
         statement = result.scalar_one_or_none()
         if statement is None:
@@ -152,6 +153,20 @@ class TreasuryService:
         self, company_id: int, account_id: int, data: BankStatementCreate
     ) -> BankStatement:
         await self.get_account(company_id, account_id)
+        existing = (
+            await self.session.execute(
+                select(BankStatement).where(
+                    BankStatement.company_id == company_id,
+                    BankStatement.account_id == account_id,
+                    BankStatement.status == "open",
+                )
+            )
+        ).scalars().first()
+        if existing is not None:
+            raise ValueError(
+                f"Le compte possede deja le releve ouvert « {existing.label} » "
+                f"({existing.statement_date}). Cloturez-le avant d'en creer un autre."
+            )
         statement = BankStatement(
             company_id=company_id,
             account_id=account_id,
@@ -192,6 +207,24 @@ class TreasuryService:
         statement = await self.get_statement(company_id, statement_id)
         if statement.status == "closed":
             raise ValueError("Le releve est deja cloture.")
+        unreconciled = [
+            line for line in statement.lines if line.entry_line_id is None
+        ]
+        if unreconciled:
+            raise ValueError(
+                f"{len(unreconciled)} ligne(s) de releve non rapprochee(s) : "
+                "le rapprochement doit etre complet avant la cloture."
+            )
+        expected = Decimal(str(statement.opening_balance or 0)) + sum(
+            (Decimal(str(line.amount or 0)) for line in statement.lines),
+            Decimal("0"),
+        )
+        declared = Decimal(str(statement.closing_balance or 0))
+        if abs(expected - declared) > _AMOUNT_TOLERANCE:
+            raise ValueError(
+                "Le solde de cloture ne correspond pas au solde calcule "
+                f"({declared} declare, {expected} attendu)."
+            )
         statement.status = "closed"
         await self.session.commit()
         await self.session.refresh(statement)
