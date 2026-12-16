@@ -21,8 +21,9 @@ node scripts/validation-metiers.mjs
 
 Sorties :
 
-- `validation-metiers/*.png` : une capture par module et pour les dialogues RH ;
-- `validation-metiers/rapport.json` : 104 vérifications, erreurs console et
+- `validation-metiers/*.png` : une capture par écran métier et pour les
+  dialogues RH ;
+- `validation-metiers/rapport.json` : 304 vérifications, erreurs console et
   requêtes HTTP en échec ;
 - code de sortie `0` si toutes les vérifications passent, `1` sinon.
 
@@ -30,24 +31,37 @@ Sorties :
 
 - connexion et choix d'établissement ;
 - tableau de bord ;
-- catalogue et contacts ;
-- ventes : devis, commandes, point de vente ;
+- catalogue : liste, création, scan ;
+- contacts : liste, clients, fournisseurs, création ;
+- ventes : devis, création de devis, commandes, point de vente et ses
+  sous-écrans (vente, achats, réglages) ;
 - stock ;
-- achats : demandes, commandes, réceptions, factures, fournisseurs ;
-- livraisons ;
-- facturation et paiements ;
-- trésorerie et dépenses ;
-- comptabilité : balance, écritures, grand livre, TVA ;
-- paie : périodes/lots, bulletins, déclarations, employés ;
-- rapports et paramètres ;
+- achats : besoins, suggestions, demandes, commandes, réceptions, factures,
+  fournisseurs ;
+- livraisons : liste, création ;
+- facturation : liste, création, relances ;
+- paiements : liste, création ;
+- trésorerie et dépenses : listes, création de dépense ;
+- comptabilité : balance, écritures, grand livre, TVA, balance âgée,
+  lettrages, audit, flux de trésorerie, avoirs, régime fiscal, exercice,
+  immobilisations, résultat, grand livre tiers, échéancier, bilan ;
+- paie : périodes/lots, bulletins, déclarations, déclarations annuelles,
+  paramètres, employés ;
+- rapports ;
+- paramètres : général, établissements, utilisateurs, séquences, catégories,
+  communications, documents, modules, comptabilité et assistant comptable ;
 - cycle de vie RH : Éditer, Archiver, Supprimer avec affichage des trois
   validations Admin → Manager → SuperAdmin ;
 - absence d'erreur console et de requête HTTP en échec.
 
-## Résultat de la dernière exécution
+## Résultat de la dernière exécution locale
 
-- Environnement : `https://erp-dev.groupeentrepriseaka.com`
-- Vérifications : **104/104**
+- Environnement : `http://localhost:3000`
+- Vérifications : **304/304**
 - Erreurs console : **0**
 - Requêtes HTTP en échec : **0**
-- Captures : **34**
+- Captures : **76**
+
+La validation locale a révélé puis fait corriger un 422 sur
+`/purchases/suppliers/suggestions` (route statique masquée par
+`/suppliers/{supplier_id}`).

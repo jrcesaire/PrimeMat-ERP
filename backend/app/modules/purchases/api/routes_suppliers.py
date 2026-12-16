@@ -71,6 +71,22 @@ async def list_suppliers(
     return suppliers
 
 
+@router.get("/suppliers/suggestions", response_model=list[SupplierSuggest])
+async def suggest_suppliers(
+    session: SessionDep,
+    category_id: int | None = None,
+    product_id: int | None = None,
+    _: None = _require_view(),
+):
+    """Fournisseurs d'une catégorie, triés par note, avec dernier prix connu.
+
+    Déclarée **avant** ``/suppliers/{supplier_id}`` : sinon « suggestions »
+    serait interprété comme un identifiant entier et renverrait un 422.
+    """
+    service = SupplierService(session)
+    return await service.suggest_for_category(category_id=category_id, product_id=product_id)
+
+
 @router.get("/suppliers/{supplier_id}", response_model=SupplierRead)
 async def get_supplier(
     supplier_id: int,
@@ -170,16 +186,4 @@ async def set_supplier_rating(
 # ------------------------------------------------------------------ #
 # Suggestions BC (saisie intelligente)
 # ------------------------------------------------------------------ #
-@router.get("/suppliers/suggestions", response_model=list[SupplierSuggest])
-async def suggest_suppliers(
-    session: SessionDep,
-    category_id: int | None = None,
-    product_id: int | None = None,
-    _: None = _require_view(),
-):
-    """Fournisseurs d'une catégorie, triés par note, avec dernier prix connu.
-
-    ``product_id`` (optionnel) restreint les suggestions au produit demandé.
-    """
-    service = SupplierService(session)
-    return await service.suggest_for_category(category_id=category_id, product_id=product_id)
+# Route déclarée plus haut, avant `/suppliers/{supplier_id}`.

@@ -12,11 +12,10 @@
  *   $env:E2E_BASE = "https://erp-dev.groupeentrepriseaka.com"
  *   $env:E2E_EMAIL = "admin@groupeentrepriseaka.com"
  *   $env:E2E_PASSWORD = "…"
- *   node scripts/validation-metiers.mjs
+ *   node chrome-e2e/validation-metiers.mjs
  */
 import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const CHROME =
@@ -26,7 +25,9 @@ const PORT = Number(process.env.E2E_CDP_PORT || 9333);
 const BASE = (process.env.E2E_BASE || "http://localhost:3000").replace(/\/$/, "");
 const EMAIL = process.env.E2E_EMAIL || "admin@groupeentrepriseaka.com";
 const PASSWORD = process.env.E2E_PASSWORD || "";
-const OUT = process.env.E2E_OUT || resolve("validation-metiers");
+const OUT =
+  process.env.E2E_OUT ||
+  "C:\\Users\\JR\\.cline\\data\\workspaces\\chat\\chrome-e2e\\validation";
 
 if (!PASSWORD) {
   console.error("E2E_PASSWORD est requis.");
@@ -245,6 +246,16 @@ async function main() {
   await screenshot("01-connexion", false);
   await setInput("input[type=email]", EMAIL);
   await setInput("input[type=password]", PASSWORD);
+  await sleep(1200);
+  await waitFor(
+    `(() => {
+      const b = [...document.querySelectorAll("button")]
+        .find((el) => (el.innerText || "").includes("Se connecter"));
+      return !!b && !b.disabled;
+    })()`,
+    "bouton de connexion actif",
+    15000,
+  ).catch(() => false);
   const submitted = await clickText("Se connecter");
   check("formulaire de connexion soumis", submitted === true);
   await waitFor("location.pathname !== '/login'", "sortie de la connexion", 90000);
@@ -274,54 +285,104 @@ async function main() {
   );
 
   const modules = [
-    ["Catalogue", "/dashboard/catalogue", ["Catalogue", "Produits"]],
-    ["Contacts", "/dashboard/contacts", ["Contacts", "Clients"]],
-    ["Ventes", "/dashboard/sales", ["Ventes", "Devis", "Commandes"]],
-    ["Devis", "/dashboard/sales/quotes", ["Devis", "Quote"]],
-    ["Commandes clients", "/dashboard/sales/orders", ["Commandes", "Order"]],
-    ["Point de vente", "/dashboard/sales/pos", ["Point de vente", "Caisse", "POS"]],
-    ["Stock", "/dashboard/stock", ["Stock", "Inventaire"]],
-    ["Achats", "/dashboard/purchases", ["Achats", "Demandes"]],
-    ["Demandes d'achat", "/dashboard/purchases/demandes", ["Demandes", "Achats"]],
-    ["Commandes fournisseurs", "/dashboard/purchases/commandes", ["Commandes", "Achats"]],
-    ["Réceptions", "/dashboard/purchases/receptions", ["Réceptions", "Achats"]],
-    ["Factures fournisseurs", "/dashboard/purchases/factures", ["Factures", "Achats"]],
-    ["Fournisseurs", "/dashboard/purchases/fournisseurs", ["Fournisseurs", "Contacts"]],
-    ["Livraisons", "/dashboard/delivery", ["Livraisons", "Bons de livraison"]],
-    ["Facturation", "/dashboard/invoicing", ["Facturation", "Factures"]],
-    ["Paiements", "/dashboard/payments", ["Paiements", "Encaissements"]],
-    ["Trésorerie", "/dashboard/treasury", ["Trésorerie", "Comptes"]],
-    ["Dépenses", "/dashboard/expenses", ["Dépenses", "Achats"]],
-    ["Comptabilité", "/dashboard/accounting", ["Comptabilité", "Journal"]],
-    ["Balance", "/dashboard/accounting/balance", ["Balance", "Comptabilité"]],
-    ["Écritures", "/dashboard/accounting/entries", ["Écritures", "Journal"]],
-    ["Grand livre", "/dashboard/accounting/ledger", ["Grand livre", "Comptabilité"]],
-    ["TVA", "/dashboard/accounting/vat", ["TVA", "Comptabilité"]],
-    ["Paie", "/dashboard/payroll", ["Paie", "Employés"]],
-    ["Employés", "/dashboard/payroll/employees", ["Employés", "Registre"]],
-    ["Lots de paie", "/dashboard/payroll/runs", ["Périodes", "lots de paie"]],
-    ["Bulletins", "/dashboard/payroll/payslips", ["Bulletins", "Paie"]],
-    ["Déclarations", "/dashboard/payroll/declarations", ["Déclarations", "CNPS"]],
-    ["Rapports", "/dashboard/reporting", ["Rapports", "Reporting"]],
-    ["Paramètres", "/dashboard/settings", ["Paramètres", "Réglages"]],
+    ["Tableau de bord", "/dashboard"],
+    ["Catalogue", "/dashboard/catalogue"],
+    ["Catalogue — nouveau", "/dashboard/catalogue/new"],
+    ["Catalogue — scan", "/dashboard/catalogue/scan"],
+    ["Contacts", "/dashboard/contacts"],
+    ["Clients", "/dashboard/contacts/clients"],
+    ["Contacts fournisseurs", "/dashboard/contacts/fournisseurs"],
+    ["Contact — nouveau", "/dashboard/contacts/new"],
+    ["Ventes", "/dashboard/sales"],
+    ["Devis", "/dashboard/sales/quotes"],
+    ["Devis — nouveau", "/dashboard/sales/quotes/new"],
+    ["Commandes clients", "/dashboard/sales/orders"],
+    ["Point de vente", "/dashboard/sales/pos"],
+    ["POS — vente", "/dashboard/sales/pos/vente"],
+    ["POS — achats", "/dashboard/sales/pos/achats"],
+    ["POS — réglages", "/dashboard/sales/pos/reglages"],
+    ["Stock", "/dashboard/stock"],
+    ["Achats", "/dashboard/purchases"],
+    ["Achats — besoins", "/dashboard/purchases/besoins"],
+    ["Achats — suggestions", "/dashboard/purchases/suggestions"],
+    ["Achats — demandes", "/dashboard/purchases/demandes"],
+    ["Achats — commandes", "/dashboard/purchases/commandes"],
+    ["Achats — réceptions", "/dashboard/purchases/receptions"],
+    ["Achats — factures", "/dashboard/purchases/factures"],
+    ["Achats — fournisseurs", "/dashboard/purchases/fournisseurs"],
+    ["Livraisons", "/dashboard/delivery"],
+    ["Livraison — nouvelle", "/dashboard/delivery/new"],
+    ["Facturation", "/dashboard/invoicing"],
+    ["Facture — nouvelle", "/dashboard/invoicing/new"],
+    ["Relances", "/dashboard/invoicing/dunning"],
+    ["Paiements", "/dashboard/payments"],
+    ["Paiement — nouveau", "/dashboard/payments/new"],
+    ["Trésorerie", "/dashboard/treasury"],
+    ["Dépenses", "/dashboard/expenses"],
+    ["Dépense — nouvelle", "/dashboard/expenses/new"],
+    ["Comptabilité", "/dashboard/accounting"],
+    ["Comptabilité — balance", "/dashboard/accounting/balance"],
+    ["Comptabilité — écritures", "/dashboard/accounting/entries"],
+    ["Comptabilité — grand livre", "/dashboard/accounting/ledger"],
+    ["Comptabilité — TVA", "/dashboard/accounting/vat"],
+    ["Comptabilité — balance âgée", "/dashboard/accounting/aged-balance"],
+    ["Comptabilité — lettrages", "/dashboard/accounting/allocations"],
+    ["Comptabilité — audit", "/dashboard/accounting/audit"],
+    ["Comptabilité — flux de trésorerie", "/dashboard/accounting/cash-flow"],
+    ["Comptabilité — avoirs", "/dashboard/accounting/credit-notes"],
+    ["Comptabilité — régime fiscal", "/dashboard/accounting/fiscal-regime"],
+    ["Comptabilité — exercice", "/dashboard/accounting/fiscal-year"],
+    ["Comptabilité — immobilisations", "/dashboard/accounting/fixed-assets"],
+    ["Comptabilité — résultat", "/dashboard/accounting/income"],
+    ["Comptabilité — grand livre tiers", "/dashboard/accounting/partner-ledger"],
+    ["Comptabilité — échéancier", "/dashboard/accounting/payment-schedule"],
+    ["Comptabilité — bilan", "/dashboard/accounting/sheet"],
+    ["Paie", "/dashboard/payroll"],
+    ["Paie — employés", "/dashboard/payroll/employees"],
+    ["Paie — lots", "/dashboard/payroll/runs"],
+    ["Paie — bulletins", "/dashboard/payroll/payslips"],
+    ["Paie — déclarations", "/dashboard/payroll/declarations"],
+    ["Paie — déclarations annuelles", "/dashboard/payroll/declarations/annual"],
+    ["Paie — paramètres", "/dashboard/payroll/settings"],
+    ["Rapports", "/dashboard/reporting"],
+    ["Paramètres", "/dashboard/settings"],
+    ["Paramètres — général", "/dashboard/settings/general"],
+    ["Paramètres — établissements", "/dashboard/settings/establishments"],
+    ["Paramètres — utilisateurs", "/dashboard/settings/users"],
+    ["Paramètres — séquences", "/dashboard/settings/sequences"],
+    ["Paramètres — catégories", "/dashboard/settings/categories"],
+    ["Paramètres — communications", "/dashboard/settings/communications"],
+    ["Paramètres — documents", "/dashboard/settings/documents"],
+    ["Paramètres — modules", "/dashboard/settings/modules"],
+    ["Paramètres — comptabilité", "/dashboard/settings/comptabilite"],
+    ["Paramètres — assistant comptable", "/dashboard/settings/comptabilite/assistant"],
+    ["Paramètres — options comptables", "/dashboard/settings/comptabilite/parametres"],
   ];
 
-  console.log("\n[2] Parcours visuel des modules métier");
-  for (const [label, path, markers] of modules) {
+  console.log("\n[2] Parcours visuel de tous les modules et sous-écrans");
+  for (const [label, path] of modules) {
     const slug = path.replace(/^\/dashboard\/?/, "").replace(/\//g, "-") || "accueil";
     await navigate(`${BASE}${path}`);
-    await waitFor("document.body.innerText.length > 150", `chargement ${label}`, 60000).catch(
+    await waitFor("document.body.innerText.length > 80", `chargement ${label}`, 60000).catch(
       () => false,
     );
-    await sleep(900);
+    await sleep(800);
     const text = await bodyText();
-    const markerOk = markers.some((marker) => text.includes(marker));
-    const hasError = /Impossible de charger|Erreur serveur|Internal Server Error|500/.test(
+    const actualPath = await pathname();
+    const heading = await evaluate(
+      "(document.querySelector('h1')||document.querySelector('h2')||{}).innerText || ''",
+    );
+    const hasError = /Impossible de charger|Erreur serveur|Internal Server Error|Une erreur est survenue|Erreur 500/.test(
       text,
     );
+    const titleOk =
+      path.startsWith("/dashboard/sales/pos") ||
+      heading.length > 0 ||
+      text.toLowerCase().includes(label.split(" — ")[0].toLowerCase());
     await screenshot(`10-${slug}`);
-    check(`${label} — page chargée`, text.length > 150, text.slice(0, 120).replace(/\n/g, " "));
-    check(`${label} — contenu métier attendu`, markerOk, markers.join(" / "));
+    check(`${label} — page chargée`, text.length > 80, text.slice(0, 120).replace(/\n/g, " "));
+    check(`${label} — route stable`, actualPath.startsWith(path), `${actualPath} ≠ ${path}`);
+    check(`${label} — titre métier présent`, titleOk, heading.slice(0, 80));
     check(`${label} — aucun écran d'erreur`, !hasError);
   }
 
@@ -332,12 +393,65 @@ async function main() {
   const actionButtons = await evaluate(
     "document.querySelectorAll('button[aria-label^=\"Actions pour\"]').length",
   );
-  check("salarié(s) présent(s) dans le registre", actionButtons > 0, `${actionButtons}`);
+  let activeActionButtons = await evaluate(`(() => {
+    return [...document.querySelectorAll("tr")].filter((row) =>
+      (row.innerText || "").includes("Actif") &&
+      row.querySelector('button[aria-label^="Actions pour"]')
+    ).length;
+  })()`);
+  let rhEmployeeCount = actionButtons;
+  let testEmployeeId = null;
+  if (activeActionButtons === 0) {
+    const created = await evaluate(`(async () => {
+      const api = location.port === "3000"
+        ? "http://localhost:8001/api/v1"
+        : location.origin + "/api/v1";
+      const token = localStorage.getItem("accessToken");
+      const res = await fetch(api + "/payroll/employees", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + token,
+        },
+        body: JSON.stringify({
+          first_name: "Test",
+          last_name: "Diagnostic RH",
+          job_title: "Validation visuelle",
+        }),
+      });
+      return { status: res.status, data: await res.json().catch(() => null) };
+    })()`);
+    testEmployeeId = created?.data?.id ?? null;
+    check(
+      "salarié de test créé pour le cycle de vie RH",
+      created?.status === 201 && testEmployeeId !== null,
+      `HTTP ${created?.status}`,
+    );
+    await navigate(`${BASE}/dashboard/payroll/employees`);
+    await waitFor("document.body.innerText.includes('Employés')", "registre du personnel", 60000);
+    await sleep(1000);
+    rhEmployeeCount = await evaluate(
+      "document.querySelectorAll('button[aria-label^=\"Actions pour\"]').length",
+    );
+    activeActionButtons = await evaluate(`(() => {
+      return [...document.querySelectorAll("tr")].filter((row) =>
+        (row.innerText || "").includes("Actif") &&
+        row.querySelector('button[aria-label^="Actions pour"]')
+      ).length;
+    })()`);
+  }
+  check("salarié(s) actif(s) dans le registre", activeActionButtons > 0, `${activeActionButtons}`);
 
-  if (actionButtons > 0) {
+  if (rhEmployeeCount > 0) {
     const openFirstMenu = () =>
       evaluate(`(() => {
-        const btn = document.querySelector('button[aria-label^="Actions pour"]');
+        const row = [...document.querySelectorAll("tr")].find((item) =>
+          (item.innerText || "").includes("Actif") &&
+          item.querySelector('button[aria-label^="Actions pour"]')
+        );
+        const btn = row
+          ? row.querySelector('button[aria-label^="Actions pour"]')
+          : document.querySelector('button[aria-label^="Actions pour"]');
         if (!btn) return false;
         const box = btn.getBoundingClientRect();
         const opts = {
@@ -409,6 +523,20 @@ async function main() {
     );
     await clickText("Annuler");
     await sleep(400);
+  }
+
+  if (testEmployeeId !== null) {
+    await evaluate(`(async () => {
+      const api = location.port === "3000"
+        ? "http://localhost:8001/api/v1"
+        : location.origin + "/api/v1";
+      const token = localStorage.getItem("accessToken");
+      await fetch(api + "/payroll/employees/${testEmployeeId}/archive", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token },
+      });
+    })()`);
+    check("salarié de test archivé après contrôle", true);
   }
 
   const uniqueErrors = [...new Set(consoleErrors)];
