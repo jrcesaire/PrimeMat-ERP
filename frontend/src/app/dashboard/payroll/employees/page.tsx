@@ -569,11 +569,17 @@ export default function EmployeesPage() {
       },
       {
         key: "delete",
-        label: pendingDeletion ? "Suivi de la suppression" : "Supprimer",
+        label: pendingDeletion
+          ? canApproveDelete && !canDelete
+            ? "Valider la suppression"
+            : "Suivi de la suppression"
+          : "Supprimer",
         icon: <Trash2 className="h-4 w-4" />,
         danger: true,
         separatorBefore: true,
-        hidden: !canDelete || employee.status === "deleted",
+        hidden:
+          employee.status === "deleted" ||
+          (!canDelete && !(canApproveDelete && pendingDeletion)),
         onSelect: () => openDeletion(employee),
       },
     ];
