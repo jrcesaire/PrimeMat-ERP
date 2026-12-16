@@ -440,6 +440,10 @@ class OrderService:
         if order is None:
             raise ValueError(f"Commande {order_id} introuvable")
 
+        from app.modules.crm.services.credit_service import CreditService
+
+        await CreditService(self.session).assert_order_allowed(order)
+
         analysis = await self.analyze_fulfillment(order_id)
         order.status = "confirmed"
         await self.session.commit()

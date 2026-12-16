@@ -381,6 +381,14 @@ class InvoiceService:
             "invoice", "INV", company_id=order.company_id
         )
 
+        # Conditions de règlement : le délai explicite prime ; à défaut, on
+        # applique le délai négocié sur la fiche client.
+        if not due_days:
+            from app.modules.crm.models.partner import Partner
+
+            partner = await self.session.get(Partner, order.partner_id)
+            due_days = int(getattr(partner, "payment_terms_days", 0) or 0)
+
         invoice = Invoice(
             reference=reference,
             order_id=order.id,
