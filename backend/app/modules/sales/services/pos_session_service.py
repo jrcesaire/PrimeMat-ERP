@@ -309,16 +309,28 @@ class PosSessionService:
         return float(last.closing_balance) if last and last.closing_balance else 0.0
 
     async def _sales_total(self, session_id: int) -> float:
-        """Somme des ventes rattachées à une session.
+        """Somme des encaissements **espèces** rattachés à une session.
 
-        Sert à la clôture automatique : aucun comptage manuel n'ayant eu
-        lieu, le solde retenu est le solde théorique
-        (fonds de caisse initial + ventes de la session).
+        Le solde théorique de caisse ne doit contenir que les espèces
+        effectivement reçues. Les ventes Mobile Money, carte, virement ou à
+        crédit sont exclues : elles ne sont pas dans le tiroir-caisse.
         """
         from sqlalchemy import func
 
-        stmt = select(func.coalesce(func.sum(SalesOrder.amount_total), 0)).where(
-            SalesOrder.pos_session_id == session_id
+        from app.modules.invoicing.models.invoice import Invoice
+        from app.modules.payments.models.payment import Payment
+
+        stmt = (
+            select(func.coalesce(func.sum(Payment.amount), 0))
+            .select_from(Payment)
+            .join(Invoice, Payment.invoice_id == Invoice.id)
+            .join(SalesOrder, Invoice.order_id == SalesOrder.id)
+            .where(
+                SalesOrder.pos_session_id == session_id,
+                Payment.direction == "in",
+                Payment.method == "cash",
+                Payment.status == "paid",
+            )
         )
         result = await self.session.execute(stmt)
         return float(result.scalar_one() or 0)

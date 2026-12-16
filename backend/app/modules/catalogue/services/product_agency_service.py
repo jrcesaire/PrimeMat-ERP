@@ -411,7 +411,19 @@ async def assert_available(
     Le filtre des listes évite de proposer le produit ; cette vérification
     ferme le dernier chemin — un identifiant forgé ou une ligne reprise.
     """
-    if agency_id is None or product is None:
+    if product is None:
+        return
+    if product.status == "archived":
+        raise ValueError(f"Le produit « {product.name} » est archivé.")
+    if not product.enable_sales:
+        raise ValueError(f"La vente du produit « {product.name} » est désactivée.")
+    if product.category_id is not None:
+        category = await session.get(ProductCategory, product.category_id)
+        if category is not None and not category.is_active:
+            raise ValueError(
+                f"La catégorie du produit « {product.name} » est inactive."
+            )
+    if agency_id is None:
         return
     if not await ProductAvailabilityService(session).is_available(
         product.id, agency_id

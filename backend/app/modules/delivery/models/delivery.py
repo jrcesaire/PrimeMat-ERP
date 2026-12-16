@@ -111,6 +111,12 @@ class DeliveryLine(Base, TenantMixin, AgencyMixin):
     delivery_id: Mapped[int] = MappedColumn(
         ForeignKey("delivery_notes.id", ondelete="CASCADE"), nullable=False, index=True
     )
+    #: Ligne de commande d'origine — permet de suivre la quantité livrée.
+    order_line_id: Mapped[int | None] = MappedColumn(
+        ForeignKey("sales_order_lines.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     product_id: Mapped[int | None] = MappedColumn(ForeignKey("products.id"), nullable=True)
     # Variante du produit (optionnelle) — ``variant_name`` est un instantané
     # du libellé (réimpression fidèle des documents).

@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from datetime import date, datetime
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.services.sequence_service import SequenceService
@@ -28,6 +28,50 @@ class PaymentService:
 
     async def get_payment(self, payment_id: int) -> Payment | None:
         return await self.session.get(Payment, payment_id)
+
+    async def _ensure_allocation(self, payment: Payment) -> None:
+        """Crée le lettrage du paiement sur sa facture, une seule fois.
+
+        ``paid_amount`` reste la source de vérité du solde pour l'UI et les
+        contrôles de sur-paiement ; ``InvoiceAllocation`` matérialise le lien
+        comptable paiement → facture (rapprochement tiers).
+        """
+        if (
+            payment.direction != "in"
+            or payment.invoice_id is None
+            or not payment.company_id
+        ):
+            return
+        from app.modules.accounting.models.invoice_allocation import InvoiceAllocation
+
+        existing = (
+            await self.session.execute(
+                select(InvoiceAllocation.id).where(
+                    InvoiceAllocation.payment_id == payment.id
+                )
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            return
+
+        from app.modules.accounting.services.journal_service import LedgerService
+
+        await LedgerService(self.session).allocate_payment(
+            payment.company_id,
+            payment.invoice_id,
+            payment.id,
+            float(payment.amount or 0),
+            payment.payment_date or date.today(),
+            notes=f"Encaissement {payment.reference}",
+        )
+
+    async def _drop_allocation(self, payment: Payment) -> None:
+        """Retire le lettrage d'un paiement remis en brouillon ou supprimé."""
+        from app.modules.accounting.models.invoice_allocation import InvoiceAllocation
+
+        await self.session.execute(
+            delete(InvoiceAllocation).where(InvoiceAllocation.payment_id == payment.id)
+        )
 
     #: Colonnes triables (liste blanche du lot L7).
     SORT_COLUMNS = {
@@ -75,7 +119,13 @@ class PaymentService:
         stmt = apply_search(stmt, [Payment.reference], q)
         return int((await self.session.execute(count_query(stmt))).scalar_one())
 
-    async def create_payment(self, data: PaymentCreate) -> Payment:
+    async def create_payment(
+        self,
+        data: PaymentCreate,
+        *,
+        commit: bool = True,
+        plan_delivery: bool = True,
+    ) -> Payment:
         method = data.method or PaymentMethod.CASH.value
         direction = data.direction or "in"
         is_receipt = direction == "in"
@@ -116,6 +166,11 @@ class PaymentService:
 
             invoice = await self.session.get(Invoice, data.invoice_id)
             if invoice is not None:
+                if invoice.partner_id != data.partner_id:
+                    raise ValueError(
+                        "Le client du paiement ne correspond pas au client "
+                        "de la facture."
+                    )
                 if invoice.status == InvoiceStatus.CANCELLED.value:
                     raise ValueError(
                         "Impossible d'encaisser une facture annulée"
@@ -170,6 +225,10 @@ class PaymentService:
         # Comptabilisation dans la même transaction : un échec annule
         # l'encaissement au lieu de laisser un paiement valide sans écriture.
         try:
+            # Lettrage tiers : matérialise le lien paiement → facture sans
+            # changer la source de vérité ``paid_amount``.
+            if is_receipt and data.invoice_id:
+                await self._ensure_allocation(payment)
             from app.modules.accounting.services.posting_service import PostingService
 
             await PostingService(self.session).post_payment(payment)
@@ -177,14 +236,17 @@ class PaymentService:
             await self.session.rollback()
             raise
 
-        await self.session.commit()
+        if commit:
+            await self.session.commit()
+        else:
+            await self.session.flush()
         await self.session.refresh(payment)
 
         # Livraison planifiée : le **premier** encaissement rattaché à une
         # facture (acompte) programme la livraison à 72 h. Les paiements
         # suivants ne déplacent plus l'échéance — le solde est souvent réglé à
         # la livraison.
-        if is_receipt and payment.invoice_id:
+        if commit and plan_delivery and is_receipt and payment.invoice_id:
             await self._plan_delivery(payment)
 
         return payment
@@ -316,6 +378,7 @@ class PaymentService:
                     )
 
         # 3. Statut
+        await self._drop_allocation(payment)
         old_status = payment.status
         payment.status = PaymentStatus.DRAFT.value
 
@@ -369,6 +432,11 @@ class PaymentService:
                     "Facture liée introuvable — elle a été supprimée. "
                     "Supprimez ce paiement pour lever l'incohérence."
                 )
+            if payment.partner_id is not None and invoice.partner_id != payment.partner_id:
+                raise ValueError(
+                    "Le client du paiement ne correspond pas au client "
+                    "de la facture."
+                )
             if invoice.status == InvoiceStatus.CANCELLED.value:
                 raise ValueError("Impossible d'encaisser une facture annulée")
             if invoice.status == InvoiceStatus.DRAFT.value:
@@ -412,8 +480,10 @@ class PaymentService:
         )
         await self.session.flush()
 
-        # 3. Comptabilisation (idempotente) dans la même transaction.
+        # 3. Lettrage (recréé après une remise en brouillon) et comptabilisation
         try:
+            if is_receipt and payment.invoice_id:
+                await self._ensure_allocation(payment)
             from app.modules.accounting.services.posting_service import PostingService
 
             await PostingService(self.session).post_payment(payment)
@@ -467,6 +537,7 @@ class PaymentService:
 
         from app.core.services.audit_service import AuditService
 
+        await self._drop_allocation(payment)
         await AuditService(self.session).log(
             "payment.deleted",
             "payment",

@@ -192,6 +192,16 @@ class SupplierInvoiceService:
         if not data.lines:
             raise ValueError("La facture fournisseur doit comporter au moins une ligne.")
 
+        if data.order_id is not None:
+            order = await self.session.get(PurchaseOrder, data.order_id)
+            if order is None:
+                raise ValueError(f"Bon de commande {data.order_id} introuvable.")
+            if order.supplier_id != data.supplier_id:
+                raise ValueError(
+                    "Le fournisseur de la facture ne correspond pas au "
+                    "fournisseur du bon de commande."
+                )
+
         reference = await self.sequences.next_value(
             "supplier_invoice", "FAF", company_id=company_id
         )
@@ -309,6 +319,17 @@ class SupplierInvoiceService:
             return None
         if invoice.status != SupplierInvoiceStatus.DRAFT.value:
             raise ValueError("Seule une facture brouillon peut être enregistrée.")
+
+        if invoice.order_id is not None:
+            matching = await self._compute_matching(invoice)
+            invoice.matching_status = matching.status
+            invoice.matching_details = matching.model_dump()
+            if matching.status != "match_ok":
+                raise ValueError(
+                    "Facture fournisseur non conforme au rapprochement "
+                    f"BC × BR ({matching.status}) : corrigez les quantités/prix "
+                    "avant comptabilisation."
+                )
 
         invoice.status = SupplierInvoiceStatus.POSTED.value
         invoice.posted_at = datetime.utcnow()

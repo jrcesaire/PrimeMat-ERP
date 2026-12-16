@@ -3,13 +3,13 @@ from __future__ import annotations
 
 from datetime import date
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ExpenseCreate(BaseModel):
     label: str
     category: str = "general"
-    amount: float
+    amount: float = Field(gt=0)
     expense_date: date | None = None
     payment_method: str = "cash"
     supplier_id: int | None = None

@@ -124,7 +124,9 @@ class OrderService:
             )
         return line
 
-    async def create_order(self, data: SalesOrderCreate) -> SalesOrder:
+    async def create_order(
+        self, data: SalesOrderCreate, *, commit: bool = True
+    ) -> SalesOrder:
         order = SalesOrder(
             reference=await self.sequences.next_value("order", "COM"),
             partner_id=data.partner_id,
@@ -158,7 +160,10 @@ class OrderService:
             line.company_id = order.company_id
 
         self.session.add(order)
-        await self.session.commit()
+        if commit:
+            await self.session.commit()
+        else:
+            await self.session.flush()
 
         # Recharge avec lignes + coupes (évite les lazy-loads async non awaités)
         result = await self.session.execute(
@@ -434,6 +439,10 @@ class OrderService:
         order = await self.get_order(order_id)
         if order is None:
             raise ValueError(f"Commande {order_id} introuvable")
+
+        from app.modules.crm.services.credit_service import CreditService
+
+        await CreditService(self.session).assert_order_allowed(order)
 
         analysis = await self.analyze_fulfillment(order_id)
         order.status = "confirmed"

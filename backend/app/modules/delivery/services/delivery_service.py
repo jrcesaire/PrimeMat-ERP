@@ -17,7 +17,7 @@ from app.modules.delivery.models.delivery import (
     DeliveryReturn,
     DeliveryReturnLine,
 )
-from app.shared.enums import DeliveryStatus
+from app.shared.enums import DeliveryStatus, SalesOrderStatus
 
 logger = logging.getLogger(__name__)
 
@@ -171,12 +171,14 @@ class DeliveryService:
         planification est créée au paiement suivant.
         """
         from app.modules.crm.models.partner import Partner
-        from app.modules.invoicing.models.invoice import Invoice
+        from app.modules.invoicing.models.invoice import Invoice, InvoiceLine
 
         invoice = (
             await self.session.execute(
                 select(Invoice)
-                .options(selectinload(Invoice.lines))
+                .options(
+                    selectinload(Invoice.lines).selectinload(InvoiceLine.cuts)
+                )
                 .where(Invoice.id == invoice_id)
             )
         ).scalar_one_or_none()
@@ -216,6 +218,48 @@ class DeliveryService:
             )
             return existing
 
+        if invoice.order_id is not None:
+            existing_order = (
+                await self.session.execute(
+                    select(DeliveryNote)
+                    .where(
+                        DeliveryNote.order_id == invoice.order_id,
+                        DeliveryNote.status != DeliveryStatus.CANCELLED.value,
+                    )
+                    .order_by(DeliveryNote.id)
+                )
+            ).scalars().first()
+            if existing_order is not None:
+                logger.info(
+                    "Livraison %s déjà rattachée à la commande %s de la facture %s "
+                    "— aucun doublon créé.",
+                    existing_order.reference,
+                    invoice.order_id,
+                    invoice.reference,
+                )
+                return existing_order
+
+        # Rattache chaque ligne de facture à sa ligne de commande d'origine,
+        # lorsqu'une commande est disponible. Le rapprochement se fait par
+        # produit, dans l'ordre des lignes (les doublons restent distincts).
+        order_lines_by_product: dict[int, list] = {}
+        if invoice.order_id is not None:
+            from app.modules.sales.models.order import SalesOrder
+
+            order = (
+                await self.session.execute(
+                    select(SalesOrder)
+                    .options(selectinload(SalesOrder.lines))
+                    .where(SalesOrder.id == invoice.order_id)
+                )
+            ).scalar_one_or_none()
+            if order is not None:
+                for oline in order.lines:
+                    if oline.product_id is not None:
+                        order_lines_by_product.setdefault(oline.product_id, []).append(
+                            oline
+                        )
+
         partner = (
             await self.session.execute(
                 select(Partner)
@@ -245,19 +289,33 @@ class DeliveryService:
             company_id=invoice.company_id,
         )
         for iline in invoice.lines:
-            delivery.lines.append(
-                DeliveryLine(
-                    product_id=iline.product_id,
-                    variant_id=iline.variant_id,
-                    variant_name=iline.variant_name,
-                    description=iline.description,
-                    quantity=float(iline.quantity or 0),
-                    quantity_ordered=float(iline.quantity or 0),
-                    unit=iline.unit,
-                    sell_by_length=bool(iline.sell_by_length),
-                    company_id=invoice.company_id,
-                )
+            candidates = (
+                order_lines_by_product.get(iline.product_id, [])
+                if iline.product_id is not None
+                else []
             )
+            order_line = candidates.pop(0) if candidates else None
+            line = DeliveryLine(
+                order_line_id=order_line.id if order_line is not None else None,
+                product_id=iline.product_id,
+                variant_id=iline.variant_id,
+                variant_name=iline.variant_name,
+                description=iline.description,
+                quantity=float(iline.quantity or 0),
+                quantity_ordered=float(iline.quantity or 0),
+                unit=iline.unit,
+                sell_by_length=bool(iline.sell_by_length),
+                total_length=float(iline.total_length or 0),
+                company_id=invoice.company_id,
+            )
+            for cut in iline.cuts or []:
+                line.cuts.append(
+                    DeliveryLineCut(
+                        quantity=float(cut.quantity),
+                        length=float(cut.length),
+                    )
+                )
+            delivery.lines.append(line)
 
         self.session.add(delivery)
         await self.session.commit()
@@ -375,6 +433,7 @@ class DeliveryService:
             )
         if status in (DeliveryStatus.DELIVERED.value, DeliveryStatus.COMPLETED.value):
             await self._consume_stock_if_needed(delivery)
+            await self._sync_delivered_quantities(delivery)
         delivery.status = status
         if (
             status
@@ -385,6 +444,29 @@ class DeliveryService:
         await self.session.commit()
         loaded = await self._load_delivery(delivery_id)
         return loaded or delivery
+
+    async def _sync_delivered_quantities(self, delivery: DeliveryNote) -> None:
+        """Met à jour ``quantity_delivered`` des lignes de commande.
+
+        Appelé une seule fois, à la première validation du BL. La quantité
+        livrée est plafonnée à la quantité commandée pour éviter les doubles
+        comptages en cas de reprise historique.
+        """
+        if delivery.delivery_date is not None or delivery.order_id is None:
+            return
+        from app.modules.sales.models.order import SalesOrderLine
+
+        for line in delivery.lines:
+            if not line.order_line_id:
+                continue
+            order_line = await self.session.get(SalesOrderLine, line.order_line_id)
+            if order_line is None or order_line.order_id != delivery.order_id:
+                continue
+            delivered = float(order_line.quantity_delivered or 0) + float(
+                line.quantity or 0
+            )
+            ordered = float(order_line.quantity_ordered or 0)
+            order_line.quantity_delivered = min(delivered, ordered)
 
     async def _consume_stock_if_needed(self, delivery: DeliveryNote) -> None:
         """Sort le stock du bon et horodate l'opération (une seule fois)."""
@@ -454,8 +536,19 @@ class DeliveryService:
                 delivery, invoice, totals, reason
             )
 
+            from app.modules.sales.models.order import SalesOrderLine
+
             for line, quantity in requested:
                 line.quantity_returned = float(line.quantity_returned or 0) + quantity
+                if line.order_line_id:
+                    order_line = await self.session.get(
+                        SalesOrderLine, line.order_line_id
+                    )
+                    if order_line is not None:
+                        order_line.quantity_delivered = max(
+                            0.0,
+                            float(order_line.quantity_delivered or 0) - quantity,
+                        )
 
             return_record = DeliveryReturn(
                 delivery_id=delivery.id,
@@ -844,6 +937,31 @@ class DeliveryService:
         order = result.scalar_one_or_none()
         if order is None:
             raise ValueError(f"Commande {order_id} introuvable")
+        if order.status in (
+            SalesOrderStatus.DRAFT.value,
+            SalesOrderStatus.PROFORMA.value,
+            SalesOrderStatus.CANCELLED.value,
+            SalesOrderStatus.RETURNED.value,
+        ):
+            raise ValueError(
+                "Un bon de livraison ne peut être créé que pour une commande "
+                f"confirmée (statut actuel : {order.status})."
+            )
+        existing = (
+            await self.session.execute(
+                select(DeliveryNote)
+                .where(
+                    DeliveryNote.order_id == order.id,
+                    DeliveryNote.status != DeliveryStatus.CANCELLED.value,
+                )
+                .order_by(DeliveryNote.id)
+            )
+        ).scalars().first()
+        if existing is not None:
+            raise ValueError(
+                f"La commande {order.reference} possède déjà le bon de livraison "
+                f"{existing.reference} (statut {existing.status})."
+            )
 
         reference = await self.sequences.next_value(
             "delivery", "BL", company_id=order.company_id
@@ -861,6 +979,7 @@ class DeliveryService:
 
         for oline in order.lines:
             line = DeliveryLine(
+                order_line_id=oline.id,
                 product_id=oline.product_id,
                 variant_id=oline.variant_id,
                 variant_name=oline.variant_name,
