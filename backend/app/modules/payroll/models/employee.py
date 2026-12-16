@@ -81,6 +81,12 @@ class Employee(Base, TenantMixin):
         cascade="all, delete-orphan", lazy="selectin",
         order_by="PayrollContract.date_start",
     )
+    deletion_requests: Mapped[list["EmployeeDeletionRequest"]] = relationship(
+        "EmployeeDeletionRequest",
+        back_populates="employee",
+        lazy="selectin",
+        order_by="EmployeeDeletionRequest.id.desc()",
+    )
     partner: Mapped["Partner | None"] = relationship("Partner", lazy="selectin")
 
     __table_args__ = (
@@ -92,6 +98,12 @@ class Employee(Base, TenantMixin):
     @property
     def full_name(self) -> str:
         return f"{self.first_name} {self.last_name}".strip()
+
+    @property
+    def deletion_request(self) -> "EmployeeDeletionRequest | None":
+        """Dernière demande de suppression (la plus récente d'abord)."""
+        requests = getattr(self, "deletion_requests", None) or []
+        return requests[0] if requests else None
 
     def __repr__(self) -> str:
         return f"<Employee {self.reference} {self.full_name}>"

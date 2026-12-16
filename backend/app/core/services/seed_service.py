@@ -99,7 +99,7 @@ SYSTEM_PERMISSIONS: dict[str, list[str]] = {
     "account": ["view", "create", "edit"],
     "journal_entry": ["view", "create", "edit", "post"],
     "fiscal_year": ["view", "create", "edit", "close"],
-    "employee": ["view", "create", "edit", "delete"],
+    "employee": ["view", "create", "edit", "delete", "archive", "approve_delete"],
     "contract": ["view", "create", "edit", "delete"],
     "payroll_structure": ["view", "edit"],
     "payroll_period": ["view", "create", "edit", "close"],
@@ -215,6 +215,9 @@ ROLES: list[dict] = [
             "fiscal_year": ["view", "create", "edit", "close"],
             "report": ["view"],
             "pos": ["view", "create", "edit", "close"],
+            # RH : consultation et validation du niveau Manager de la
+            # suppression d'un salarié (Admin → Manager → SuperAdmin).
+            "employee": ["view", "edit", "archive", "approve_delete"],
         },
     },
     {
@@ -286,7 +289,7 @@ ROLES: list[dict] = [
         "is_system": True,
         "is_global": False,
         "permissions": {
-            "employee": ["view", "create", "edit", "delete"],
+            "employee": ["view", "create", "edit", "delete", "archive"],
             "contract": ["view", "create", "edit", "delete"],
             "payroll_structure": ["view"],
             "payroll_period": ["view", "create"],

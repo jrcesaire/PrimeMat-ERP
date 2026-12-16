@@ -1,7 +1,7 @@
 """Schémas Pydantic du module Paie (création / mise à jour / lecture)."""
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict
 
@@ -82,8 +82,48 @@ class EmployeeUpdate(BaseModel):
     bank_account: str | None = None
     payment_method: str | None = None
     partner_id: int | None = None
-    status: str | None = None
     notes: str | None = None
+
+
+class EmployeeDeletionRequestCreate(BaseModel):
+    """Motif de la demande de suppression (facultatif mais recommandé)."""
+
+    reason: str | None = None
+
+
+class EmployeeDeletionDecision(BaseModel):
+    """Motif d'un refus de suppression."""
+
+    reason: str | None = None
+
+
+class EmployeeDeletionRequestRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    employee_id: int | None
+    employee_reference: str
+    employee_name: str
+    reason: str | None
+    status: str
+    requested_by: int | None
+    requested_by_name: str | None
+    requested_at: datetime
+    admin_approved_by: int | None
+    admin_approved_by_name: str | None
+    admin_approved_at: datetime | None
+    manager_approved_by: int | None
+    manager_approved_by_name: str | None
+    manager_approved_at: datetime | None
+    superadmin_approved_by: int | None
+    superadmin_approved_by_name: str | None
+    superadmin_approved_at: datetime | None
+    rejected_by: int | None
+    rejected_by_name: str | None
+    rejected_at: datetime | None
+    rejection_reason: str | None
+    next_step: str | None = None
+    approvals_count: int = 0
 
 
 class EmployeeRead(EmployeeBase):
@@ -93,6 +133,7 @@ class EmployeeRead(EmployeeBase):
     reference: str
     status: str
     full_name: str | None = None
+    deletion_request: EmployeeDeletionRequestRead | None = None
 
 
 # ------------------------------------------------------------------ #
