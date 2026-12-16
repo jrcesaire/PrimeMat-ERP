@@ -75,6 +75,9 @@ class EmployeeService:
 
     @staticmethod
     def _with_search(stmt, search: str | None):
+        # Les fiches supprimées restent en base pour l'audit social, mais ne
+        # figurent plus dans le registre courant.
+        stmt = stmt.where(Employee.status != EmployeeStatus.DELETED.value)
         if not search:
             return stmt
         like = f"%{search}%"
@@ -147,6 +150,23 @@ class EmployeeService:
         employee = await self.get(employee_id)
         if employee is None:
             raise ValueError(f"Employé {employee_id} introuvable")
+        if employee.status == EmployeeStatus.DELETED.value:
+            raise ValueError("Un salarié supprimé ne peut plus être modifié.")
+        from app.modules.payroll.models.employee_deletion import (
+            EmployeeDeletionRequest,
+        )
+
+        pending = await self.session.scalar(
+            select(EmployeeDeletionRequest.id).where(
+                EmployeeDeletionRequest.employee_id == employee_id,
+                EmployeeDeletionRequest.status == "pending",
+            )
+        )
+        if pending is not None:
+            raise ValueError(
+                "Une demande de suppression est en cours : la fiche est "
+                "verrouillée jusqu'à sa validation ou son refus."
+            )
         changes = data.model_dump(exclude_unset=True)
         # Recale les parts fiscales si la situation familiale change et que
         # l'utilisateur n'a pas fixé explicitement tax_parts.
@@ -164,8 +184,8 @@ class EmployeeService:
         return employee
 
     async def delete(self, employee_id: int) -> None:
-        employee = await self.get(employee_id)
-        if employee is None:
-            raise ValueError(f"Employé {employee_id} introuvable")
-        await self.session.delete(employee)
-        await self.session.commit()
+        """Suppression directe interdite — passer par la demande à 3 validations."""
+        raise ValueError(
+            "La suppression directe est interdite : créez une demande de "
+            "suppression (validation Admin → Manager → SuperAdmin)."
+        )

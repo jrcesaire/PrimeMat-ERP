@@ -1644,20 +1644,85 @@ export interface PayrollEmployee {
   last_name: string;
   full_name?: string | null;
   gender?: string | null;
+  birth_date?: string | null;
   marital_status?: string | null;
   dependents?: number | null;
   tax_parts?: number | null;
   job_title?: string | null;
   department?: string | null;
   hire_date?: string | null;
+  end_date?: string | null;
   phone?: string | null;
   email?: string | null;
+  address?: string | null;
   cnps_number?: string | null;
   tax_id?: string | null;
+  id_number?: string | null;
   is_expatriate?: boolean;
   cmu_number?: string | null;
   cmu_spouse_covered?: boolean;
+  bank_name?: string | null;
+  bank_account?: string | null;
+  payment_method?: string | null;
+  notes?: string | null;
   status: string;
+  deletion_request?: PayrollEmployeeDeletionRequest | null;
+}
+
+export interface PayrollEmployeeUpdate {
+  reference?: string;
+  first_name?: string;
+  last_name?: string;
+  gender?: string | null;
+  birth_date?: string | null;
+  marital_status?: string | null;
+  dependents?: number | null;
+  tax_parts?: number | null;
+  job_title?: string | null;
+  department?: string | null;
+  hire_date?: string | null;
+  end_date?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
+  cnps_number?: string | null;
+  tax_id?: string | null;
+  id_number?: string | null;
+  is_expatriate?: boolean;
+  cmu_number?: string | null;
+  cmu_spouse_covered?: boolean;
+  bank_name?: string | null;
+  bank_account?: string | null;
+  payment_method?: string | null;
+  partner_id?: number | null;
+  notes?: string | null;
+}
+
+export interface PayrollEmployeeDeletionRequest {
+  id: number;
+  employee_id: number | null;
+  employee_reference: string;
+  employee_name: string;
+  reason: string | null;
+  status: "pending" | "approved" | "rejected" | "cancelled" | string;
+  requested_by: number | null;
+  requested_by_name: string | null;
+  requested_at: string;
+  admin_approved_by: number | null;
+  admin_approved_by_name: string | null;
+  admin_approved_at: string | null;
+  manager_approved_by: number | null;
+  manager_approved_by_name: string | null;
+  manager_approved_at: string | null;
+  superadmin_approved_by: number | null;
+  superadmin_approved_by_name: string | null;
+  superadmin_approved_at: string | null;
+  rejected_by: number | null;
+  rejected_by_name: string | null;
+  rejected_at: string | null;
+  rejection_reason: string | null;
+  next_step: "admin" | "manager" | "superadmin" | null;
+  approvals_count: number;
 }
 
 export interface PayrollContractInline {

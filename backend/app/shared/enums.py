@@ -274,6 +274,8 @@ class EmployeeStatus(str, enum.Enum):
     ACTIVE = "active"
     INACTIVE = "inactive"
     TERMINATED = "terminated"
+    ARCHIVED = "archived"
+    DELETED = "deleted"
 
 
 class MaritalStatus(str, enum.Enum):

@@ -17,6 +17,8 @@ import {
   ItsRegularization,
   PayrollEmployee,
   PayrollEmployeeCreate,
+  PayrollEmployeeDeletionRequest,
+  PayrollEmployeeUpdate,
   PayrollCompliance,
   PayrollDeclarationSnapshot,
   PayrollDeclarationStatus,
@@ -128,6 +130,124 @@ export function useDeleteEmployee() {
   return useMutation({
     mutationFn: async (id: number): Promise<void> => {
       await apiClient.delete(`/payroll/employees/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [PAYROLL_KEYS.employees] });
+    },
+  });
+}
+
+export function useUpdateEmployee() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      data,
+    }: {
+      id: number;
+      data: PayrollEmployeeUpdate;
+    }): Promise<PayrollEmployee> => {
+      const res = await apiClient.put(`/payroll/employees/${id}`, data);
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [PAYROLL_KEYS.employees] });
+    },
+  });
+}
+
+export function useArchiveEmployee() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number): Promise<PayrollEmployee> => {
+      const res = await apiClient.post(`/payroll/employees/${id}/archive`);
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [PAYROLL_KEYS.employees] });
+    },
+  });
+}
+
+export function useRestoreEmployee() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number): Promise<PayrollEmployee> => {
+      const res = await apiClient.post(`/payroll/employees/${id}/restore`);
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [PAYROLL_KEYS.employees] });
+    },
+  });
+}
+
+export function useRequestEmployeeDeletion() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      reason,
+    }: {
+      id: number;
+      reason?: string;
+    }): Promise<PayrollEmployeeDeletionRequest> => {
+      const res = await apiClient.post(`/payroll/employees/${id}/deletion-requests`, {
+        reason,
+      });
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [PAYROLL_KEYS.employees] });
+    },
+  });
+}
+
+export function useApproveEmployeeDeletion() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (requestId: number): Promise<PayrollEmployeeDeletionRequest> => {
+      const res = await apiClient.post(
+        `/payroll/employees/deletion-requests/${requestId}/approve`,
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [PAYROLL_KEYS.employees] });
+    },
+  });
+}
+
+export function useRejectEmployeeDeletion() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      requestId,
+      reason,
+    }: {
+      requestId: number;
+      reason?: string;
+    }): Promise<PayrollEmployeeDeletionRequest> => {
+      const res = await apiClient.post(
+        `/payroll/employees/deletion-requests/${requestId}/reject`,
+        { reason },
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [PAYROLL_KEYS.employees] });
+    },
+  });
+}
+
+export function useCancelEmployeeDeletion() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (requestId: number): Promise<PayrollEmployeeDeletionRequest> => {
+      const res = await apiClient.post(
+        `/payroll/employees/deletion-requests/${requestId}/cancel`,
+      );
+      return res.data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [PAYROLL_KEYS.employees] });

@@ -11,6 +11,7 @@ from app.modules.payroll.models.declaration import (
     PayrollDeclarationLine,
 )
 from app.modules.payroll.models.employee import Employee
+from app.modules.payroll.models.employee_deletion import EmployeeDeletionRequest
 from app.modules.payroll.models.parameter import PayrollParameter, PayrollParameterSet
 from app.modules.payroll.models.period import PayrollPeriod, PayrollRun
 from app.modules.payroll.models.payslip import (
@@ -32,6 +33,7 @@ from app.modules.accounting.models.fiscal_year import FiscalYear  # noqa: F401
 
 __all__ = [
     "Employee",
+    "EmployeeDeletionRequest",
     "PayrollContract",
     "ContractAdvantage",
     "PayrollStructure",
