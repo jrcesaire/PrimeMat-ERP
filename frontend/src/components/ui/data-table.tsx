@@ -30,7 +30,7 @@ export function TableShell({
   );
 }
 
-/** Cellule d'en-tête — capitales 10 px, texte secondaire. */
+/** Cellule d'en-tête — capitales 12 px, texte secondaire. */
 export function Th({
   className,
   children,

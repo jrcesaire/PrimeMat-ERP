@@ -321,8 +321,8 @@ export default function CreditNotesPage() {
           </div>
           <form onSubmit={handleCreate} className="p-4 grid grid-cols-1 md:grid-cols-4 gap-4">
             <div className="col-span-1 md:col-span-1">
-              <label className="block text-small text-muted mb-1">Type</label>
-              <select
+              <label htmlFor="accounting-credit-notes-1" className="block text-small text-muted mb-1">Type</label>
+              <select id="accounting-credit-notes-1"
                 value={cnType}
                 onChange={(e) => setCnType(e.target.value as CnType)}
                 className="w-full h-10 rounded-control border border-line bg-surface px-3 text-body"
@@ -332,48 +332,48 @@ export default function CreditNotesPage() {
               </select>
             </div>
             <div className="col-span-1 md:col-span-1">
-              <label className="block text-small text-muted mb-1">ID partenaire</label>
-              <Input
+              <label htmlFor="accounting-credit-notes-2" className="block text-small text-muted mb-1">ID partenaire</label>
+              <Input id="accounting-credit-notes-2"
                 value={partnerId}
                 onChange={(e) => setPartnerId(e.target.value)}
                 placeholder="ex. 42"
               />
             </div>
             <div className="col-span-1 md:col-span-1">
-              <label className="block text-small text-muted mb-1">Montant HT</label>
-              <NumberInput
+              <label htmlFor="accounting-credit-notes-3" className="block text-small text-muted mb-1">Montant HT</label>
+              <NumberInput id="accounting-credit-notes-3"
                 value={amountUntaxed}
                 onChange={(v, raw) => setAmountUntaxed(raw === "" ? "" : String(v))}
                 placeholder="0,00"
               />
             </div>
             <div className="col-span-1 md:col-span-1">
-              <label className="block text-small text-muted mb-1">TVA</label>
-              <NumberInput
+              <label htmlFor="accounting-credit-notes-4" className="block text-small text-muted mb-1">TVA</label>
+              <NumberInput id="accounting-credit-notes-4"
                 value={taxAmount}
                 onChange={(v, raw) => setTaxAmount(raw === "" ? "" : String(v))}
                 placeholder="0,00"
               />
             </div>
             <div className="col-span-1 md:col-span-1">
-              <label className="block text-small text-muted mb-1">Montant TTC</label>
-              <NumberInput
+              <label htmlFor="accounting-credit-notes-5" className="block text-small text-muted mb-1">Montant TTC</label>
+              <NumberInput id="accounting-credit-notes-5"
                 value={amountTotal}
                 onChange={(v, raw) => setAmountTotal(raw === "" ? "" : String(v))}
                 placeholder="0,00"
               />
             </div>
             <div className="col-span-1 md:col-span-1">
-              <label className="block text-small text-muted mb-1">Date</label>
-              <Input
+              <label htmlFor="accounting-credit-notes-6" className="block text-small text-muted mb-1">Date</label>
+              <Input id="accounting-credit-notes-6"
                 type="date"
                 value={creditDate}
                 onChange={(e) => setCreditDate(e.target.value)}
               />
             </div>
             <div className="col-span-4">
-              <label className="block text-small text-muted mb-1">Motif</label>
-              <Input
+              <label htmlFor="accounting-credit-notes-7" className="block text-small text-muted mb-1">Motif</label>
+              <Input id="accounting-credit-notes-7"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="Retour marchandise, facture erronée…"
@@ -407,22 +407,22 @@ export default function CreditNotesPage() {
           </div>
           <form onSubmit={handleApply} className="p-4 grid grid-cols-1 md:grid-cols-4 gap-4">
             <div className="col-span-1 md:col-span-1">
-              <label className="block text-small text-muted mb-1">Avoir (ID)</label>
-              <Input value={applyId} readOnly className="bg-subtle" />
+              <label htmlFor="accounting-credit-notes-8" className="block text-small text-muted mb-1">Avoir (ID)</label>
+              <Input id="accounting-credit-notes-8" value={applyId} readOnly className="bg-subtle" />
             </div>
             <div className="col-span-1 md:col-span-1">
-              <label className="block text-small text-muted mb-1">Facture (ID)</label>
-              <Input
+              <label htmlFor="accounting-credit-notes-9" className="block text-small text-muted mb-1">Facture (ID)</label>
+              <Input id="accounting-credit-notes-9"
                 value={applyInvoiceId}
                 onChange={(e) => setApplyInvoiceId(e.target.value)}
                 placeholder="ex. 105"
               />
             </div>
             <div className="col-span-1 md:col-span-1">
-              <label className="block text-small text-muted mb-1">
+              <label htmlFor="accounting-credit-notes-10" className="block text-small text-muted mb-1">
                 Montant à imputer
               </label>
-              <NumberInput
+              <NumberInput id="accounting-credit-notes-10"
                 value={applyAmount}
                 onChange={(v, raw) => setApplyAmount(raw === "" ? "" : String(v))}
                 placeholder="vide = total"

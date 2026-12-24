@@ -436,6 +436,44 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Paramètres", href: "/dashboard/settings", icon: Settings },
 ];
 
+/** Emplacement courant : page affichée, et son module si elle en a un. */
+export interface AppLocation {
+  module: string | null;
+  page: string;
+}
+
+/**
+ * Déduit l'emplacement de la route.
+ *
+ * L'entrée retenue est la plus **précise** : `/dashboard` est aussi le préfixe
+ * de tous les modules, et l'emporter affichait « Tableau de bord » partout.
+ */
+export function currentLocation(
+  pathname: string | null,
+  fallback = "Tableau de bord",
+): AppLocation {
+  const route = (pathname ?? "").replace(/\/+$/, "") || "/";
+  if (route === "/") return { module: null, page: "Applications" };
+
+  const covers = (href: string) => route === href || route.startsWith(`${href}/`);
+  const mostPrecise = <T extends { href: string }>(entries: T[]) =>
+    entries
+      .filter((entry) => covers(entry.href))
+      .sort((a, b) => b.href.length - a.href.length)[0];
+
+  const item = mostPrecise(NAV_ITEMS);
+  if (!item || (item.href === "/dashboard" && route !== "/dashboard")) {
+    return { module: null, page: fallback };
+  }
+  const leaves = (item.children ?? []).flatMap((child) =>
+    isNavGroup(child) ? child.items : [child],
+  );
+  const leaf = mostPrecise(leaves.filter((entry) => entry.href !== item.href));
+  return leaf
+    ? { module: item.label, page: leaf.label }
+    : { module: null, page: item.label };
+}
+
 /**
  * Les quatre états financiers du module Comptabilité.
  *

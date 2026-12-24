@@ -68,7 +68,7 @@ export function CutsEditor({ line, onLineChange }: CutsEditorProps) {
           {line.cuts.map((cut) => (
             <tr key={cut.key}>
               <td className="py-1 pr-2">
-                <NumberInput
+                <NumberInput aria-label="Quantité"
                   min={1}
                   className="h-8 w-24"
                   value={cut.quantity}
@@ -76,7 +76,7 @@ export function CutsEditor({ line, onLineChange }: CutsEditorProps) {
                 />
               </td>
               <td className="py-1 pr-2">
-                <NumberInput
+                <NumberInput aria-label="Longueur"
                   min={0}
                   step="0.01"
                   className="h-8 w-28"
@@ -133,10 +133,10 @@ export function StandardPieceEditor({
   return (
     <div className="flex items-end gap-3">
       <div className="w-40">
-        <label className="mb-1 block text-small font-medium text-muted">
+        <label htmlFor="sales-line-editors-1" className="mb-1 block text-small font-medium text-muted">
           Nombre de pièces
         </label>
-        <NumberInput
+        <NumberInput id="sales-line-editors-1"
           min={1}
           value={line.quantity}
           onChange={(v) => onLineChange({ quantity: v })}

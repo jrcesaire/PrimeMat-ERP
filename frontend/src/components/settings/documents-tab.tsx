@@ -513,7 +513,7 @@ function CgvCard() {
         Utilisé uniquement si aucun PDF n'est chargé. Affiché en dernière page des
         devis et factures.
       </p>
-      <textarea
+      <textarea aria-label="Conditions Générales de Vente"
         className="min-h-[140px] w-full rounded-control border border-line p-3 text-body"
         value={cgv}
         onChange={(e) => setCgv(e.target.value)}

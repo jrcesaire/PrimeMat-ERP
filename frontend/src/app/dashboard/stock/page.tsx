@@ -179,7 +179,7 @@ export default function StockPage() {
               {w.name}
             </span>
           ))}
-          <Input value={whName} onChange={(e) => setWhName(e.target.value)} placeholder="Nouvel entrepôt…" className="w-48" />
+          <Input aria-label="Nom du nouvel entrepôt" value={whName} onChange={(e) => setWhName(e.target.value)} placeholder="Nouvel entrepôt…" className="w-48" />
           <Button size="sm" variant="outline" onClick={handleAddWarehouse} disabled={createWarehouse.isPending}>
             Ajouter
           </Button>
@@ -191,11 +191,11 @@ export default function StockPage() {
         <h2 className="font-semibold text-ink">Mouvement rapide</h2>
         {error && <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-5">
-          <select className="rounded-control border border-line px-3 py-2 text-body" value={mvType} onChange={(e) => setMvType(e.target.value)}>
+          <select aria-label="Type de mouvement" className="rounded-control border border-line px-3 py-2 text-body" value={mvType} onChange={(e) => setMvType(e.target.value)}>
             <option value="in">Entrée</option>
             <option value="out">Sortie</option>
           </select>
-          <select
+          <select aria-label="Produit"
             className="rounded-control border border-line px-3 py-2 text-body sm:col-span-2"
             value={mvProduct ?? ""}
             onChange={(e) => setMvProduct(e.target.value ? Number(e.target.value) : null)}
@@ -205,7 +205,7 @@ export default function StockPage() {
               <option key={p.id} value={p.id}>{p.name}</option>
             ))}
           </select>
-          <select
+          <select aria-label="Entrepôt"
             className="rounded-control border border-line px-3 py-2 text-body"
             value={mvWarehouse ?? ""}
             onChange={(e) => setMvWarehouse(e.target.value ? Number(e.target.value) : null)}
@@ -215,7 +215,7 @@ export default function StockPage() {
               <option key={w.id} value={w.id}>{w.name}</option>
             ))}
           </select>
-          <NumberInput min={0} value={mvQty || ""} onChange={(v) => setMvQty(v)} placeholder="Qté" />
+          <NumberInput aria-label="Quantité" min={0} value={mvQty || ""} onChange={(v) => setMvQty(v)} placeholder="Qté" />
         </div>
         <Button onClick={handleAddMovement} disabled={createMovement.isPending}>
           {createMovement.isPending ? "Enregistrement…" : "Enregistrer le mouvement"}

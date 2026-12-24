@@ -125,7 +125,7 @@ export function ProductAttributesEditor({
     <div className="space-y-3">
       <div className="relative">
         <div className="flex gap-2">
-          <Input
+          <Input aria-label="Rechercher une propriété ou en créer une (ex. Couleur)"
             value={query}
             disabled={disabled}
             placeholder="Rechercher une propriété ou en créer une (ex. Couleur)"
@@ -280,7 +280,7 @@ export function ProductAttributesEditor({
                     )}
                   </span>
                 ))}
-                <Input
+                <Input aria-label="Ajouter une valeur"
                   value={valueInputs[index] ?? ""}
                   disabled={disabled}
                   className="h-8 w-44"

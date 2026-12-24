@@ -232,32 +232,32 @@ export default function AllocationsPage() {
           </CardHeader>
           <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div className="space-y-2">
-              <Label>ID du paiement</Label>
-              <NumberInput
+              <Label htmlFor="accounting-allocations-1">ID du paiement</Label>
+              <NumberInput id="accounting-allocations-1"
                 value={paymentId ?? ""}
                 onChange={(v, raw) => setPaymentId(raw === "" ? null : v)}
                 placeholder="Ex: 42"
               />
             </div>
             <div className="space-y-2">
-              <Label>Montant à allouer</Label>
-              <NumberInput
+              <Label htmlFor="accounting-allocations-2">Montant à allouer</Label>
+              <NumberInput id="accounting-allocations-2"
                 value={allocatedAmount ?? ""}
                 onChange={(v, raw) => setAllocatedAmount(raw === "" ? null : v)}
                 placeholder="0,00"
               />
             </div>
             <div className="space-y-2 flex items-end">
-              <Label>Date</Label>
-              <Input
+              <Label htmlFor="accounting-allocations-3">Date</Label>
+              <Input id="accounting-allocations-3"
                 type="date"
                 value={allocationDate}
                 onChange={(e) => setAllocationDate(e.target.value)}
               />
             </div>
             <div className="space-y-2 md:col-span-3">
-              <Label>Notes (optionnel)</Label>
-              <Input
+              <Label htmlFor="accounting-allocations-4">Notes (optionnel)</Label>
+              <Input id="accounting-allocations-4"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Référence chèque, numéro de virement…"

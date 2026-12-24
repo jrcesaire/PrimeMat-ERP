@@ -90,7 +90,7 @@ export function CommunicationSettingsForm() {
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Mode" hint="disabled ou cloud">
-            <select
+            <select aria-label="Mode d'envoi WhatsApp"
               className="w-full rounded-control border border-line bg-surface px-3 py-2 text-body"
               value={(form.whatsapp_mode as string) ?? "disabled"}
               onChange={(event) => setForm((p) => ({ ...p, whatsapp_mode: event.target.value }))}

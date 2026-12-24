@@ -73,10 +73,10 @@ export default function PaymentSchedulePage() {
             ))}
           </div>
           <div>
-            <label className="mb-1 block text-small text-muted">
+            <label htmlFor="accounting-payment-schedule-1" className="mb-1 block text-small text-muted">
               Situation au
             </label>
-            <Input
+            <Input id="accounting-payment-schedule-1"
               type="date"
               value={asOf}
               onChange={(e) => setAsOf(e.target.value)}
@@ -84,8 +84,8 @@ export default function PaymentSchedulePage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-small text-muted">Horizon</label>
-            <select
+            <label htmlFor="accounting-payment-schedule-2" className="mb-1 block text-small text-muted">Horizon</label>
+            <select id="accounting-payment-schedule-2"
               value={horizon}
               onChange={(e) => setHorizon(Number(e.target.value))}
               className="h-10 w-32 rounded-control border border-line bg-surface px-2 text-body"

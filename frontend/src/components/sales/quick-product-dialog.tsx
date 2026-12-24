@@ -57,12 +57,12 @@ export function QuickProductDialog({ initialName, onClose, onCreated }: Props) {
         </p>
         <div className="space-y-3">
           <div>
-            <label className="mb-1 block text-small font-medium text-muted">Nom *</label>
-            <Input value={name} onChange={(e) => setName(e.target.value)} />
+            <label htmlFor="sales-quick-product-dialog-1" className="mb-1 block text-small font-medium text-muted">Nom *</label>
+            <Input id="sales-quick-product-dialog-1" value={name} onChange={(e) => setName(e.target.value)} />
           </div>
           <div>
-            <label className="mb-1 block text-small font-medium text-muted">Prix de vente *</label>
-            <NumberInput
+            <label htmlFor="sales-quick-product-dialog-2" className="mb-1 block text-small font-medium text-muted">Prix de vente *</label>
+            <NumberInput id="sales-quick-product-dialog-2"
               min={0}
               value={price}
               onChange={(v, raw) => setPrice(raw === "" ? "" : String(v))}

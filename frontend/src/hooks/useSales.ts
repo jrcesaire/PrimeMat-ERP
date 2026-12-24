@@ -244,14 +244,24 @@ export function useCreateOrder() {
   });
 }
 
+/** Confirme une commande : contrôle du crédit et réservation du stock. */
 export function useConfirmOrder() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (orderId: number): Promise<any> => {
-      const res = await apiClient.post(`/sales/orders/${orderId}/confirm`);
+    mutationFn: async ({
+      orderId,
+      creditOverride = false,
+    }: {
+      orderId: number;
+      creditOverride?: boolean;
+    }): Promise<SalesOrder> => {
+      const res = await apiClient.post(`/sales/orders/${orderId}/confirm`, null, {
+        params: creditOverride ? { credit_override: true } : undefined,
+      });
       return res.data;
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [STOCK_KEYS.levels] });
       queryClient.invalidateQueries({ queryKey: [SALES_KEYS.orders] });
     },
   });

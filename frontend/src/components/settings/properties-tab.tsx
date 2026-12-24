@@ -168,8 +168,8 @@ export function PropertiesTab() {
         <Card className="space-y-3 p-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-body font-medium text-muted">Nom *</label>
-              <Input
+              <label htmlFor="settings-properties-tab-1" className="mb-1 block text-body font-medium text-muted">Nom *</label>
+              <Input id="settings-properties-tab-1"
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 onKeyDown={(event) => event.key === "Enter" && handleCreate()}
@@ -177,10 +177,10 @@ export function PropertiesTab() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-body font-medium text-muted">
+              <label htmlFor="settings-properties-tab-2" className="mb-1 block text-body font-medium text-muted">
                 Valeurs initiales (séparées par des virgules)
               </label>
-              <Input
+              <Input id="settings-properties-tab-2"
                 value={valuesText}
                 onChange={(event) => setValuesText(event.target.value)}
                 onKeyDown={(event) => event.key === "Enter" && handleCreate()}
@@ -226,7 +226,7 @@ export function PropertiesTab() {
                   <td className="px-4 py-3">
                     {editId === property.id ? (
                       <div className="flex items-center gap-1">
-                        <Input
+                        <Input aria-label="Nom"
                           className="h-8 w-40"
                           value={editName}
                           autoFocus
@@ -282,7 +282,7 @@ export function PropertiesTab() {
                       ))}
                       {canEdit && (
                         <>
-                          <Input
+                          <Input aria-label="Ajouter"
                             className="h-8 w-32"
                             placeholder="Ajouter…"
                             value={valueInputs[property.id] ?? ""}

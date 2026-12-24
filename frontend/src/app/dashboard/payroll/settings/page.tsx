@@ -190,7 +190,7 @@ export default function PayrollSettingsPage() {
                     <label className="mb-1 block text-small text-muted">
                       {field.label}
                     </label>
-                    <input
+                    <input aria-label={field.label}
                       className={inputCls}
                       type="number"
                       step={field.step}
@@ -229,7 +229,7 @@ export default function PayrollSettingsPage() {
                     <label className="mb-1 block text-small text-muted">
                       Jusqu'à (FCFA, vide = au-delà)
                     </label>
-                    <input
+                    <input aria-label="Jusqu'à (FCFA, vide = au-delà)"
                       className={inputCls}
                       type="number"
                       value={bracket.up_to ?? ""}
@@ -242,7 +242,7 @@ export default function PayrollSettingsPage() {
                   </div>
                   <div className="w-[140px]">
                     <label className="mb-1 block text-small text-muted">Taux (%)</label>
-                    <input
+                    <input aria-label="Taux (%)"
                       className={inputCls}
                       type="number"
                       step="0.01"

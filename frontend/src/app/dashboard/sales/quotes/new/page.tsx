@@ -891,10 +891,10 @@ function NewQuotePageInner() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-small font-medium text-muted">
+              <label htmlFor="sales-quotes-new-1" className="mb-1 block text-small font-medium text-muted">
                 Adresse de facturation
               </label>
-              <textarea
+              <textarea id="sales-quotes-new-1"
                 value={billingAddress}
                 onChange={(e) => {
                   setBillingAddress(e.target.value);
@@ -920,7 +920,7 @@ function NewQuotePageInner() {
                   Contact commercial
                 </label>
                 {isChooser ? (
-                  <select
+                  <select aria-label="Contact commercial"
                     value={salespersonId ?? ""}
                     onChange={(e) =>
                       setSalespersonId(
@@ -945,7 +945,7 @@ function NewQuotePageInner() {
             )}
           </div>
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
               <div>
                 <label className="mb-1 block text-small font-medium text-muted">
                   {editingOrder ? "Date de commande" : "Date du devis"}
@@ -957,7 +957,7 @@ function NewQuotePageInner() {
                       : quoteDate}
                   </p>
                 ) : (
-                  <Input
+                  <Input aria-label="Date du devis"
                     type="date"
                     value={quoteDate}
                     onChange={(e) => {
@@ -971,10 +971,10 @@ function NewQuotePageInner() {
                 )}
               </div>
               <div>
-                <label className="mb-1 block text-small font-medium text-muted">
+                <label htmlFor="sales-quotes-new-2" className="mb-1 block text-small font-medium text-muted">
                   {editingOrder ? "Livraison prévue" : "Validité (expiration)"}
                 </label>
-                <Input
+                <Input id="sales-quotes-new-2"
                   type="date"
                   value={editingOrder ? deliveryDate : validUntil}
                   onChange={(e) => {
@@ -990,10 +990,10 @@ function NewQuotePageInner() {
             </div>
             {!editingOrder && (
               <div>
-                <label className="mb-1 block text-small font-medium text-muted">
+                <label htmlFor="sales-quotes-new-3" className="mb-1 block text-small font-medium text-muted">
                   Conditions de paiement
                 </label>
-                <select
+                <select id="sales-quotes-new-3"
                   value={paymentTerm}
                   onChange={(e) => setPaymentTerm(e.target.value)}
                   className="h-9 w-full rounded-control border border-line bg-surface px-2 text-body focus:border-primary focus:outline-none"
@@ -1084,7 +1084,7 @@ function NewQuotePageInner() {
                               title="Configurer le produit (attributs, quantité)"
                               disabled={!product}
                               onClick={() => setConfigKey(line.key)}
-                              className="mt-1 rounded p-1 text-muted hover:bg-subtle hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                              className="mt-1 rounded p-1.5 text-muted hover:bg-subtle hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
                             >
                               <Pencil className="h-3.5 w-3.5" />
                             </button>
@@ -1099,13 +1099,13 @@ function NewQuotePageInner() {
                                   [line.key]: !prev[line.key],
                                 }))
                               }
-                              className="mt-1 rounded p-1 text-muted hover:bg-subtle hover:text-ink"
+                              className="mt-1 rounded p-1.5 text-muted hover:bg-subtle hover:text-ink"
                             >
                               <AlignLeft className="h-3.5 w-3.5" />
                             </button>
                           </div>
                           {descOpen[line.key] && (
-                            <Input
+                            <Input aria-label="Ajouter une description (reprise sur le devis et la facture)"
                               className="mt-1 h-8 text-small"
                               placeholder="Ajouter une description (reprise sur le devis et la facture)"
                               value={line.description}
@@ -1124,7 +1124,7 @@ function NewQuotePageInner() {
                               {formatNumber(totals.totalLength, 2)}
                             </span>
                           ) : (
-                            <NumberInput
+                            <NumberInput aria-label="Quantité"
                               min={0}
                               className="h-8 text-right"
                               value={line.quantity}
@@ -1143,7 +1143,7 @@ function NewQuotePageInner() {
                               : (product as unknown as { unit?: string } | null)?.unit ?? "u"}
                         </td>
                         <td className="px-3 py-2">
-                          <NumberInput
+                          <NumberInput aria-label="Prix unitaire"
                             min={0}
                             className="h-8 text-right"
                             value={line.unit_price}
@@ -1154,7 +1154,7 @@ function NewQuotePageInner() {
                           />
                         </td>
                         <td className="px-3 py-2">
-                          <NumberInput
+                          <NumberInput aria-label="Remise (%)"
                             min={0}
                             max={100}
                             className="h-8 text-right"
@@ -1172,7 +1172,8 @@ function NewQuotePageInner() {
                           <button
                             onClick={() => removeLine(line.key)}
                             title="Supprimer la ligne"
-                            className="text-faint hover:text-danger"
+                            aria-label="Supprimer la ligne"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-control text-muted hover:bg-danger-soft hover:text-danger"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -1306,10 +1307,10 @@ function NewQuotePageInner() {
         {activeTab === "info" && (
           <Card className="grid grid-cols-1 gap-6 p-5 md:grid-cols-2">
             <div>
-              <label className="mb-1 block text-small font-medium text-muted">
+              <label htmlFor="sales-quotes-new-4" className="mb-1 block text-small font-medium text-muted">
                 Référence client (bon de commande)
               </label>
-              <Input
+              <Input id="sales-quotes-new-4"
                 value={customerReference}
                 onChange={(e) => setCustomerReference(e.target.value)}
                 placeholder="Ex. BC-2026-88"
@@ -1320,7 +1321,7 @@ function NewQuotePageInner() {
                 Chantier / lieu de livraison
               </label>
               {partnerSites.length > 0 ? (
-                <select
+                <select aria-label="Chantier / lieu de livraison"
                   value={siteId ?? ""}
                   onChange={(e) =>
                     setSiteId(e.target.value ? Number(e.target.value) : null)
@@ -1346,10 +1347,10 @@ function NewQuotePageInner() {
         {activeTab === "notes" && (
           <Card className="space-y-4 p-5">
             <div>
-              <label className="mb-1 block text-small font-medium text-muted">
+              <label htmlFor="sales-quotes-new-5" className="mb-1 block text-small font-medium text-muted">
                 Notes internes (non imprimées)
               </label>
-              <textarea
+              <textarea id="sales-quotes-new-5"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 rows={3}
@@ -1358,10 +1359,10 @@ function NewQuotePageInner() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-small font-medium text-muted">
+              <label htmlFor="sales-quotes-new-6" className="mb-1 block text-small font-medium text-muted">
                 Conditions particulières (imprimées sur le devis)
               </label>
-              <textarea
+              <textarea id="sales-quotes-new-6"
                 value={terms}
                 onChange={(e) => setTerms(e.target.value)}
                 rows={3}
@@ -1388,7 +1389,7 @@ function NewQuotePageInner() {
           </div>
           <div className="flex items-center gap-2 text-body">
             <span className="text-muted">Remise globale :</span>
-            <NumberInput
+            <NumberInput aria-label="Remise globale"
               min={0}
               className="h-8 w-28 text-right"
               value={globalDiscount}
@@ -1397,7 +1398,7 @@ function NewQuotePageInner() {
           </div>
           <div className="flex items-center gap-2 text-body">
             <span className="text-muted">TVA % :</span>
-            <NumberInput
+            <NumberInput aria-label="TVA (%)"
               min={0}
               max={100}
               className="h-8 w-16 text-right"

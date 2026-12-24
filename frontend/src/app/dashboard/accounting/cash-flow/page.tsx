@@ -36,14 +36,14 @@ export default function CashFlowPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <input
+          <input aria-label="Du"
             type="date"
             value={dateFrom}
             onChange={(e) => setDateFrom(e.target.value)}
             className="h-9 rounded-control border border-line px-2 text-body"
           />
           <span className="text-body text-faint">→</span>
-          <input
+          <input aria-label="Au"
             type="date"
             value={dateTo}
             onChange={(e) => setDateTo(e.target.value)}

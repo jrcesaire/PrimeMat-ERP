@@ -12,6 +12,16 @@
 
 import { cn } from "@/lib/utils";
 
+/** Style d'une pastille, à poser sur un lien ou un bouton. */
+export const chipClass = (active = false, className?: string) =>
+  cn(
+    "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-chip px-3 text-body font-medium transition-colors",
+    active
+      ? "bg-primary text-white"
+      : "border border-line bg-surface text-muted hover:bg-subtle hover:text-ink",
+    className,
+  );
+
 export function Chip({
   active = false,
   className,
@@ -22,13 +32,7 @@ export function Chip({
     <button
       type="button"
       aria-pressed={active}
-      className={cn(
-        "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-chip px-3 text-body font-medium transition-colors",
-        active
-          ? "bg-primary text-white"
-          : "border border-line bg-surface text-muted hover:bg-subtle hover:text-ink",
-        className,
-      )}
+      className={chipClass(active, className)}
       {...props}
     >
       {children}

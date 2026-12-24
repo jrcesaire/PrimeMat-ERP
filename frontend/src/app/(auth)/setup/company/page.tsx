@@ -87,7 +87,7 @@ const EMPTY_FORM: CompanyForm = {
 };
 
 const inputClass =
-  "w-full rounded-control border border-line bg-surface px-3 py-2.5 text-body text-ink outline-none transition-colors placeholder:text-ghost focus:border-primary";
+  "w-full rounded-control border border-line bg-surface px-3 py-2.5 text-body text-ink outline-none transition-colors placeholder:text-faint focus:border-primary";
 const labelClass = "mb-1 block text-small font-medium text-muted";
 const errorClass = "mt-1 text-small text-danger";
 
@@ -345,8 +345,8 @@ export default function SetupCompanyPage() {
             </legend>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className={labelClass}>Nom de l&apos;entreprise *</label>
-                <input
+                <label htmlFor="auth-setup-company-1" className={labelClass}>Nom de l&apos;entreprise *</label>
+                <input id="auth-setup-company-1"
                   className={inputClass}
                   value={form.name}
                   onChange={(e) => update("name", e.target.value)}
@@ -354,8 +354,8 @@ export default function SetupCompanyPage() {
                 {errors.name && <p className={errorClass}>{errors.name}</p>}
               </div>
               <div>
-                <label className={labelClass}>N° de téléphone *</label>
-                <input
+                <label htmlFor="auth-setup-company-2" className={labelClass}>N° de téléphone *</label>
+                <input id="auth-setup-company-2"
                   className={inputClass}
                   placeholder="+225 27 22 00 00 00"
                   value={form.phone}
@@ -365,8 +365,8 @@ export default function SetupCompanyPage() {
               </div>
             </div>
             <div>
-              <label className={labelClass}>Devise *</label>
-              <select
+              <label htmlFor="auth-setup-company-3" className={labelClass}>Devise *</label>
+              <select id="auth-setup-company-3"
                 className={inputClass}
                 value={form.currency_code}
                 onChange={(e) => update("currency_code", e.target.value)}
@@ -379,8 +379,8 @@ export default function SetupCompanyPage() {
               </select>
             </div>
             <div>
-              <label className={labelClass}>Adresse *</label>
-              <input
+              <label htmlFor="auth-setup-company-4" className={labelClass}>Adresse *</label>
+              <input id="auth-setup-company-4"
                 className={inputClass}
                 placeholder="Rue, quartier, lot"
                 value={form.street}
@@ -390,8 +390,8 @@ export default function SetupCompanyPage() {
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className={labelClass}>Ville *</label>
-                <input
+                <label htmlFor="auth-setup-company-5" className={labelClass}>Ville *</label>
+                <input id="auth-setup-company-5"
                   className={inputClass}
                   value={form.city}
                   onChange={(e) => update("city", e.target.value)}
@@ -399,8 +399,8 @@ export default function SetupCompanyPage() {
                 {errors.city && <p className={errorClass}>{errors.city}</p>}
               </div>
               <div>
-                <label className={labelClass}>Pays *</label>
-                <input
+                <label htmlFor="auth-setup-company-6" className={labelClass}>Pays *</label>
+                <input id="auth-setup-company-6"
                   className={inputClass}
                   list="setup-countries"
                   value={form.country}
@@ -424,8 +424,8 @@ export default function SetupCompanyPage() {
             </legend>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className={labelClass}>Établissement</label>
-                <input
+                <label htmlFor="auth-setup-company-7" className={labelClass}>Établissement</label>
+                <input id="auth-setup-company-7"
                   className={inputClass}
                   placeholder="Siège, Agence Sud…"
                   value={form.establishment}
@@ -433,16 +433,16 @@ export default function SetupCompanyPage() {
                 />
               </div>
               <div>
-                <label className={labelClass}>Slogan</label>
-                <input
+                <label htmlFor="auth-setup-company-8" className={labelClass}>Slogan</label>
+                <input id="auth-setup-company-8"
                   className={inputClass}
                   value={form.slogan}
                   onChange={(e) => update("slogan", e.target.value)}
                 />
               </div>
               <div>
-                <label className={labelClass}>Email</label>
-                <input
+                <label htmlFor="auth-setup-company-9" className={labelClass}>Email</label>
+                <input id="auth-setup-company-9"
                   type="email"
                   className={inputClass}
                   value={form.email}
@@ -450,8 +450,8 @@ export default function SetupCompanyPage() {
                 />
               </div>
               <div>
-                <label className={labelClass}>Site web</label>
-                <input
+                <label htmlFor="auth-setup-company-10" className={labelClass}>Site web</label>
+                <input id="auth-setup-company-10"
                   className={inputClass}
                   value={form.website}
                   onChange={(e) => update("website", e.target.value)}
@@ -466,24 +466,24 @@ export default function SetupCompanyPage() {
             </legend>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
-                <label className={labelClass}>NCC (n° contribuable)</label>
-                <input
+                <label htmlFor="auth-setup-company-11" className={labelClass}>NCC (n° contribuable)</label>
+                <input id="auth-setup-company-11"
                   className={inputClass}
                   value={form.ncc}
                   onChange={(e) => update("ncc", e.target.value)}
                 />
               </div>
               <div>
-                <label className={labelClass}>RCCM</label>
-                <input
+                <label htmlFor="auth-setup-company-12" className={labelClass}>RCCM</label>
+                <input id="auth-setup-company-12"
                   className={inputClass}
                   value={form.rccm}
                   onChange={(e) => update("rccm", e.target.value)}
                 />
               </div>
               <div>
-                <label className={labelClass}>Capital social</label>
-                <input
+                <label htmlFor="auth-setup-company-13" className={labelClass}>Capital social</label>
+                <input id="auth-setup-company-13"
                   className={inputClass}
                   value={form.share_capital}
                   onChange={(e) => update("share_capital", e.target.value)}

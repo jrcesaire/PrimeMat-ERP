@@ -15,7 +15,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { Chip } from "@/components/ui/chip";
+import { chipClass } from "@/components/ui/chip";
 import { isNavGroup, NAV_ITEMS, type NavChild } from "@/lib/nav-config";
 import { useCurrentUser, usePermission } from "@/hooks/useAuth";
 
@@ -69,8 +69,13 @@ export function ModuleNav({
       {leaves.map((leaf) => {
         const active = route === leaf.href;
         return (
-          <Link key={leaf.href} href={leaf.href} aria-current={active ? "page" : undefined}>
-            <Chip active={active}>{leaf.label}</Chip>
+          <Link
+            key={leaf.href}
+            href={leaf.href}
+            aria-current={active ? "page" : undefined}
+            className={chipClass(active)}
+          >
+            {leaf.label}
           </Link>
         );
       })}

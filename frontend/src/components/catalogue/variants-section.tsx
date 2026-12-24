@@ -116,7 +116,7 @@ export function VariantsSection({ productId, productPrice }: VariantsSectionProp
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <Input
+            <Input aria-label="Nouvelle propriété (ex. Couleur)"
               value={newPropName}
               onChange={(e) => setNewPropName(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleCreateProperty()}
@@ -179,7 +179,7 @@ export function VariantsSection({ productId, productPrice }: VariantsSectionProp
                       </button>
                     </span>
                   ))}
-                  <Input
+                  <Input aria-label="Ajouter une valeur + Entrée"
                     value={valueInputs[prop.id] ?? ""}
                     onChange={(e) => setValueInputs((p) => ({ ...p, [prop.id]: e.target.value }))}
                     onKeyDown={async (e) => {
@@ -254,7 +254,7 @@ export function VariantsSection({ productId, productPrice }: VariantsSectionProp
                         }
                       />
                       <span className="text-micro text-faint">/ml</span>
-                      <NumberInput
+                      <NumberInput aria-label="Supplément au mètre"
                         className="h-7 w-24"
                         value={Number(value.price_per_meter_delta)}
                         onChange={(next) =>
@@ -416,7 +416,7 @@ function PriceCell({
   if (editing) {
     return (
       <span className="inline-flex items-center gap-1">
-        <Input
+        <Input aria-label="Nom"
           autoFocus
           value={draft}
           onChange={(e) => setDraft(e.target.value)}

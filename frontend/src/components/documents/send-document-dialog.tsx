@@ -166,7 +166,7 @@ export function SendDocumentDialog({
             )}
             {configured && whatsappReady && (
               <>
-                <textarea
+                <textarea aria-label="Message (facultatif) — un texte par défaut est utilisé sinon"
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   rows={3}
@@ -195,7 +195,7 @@ export function SendDocumentDialog({
               </Notice>
             )}
             {configured && emailReady && (
-              <textarea
+              <textarea aria-label="Message (facultatif)"
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 rows={3}

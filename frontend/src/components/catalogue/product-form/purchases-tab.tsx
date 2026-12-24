@@ -68,7 +68,7 @@ export function PurchasesTab({
               values.suppliers.map((line, index) => (
                 <tr key={index}>
                   <td className="px-3 py-2">
-                    <select
+                    <select aria-label="Fournisseur"
                       value={line.supplierId || ""}
                       disabled={disabled}
                       onChange={(event) =>
@@ -85,7 +85,7 @@ export function PurchasesTab({
                     </select>
                   </td>
                   <td className="px-3 py-2">
-                    <NumberInput
+                    <NumberInput aria-label="Quantité"
                       min={0}
                       value={line.quantity ?? 0}
                       disabled={disabled}
@@ -94,7 +94,7 @@ export function PurchasesTab({
                     />
                   </td>
                   <td className="px-3 py-2">
-                    <select
+                    <select aria-label="Unité"
                       value={line.unitId ?? ""}
                       disabled={disabled}
                       onChange={(event) =>
@@ -115,7 +115,7 @@ export function PurchasesTab({
                     </select>
                   </td>
                   <td className="px-3 py-2">
-                    <NumberInput
+                    <NumberInput aria-label="Prix unitaire"
                       min={0}
                       value={line.purchasePrice ?? 0}
                       disabled={disabled}
@@ -126,7 +126,7 @@ export function PurchasesTab({
                     />
                   </td>
                   <td className="px-3 py-2">
-                    <NumberInput
+                    <NumberInput aria-label="Délai (jours)"
                       min={0}
                       value={line.leadTimeDays ?? 0}
                       disabled={disabled}
@@ -241,7 +241,7 @@ export function PurchasesTab({
           <p className="mb-2 text-micro font-semibold uppercase tracking-wide text-muted">
             Description des achats
           </p>
-          <Textarea
+          <Textarea aria-label="Cette note est ajoutée aux bons de commande"
             rows={4}
             value={values.purchaseDescription}
             disabled={disabled}

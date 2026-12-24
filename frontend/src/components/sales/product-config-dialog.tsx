@@ -116,7 +116,7 @@ export function ProductConfigDialog({
               >
                 −
               </Button>
-              <NumberInput
+              <NumberInput aria-label="Quantité"
                 min={1}
                 className="h-7 w-16 text-center"
                 value={qty}

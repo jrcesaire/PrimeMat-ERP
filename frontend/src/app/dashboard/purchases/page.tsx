@@ -22,7 +22,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogClose,
 } from "@/components/ui/dialog";
 import { useConfirm, confirmDeleteOptions } from "@/components/ui/confirm";
 import { usePermission } from "@/hooks/useAuth";
@@ -173,7 +172,7 @@ function LineEditor({
             onChange={(productId, product) => pickProduct(i, product)}
             allowCreate
           />
-          <NumberInput
+          <NumberInput aria-label="Quantité"
             className="w-20 rounded-control border border-line px-2 py-2 text-right text-body"
             min="0"
             step="any"
@@ -181,14 +180,14 @@ function LineEditor({
             value={l.quantity}
             onChange={(v, raw) => update(i, { quantity: (raw === "" ? "" : String(v)) })}
           />
-          <input
+          <input aria-label="Unité"
             className="w-20 rounded-control border border-line px-2 py-2 text-body"
             placeholder="Unité"
             title="Unité"
             value={l.unit}
             onChange={(e) => update(i, { unit: e.target.value })}
           />
-          <NumberInput
+          <NumberInput aria-label="Prix unitaire"
             className="w-32 rounded-control border border-line px-2 py-2 text-right text-body"
             min="0"
             step="any"
@@ -493,7 +492,7 @@ function RequestsTab({ onConverted }: { onConverted: () => void }) {
           </DialogHeader>
           <div className="space-y-3 p-4">
             <div className="flex flex-wrap gap-2">
-              <select
+              <select aria-label="Fournisseur"
                 className="min-w-56 rounded-control border border-line px-3 py-2 text-body"
                 value={supplierId}
                 onChange={(e) => setSupplierId(e.target.value)}
@@ -507,7 +506,7 @@ function RequestsTab({ onConverted }: { onConverted: () => void }) {
                     </option>
                   ))}
               </select>
-              <select
+              <select aria-label="Priorité"
                 className="rounded-control border border-line px-3 py-2 text-body"
                 value={priority}
                 onChange={(e) => setPriority(e.target.value)}
@@ -517,7 +516,7 @@ function RequestsTab({ onConverted }: { onConverted: () => void }) {
                 <option value="high">Priorité haute</option>
                 <option value="urgent">Urgente</option>
               </select>
-              <input
+              <input aria-label="Date souhaitée"
                 type="date"
                 className="rounded-control border border-line px-3 py-2 text-body"
                 title="Besoin avant le"
@@ -552,7 +551,6 @@ function RequestsTab({ onConverted }: { onConverted: () => void }) {
             </Button>
           </DialogFooter>
         </DialogContent>
-        <DialogClose />
       </Dialog>
 
       <EntityTable
@@ -651,7 +649,7 @@ function RequestsTab({ onConverted }: { onConverted: () => void }) {
               Le motif est conservé sur la demande et visible par le demandeur.
             </DialogDescription>
           </DialogHeader>
-          <input
+          <input aria-label="Motif du rejet"
             className="w-full rounded-control border border-line px-3 py-2 text-body"
             placeholder="Motif du rejet"
             value={rejectReason}
@@ -665,7 +663,6 @@ function RequestsTab({ onConverted }: { onConverted: () => void }) {
               {reject.isPending ? "Enregistrement…" : "Rejeter la demande"}
             </Button>
           </div>
-          <DialogClose />
         </DialogContent>
       </Dialog>
 
@@ -766,7 +763,6 @@ function RequestsTab({ onConverted }: { onConverted: () => void }) {
               )}
             </DialogFooter>
           </DialogContent>
-          <DialogClose />
         </Dialog>
       )}
     </div>
@@ -959,7 +955,7 @@ function OrdersTab() {
           </DialogHeader>
           <div className="space-y-3 p-4">
             <div className="flex flex-wrap gap-2">
-              <select
+              <select aria-label="Fournisseur"
                 className="min-w-56 rounded-control border border-line px-3 py-2 text-body"
                 value={supplierId}
                 onChange={(e) => setSupplierId(e.target.value)}
@@ -973,7 +969,7 @@ function OrdersTab() {
                     </option>
                   ))}
               </select>
-              <input
+              <input aria-label="Livraison prévue"
                 type="date"
                 className="rounded-control border border-line px-3 py-2 text-body"
                 title="Date prévue"
@@ -1005,7 +1001,6 @@ function OrdersTab() {
             </Button>
           </DialogFooter>
         </DialogContent>
-        <DialogClose />
       </Dialog>
 
       <EntityTable
@@ -1259,7 +1254,6 @@ function OrdersTab() {
               </Button>
             </DialogFooter>
           </DialogContent>
-          <DialogClose />
         </Dialog>
       )}
     </div>
@@ -1410,7 +1404,7 @@ function ReceptionsTab() {
         <Card className="space-y-3 p-4">
           <h2 className="font-semibold text-ink">Nouvelle réception (BR)</h2>
           <div className="flex flex-wrap gap-2">
-            <select
+            <select aria-label="Commande"
               className="min-w-64 rounded-control border border-line px-3 py-2 text-body"
               value={orderId}
               onChange={(e) => {
@@ -1425,7 +1419,7 @@ function ReceptionsTab() {
                 </option>
               ))}
             </select>
-            <select
+            <select aria-label="Entrepôt"
               className="rounded-control border border-line px-3 py-2 text-body"
               value={warehouseId}
               onChange={(e) => setWarehouseId(e.target.value)}
@@ -1455,7 +1449,7 @@ function ReceptionsTab() {
                   <span className="text-small text-faint">
                     restant : {l.quantity_remaining} {l.unit ?? ""}
                   </span>
-                  <NumberInput
+                  <NumberInput aria-label="Quantité"
                     className="w-24 rounded-control border border-line px-2 py-1.5 text-right text-body"
                     min="0"
                     step="any"
@@ -1760,7 +1754,7 @@ function InvoicesTab() {
         <Card className="space-y-3 p-4">
           <h2 className="font-semibold text-ink">Nouvelle facture fournisseur</h2>
           <div className="flex flex-wrap gap-2">
-            <select
+            <select aria-label="Fournisseur"
               className="min-w-56 rounded-control border border-line px-3 py-2 text-body"
               value={supplierId}
               onChange={(e) => {
@@ -1779,7 +1773,7 @@ function InvoicesTab() {
                   </option>
                 ))}
             </select>
-            <select
+            <select aria-label="Commande"
               className="min-w-64 rounded-control border border-line px-3 py-2 text-body"
               value={orderId}
               onChange={(e) => {
@@ -1795,20 +1789,20 @@ function InvoicesTab() {
                 </option>
               ))}
             </select>
-            <input
+            <input aria-label="N° facture fournisseur"
               className="w-44 rounded-control border border-line px-3 py-2 text-body"
               placeholder="N° facture fournisseur"
               value={supplierRef}
               onChange={(e) => setSupplierRef(e.target.value)}
             />
-            <input
+            <input aria-label="Date de facture"
               type="date"
               className="rounded-control border border-line px-3 py-2 text-body"
               title="Date de facture"
               value={invoiceDate}
               onChange={(e) => setInvoiceDate(e.target.value)}
             />
-            <input
+            <input aria-label="Échéance"
               type="date"
               className="rounded-control border border-line px-3 py-2 text-body"
               title="Échéance"
@@ -1830,7 +1824,7 @@ function InvoicesTab() {
                   <span className="min-w-52 flex-1 text-ink">
                     {l.description ?? `Ligne #${l.id}`}
                   </span>
-                  <NumberInput
+                  <NumberInput aria-label="Quantité"
                     className="w-24 rounded-control border border-line px-2 py-1.5 text-right text-body"
                     min="0"
                     step="any"
@@ -1838,7 +1832,7 @@ function InvoicesTab() {
                     value={qtys[l.id] ?? String(l.quantity)}
                     onChange={(v, raw) => setQtys({ ...qtys, [l.id]: (raw === "" ? "" : String(v)) })}
                   />
-                  <NumberInput
+                  <NumberInput aria-label="Prix unitaire"
                     className="w-32 rounded-control border border-line px-2 py-1.5 text-right text-body"
                     min="0"
                     step="any"
@@ -1964,7 +1958,7 @@ function InvoicesTab() {
               Le montant est imputé au reste dû et enregistré en trésorerie.
             </DialogDescription>
           </DialogHeader>
-          <NumberInput
+          <NumberInput aria-label="Montant à payer"
             className="w-full rounded-control border border-line px-3 py-2 text-right text-body"
             min="0"
             step="any"
@@ -1980,7 +1974,6 @@ function InvoicesTab() {
               {payInv.isPending ? "Enregistrement…" : "Enregistrer le règlement"}
             </Button>
           </div>
-          <DialogClose />
         </DialogContent>
       </Dialog>
 
@@ -2275,39 +2268,39 @@ function SuppliersTab() {
             {editId ? "Modifier le fournisseur" : "Nouveau fournisseur"}
           </h2>
           <div className="flex flex-wrap gap-2">
-            <input
+            <input aria-label="Nom *"
               className="min-w-56 rounded-control border border-line px-3 py-2 text-body"
               placeholder="Nom *"
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
-            <input
+            <input aria-label="Code"
               className="w-32 rounded-control border border-line px-3 py-2 text-body"
               placeholder="Code"
               value={code}
               onChange={(e) => setCode(e.target.value)}
             />
-            <input
+            <input aria-label="Téléphone"
               className="w-44 rounded-control border border-line px-3 py-2 text-body"
               placeholder="Téléphone"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
             />
-            <input
+            <input aria-label="Email"
               className="w-56 rounded-control border border-line px-3 py-2 text-body"
               placeholder="Email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
-            <NumberInput
+            <NumberInput aria-label="Délai paiement (j)"
               className="w-36 rounded-control border border-line px-3 py-2 text-body"
               placeholder="Délai paiement (j)"
               min="0"
               value={terms}
               onChange={(v, raw) => setTerms(raw === "" ? "" : String(v))}
             />
-            <NumberInput
+            <NumberInput aria-label="Délai livraison (j)"
               className="w-36 rounded-control border border-line px-3 py-2 text-body"
               placeholder="Délai livraison (j)"
               min="0"
@@ -2381,7 +2374,7 @@ function SuppliersTab() {
             </DialogDescription>
           </DialogHeader>
           <div className="flex items-center gap-2">
-            <select
+            <select aria-label="Note du fournisseur"
               className="rounded-control border border-line px-3 py-2 text-body"
               value={rateValue}
               onChange={(e) => setRateValue(e.target.value)}
@@ -2399,7 +2392,6 @@ function SuppliersTab() {
               {rate.isPending ? "Enregistrement…" : "Enregistrer"}
             </Button>
           </div>
-          <DialogClose />
         </DialogContent>
       </Dialog>
     </div>

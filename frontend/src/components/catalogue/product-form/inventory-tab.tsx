@@ -33,7 +33,7 @@ export function InventoryTab({
               <span className="text-body font-medium text-muted">Responsable</span>
               <HelpTip label="Utilisateur responsable du suivi de l'inventaire." />
             </div>
-            <select
+            <select aria-label="Responsable"
               value={values.inventoryResponsibleId ?? ""}
               disabled={disabled}
               onChange={(event) =>
@@ -59,7 +59,7 @@ export function InventoryTab({
             <div>
               <span className="mb-1 block text-body font-medium text-muted">Poids</span>
               <div className="flex items-center gap-2">
-                <NumberInput
+                <NumberInput aria-label="Poids"
                   min={0}
                   step="0.001"
                   value={values.weight ?? 0}
@@ -73,7 +73,7 @@ export function InventoryTab({
             <div>
               <span className="mb-1 block text-body font-medium text-muted">Volume</span>
               <div className="flex items-center gap-2">
-                <NumberInput
+                <NumberInput aria-label="Volume"
                   min={0}
                   step="0.001"
                   value={values.volume ?? 0}
@@ -94,7 +94,7 @@ export function InventoryTab({
               <HelpTip label="Délai indicatif communiqué au client, en jours." />
             </div>
             <div className="flex items-center gap-2">
-              <NumberInput
+              <NumberInput aria-label="Délai de livraison au client"
                 min={0}
                 value={values.customerLeadTimeDays ?? 0}
                 disabled={disabled}
@@ -118,7 +118,7 @@ export function InventoryTab({
               </span>
               <HelpTip label="Entrepôt utilisé pour la production ou l'assemblage." />
             </div>
-            <select
+            <select aria-label="Emplacement de production"
               value={values.productionWarehouseId ?? ""}
               disabled={disabled}
               onChange={(event) =>
@@ -146,7 +146,7 @@ export function InventoryTab({
               </span>
               <HelpTip label="Entrepôt où le stock est comptabilisé." />
             </div>
-            <select
+            <select aria-label="Emplacement d'inventaire"
               value={values.inventoryWarehouseId ?? ""}
               disabled={disabled}
               onChange={(event) =>
@@ -173,7 +173,7 @@ export function InventoryTab({
           <p className="mb-2 text-micro font-semibold uppercase tracking-wide text-muted">
             Description pour les réceptions
           </p>
-          <Textarea
+          <Textarea aria-label="Cette note est ajoutée aux bons de réception (par ex. où stocker les produits dans l'entrepôt)"
             rows={4}
             value={values.receiptDescription}
             disabled={disabled}
@@ -187,7 +187,7 @@ export function InventoryTab({
           <p className="mb-2 text-micro font-semibold uppercase tracking-wide text-muted">
             Description pour les bons de livraison
           </p>
-          <Textarea
+          <Textarea aria-label="Cette note est ajoutée aux bons de livraison"
             rows={4}
             value={values.deliveryDescription}
             disabled={disabled}

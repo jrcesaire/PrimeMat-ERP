@@ -187,14 +187,14 @@ export default function TreasuryPage() {
                   <div className="flex items-center justify-end gap-3">
                     <Link
                       href={`/dashboard/treasury/${a.id}`}
-                      className="text-body font-medium text-primary hover:underline"
+                      className="py-1 text-body font-medium text-primary hover:underline"
                     >
                       Relevés
                     </Link>
                     <button
                       type="button"
                       onClick={() => openEdit(a)}
-                      className="text-body font-medium text-ink hover:underline"
+                      className="py-1 text-body font-medium text-ink hover:underline"
                     >
                       Modifier
                     </button>
@@ -202,7 +202,7 @@ export default function TreasuryPage() {
                       type="button"
                       onClick={() => handleDelete(a.id, a.name)}
                       disabled={deleteAccount.isPending}
-                      className="text-body text-danger hover:underline disabled:opacity-50"
+                      className="py-1 text-body text-danger hover:underline disabled:opacity-50"
                     >
                       Supprimer
                     </button>

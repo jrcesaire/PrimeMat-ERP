@@ -390,10 +390,10 @@ export default function InvoiceEditPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-small font-medium text-muted">
+              <label htmlFor="invoicing-id-edition-1" className="mb-1 block text-small font-medium text-muted">
                 Adresse de facturation
               </label>
-              <textarea
+              <textarea id="invoicing-id-edition-1"
                 value={billingAddress}
                 onChange={(event) => {
                   setBillingAddress(event.target.value);
@@ -406,10 +406,10 @@ export default function InvoiceEditPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-small font-medium text-muted">
+              <label htmlFor="invoicing-id-edition-2" className="mb-1 block text-small font-medium text-muted">
                 Adresse de livraison
               </label>
-              <textarea
+              <textarea id="invoicing-id-edition-2"
                 value={deliveryAddress}
                 onChange={(event) => setDeliveryAddress(event.target.value)}
                 rows={2}
@@ -424,20 +424,20 @@ export default function InvoiceEditPage() {
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-6">
               <div>
-                <label className="mb-1 block text-small font-medium text-muted">
+                <label htmlFor="invoicing-id-edition-3" className="mb-1 block text-small font-medium text-muted">
                   Date de facture
                 </label>
-                <Input
+                <Input id="invoicing-id-edition-3"
                   type="date"
                   value={invoiceDate}
                   onChange={(event) => setInvoiceDate(event.target.value)}
                 />
               </div>
               <div>
-                <label className="mb-1 block text-small font-medium text-muted">
+                <label htmlFor="invoicing-id-edition-4" className="mb-1 block text-small font-medium text-muted">
                   Échéance
                 </label>
-                <Input
+                <Input id="invoicing-id-edition-4"
                   type="date"
                   value={dueDate}
                   onChange={(event) => setDueDate(event.target.value)}
@@ -445,10 +445,10 @@ export default function InvoiceEditPage() {
               </div>
             </div>
             <div>
-              <label className="mb-1 block text-small font-medium text-muted">
+              <label htmlFor="invoicing-id-edition-5" className="mb-1 block text-small font-medium text-muted">
                 Notes (imprimées sur la facture)
               </label>
-              <textarea
+              <textarea id="invoicing-id-edition-5"
                 value={notes}
                 onChange={(event) => setNotes(event.target.value)}
                 rows={4}
@@ -515,7 +515,7 @@ export default function InvoiceEditPage() {
                           )}
                       </td>
                       <td className="px-2 py-2">
-                        <NumberInput
+                        <NumberInput aria-label="Quantité"
                           min={0}
                           className="h-8 w-20 text-right"
                           value={isBac ? totals.totalLength : line.quantity}
@@ -534,7 +534,7 @@ export default function InvoiceEditPage() {
                                 ?.unit ?? "u")}
                       </td>
                       <td className="px-2 py-2">
-                        <NumberInput
+                        <NumberInput aria-label="Prix unitaire"
                           min={0}
                           className="h-8 w-24 text-right"
                           value={line.unit_price}
@@ -544,7 +544,7 @@ export default function InvoiceEditPage() {
                         />
                       </td>
                       <td className="px-2 py-2">
-                        <NumberInput
+                        <NumberInput aria-label="Remise (%)"
                           min={0}
                           max={100}
                           className="h-8 w-16 text-right"
@@ -611,7 +611,7 @@ export default function InvoiceEditPage() {
           </div>
           <div className="flex items-center gap-2 text-body">
             <span className="text-muted">Remise globale :</span>
-            <NumberInput
+            <NumberInput aria-label="Remise globale"
               min={0}
               className="h-8 w-28 text-right"
               value={globalDiscount}
@@ -621,7 +621,7 @@ export default function InvoiceEditPage() {
           </div>
           <div className="flex items-center gap-2 text-body">
             <span className="text-muted">TVA % :</span>
-            <NumberInput
+            <NumberInput aria-label="TVA (%)"
               min={0}
               max={100}
               className="h-8 w-16 text-right"
@@ -635,7 +635,7 @@ export default function InvoiceEditPage() {
           </div>
           <div className="flex items-center gap-2 text-body">
             <span className="text-muted">Expédition :</span>
-            <NumberInput
+            <NumberInput aria-label="Expédition"
               min={0}
               className="h-8 w-28 text-right"
               value={shippingAmount}

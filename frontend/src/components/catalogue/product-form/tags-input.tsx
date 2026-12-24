@@ -51,7 +51,7 @@ export function TagsInput({
         </span>
       ))}
       {!disabled && (
-        <input
+        <input aria-label="Étiquette"
           value={draft}
           placeholder={value.length === 0 ? placeholder : ""}
           className="h-7 min-w-[8rem] flex-1 bg-transparent text-body text-ink outline-none placeholder:text-faint"

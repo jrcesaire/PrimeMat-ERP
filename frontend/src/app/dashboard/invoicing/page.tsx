@@ -180,17 +180,23 @@ export default function InvoicingPage() {
       key: "due",
       header: "Reste",
       align: "right",
-      render: (inv) => (
-        <span className="font-semibold text-danger">
-          {formatCurrency(Math.max(inv.amount_total - inv.paid_amount, 0))}
-        </span>
-      ),
+      render: (inv) => {
+        // Rouge réservé à ce qui est réellement dû : ni un brouillon, ni une
+        // facture annulée, ni un solde nul.
+        const due = Math.max(inv.amount_total - inv.paid_amount, 0);
+        const owed = due > 0 && ["posted", "partially_paid"].includes(inv.status);
+        return (
+          <span className={owed ? "font-semibold text-danger" : "text-muted"}>
+            {formatCurrency(inv.status === "cancelled" ? 0 : due)}
+          </span>
+        );
+      },
     },
   ];
 
   return (
     <div className="space-y-8">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-page font-semibold leading-tight text-ink">Facturation</h1>
           <p className="text-body text-muted">Factures clients</p>
@@ -221,7 +227,7 @@ export default function InvoicingPage() {
         </div>
         {error && <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>}
         <div className="flex flex-wrap items-center gap-2">
-          <select
+          <select aria-label="Commande à facturer"
             className="min-w-64 rounded-control border border-line px-3 py-2 text-body"
             value={orderId ?? ""}
             disabled={loadingBillable}

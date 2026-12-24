@@ -154,7 +154,7 @@ export default function DeliveryPage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-page font-semibold leading-tight text-ink">Livraison</h1>
           <p className="text-body text-muted">Bons de livraison</p>
@@ -179,7 +179,7 @@ export default function DeliveryPage() {
         <h2 className="font-semibold text-ink">Préparer une livraison</h2>
         {error && <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>}
         <div className="flex flex-wrap items-center gap-2">
-          <select
+          <select aria-label="Commande à livrer"
             className="min-w-64 rounded-control border border-line px-3 py-2 text-body"
             value={orderId ?? ""}
             onChange={(e) => setOrderId(e.target.value ? Number(e.target.value) : null)}

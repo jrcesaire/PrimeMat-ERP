@@ -76,8 +76,8 @@ export default function DeclarationsPage() {
 
       <Card className="flex flex-wrap items-end gap-3 p-5">
         <div>
-          <label className="mb-1 block text-small text-muted">Période de paie</label>
-          <select
+          <label htmlFor="payroll-declarations-1" className="mb-1 block text-small text-muted">Période de paie</label>
+          <select id="payroll-declarations-1"
             className={inputCls}
             value={periodId ?? ""}
             onChange={(e) => setPeriodId(e.target.value ? Number(e.target.value) : null)}

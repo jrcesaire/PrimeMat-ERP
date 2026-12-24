@@ -46,7 +46,7 @@ const SALE_MODE_LABELS: Record<string, { label: string; cls: string }> = {
 };
 
 const STORAGE_TYPE_BADGES: Record<string, { label: string; cls: string }> = {
-  stockable: { label: "En stock", cls: "bg-success-soft text-success" },
+  stockable: { label: "Produit stocké", cls: "bg-success-soft text-success" },
   on_demand: { label: "Production", cls: "bg-warning-soft text-warning" },
   hybrid: { label: "Stock + Production", cls: "bg-primary-soft text-primary" },
   service: { label: "Service", cls: "bg-subtle text-muted" },
@@ -313,14 +313,14 @@ export default function CataloguePage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-page font-semibold leading-tight text-ink">Catalogue</h1>
           <p className="text-body text-muted">
             Le mode de vente est défini par la catégorie
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <BarcodeScanner
             label="Scanner un produit"
             onScan={handleScanLookup}

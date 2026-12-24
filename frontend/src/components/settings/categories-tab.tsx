@@ -144,20 +144,20 @@ export default function CategoriesTab() {
           </h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="col-span-1 sm:col-span-2">
-              <label className="mb-1 block text-body font-medium text-muted">Nom *</label>
-              <Input placeholder="Ex. Ciments, Ferraillage" value={name} onChange={(e) => setName(e.target.value)} />
+              <label htmlFor="settings-categories-tab-1" className="mb-1 block text-body font-medium text-muted">Nom *</label>
+              <Input id="settings-categories-tab-1" placeholder="Ex. Ciments, Ferraillage" value={name} onChange={(e) => setName(e.target.value)} />
             </div>
             <div>
-              <label className="mb-1 block text-body font-medium text-muted">Code</label>
-              <Input placeholder="Ex. CIM" value={code} onChange={(e) => setCode(e.target.value)} />
+              <label htmlFor="settings-categories-tab-2" className="mb-1 block text-body font-medium text-muted">Code</label>
+              <Input id="settings-categories-tab-2" placeholder="Ex. CIM" value={code} onChange={(e) => setCode(e.target.value)} />
             </div>
             <div className="col-span-1 sm:col-span-2">
-              <label className="mb-1 block text-body font-medium text-muted">Description</label>
-              <Input placeholder="Optionnel" value={description} onChange={(e) => setDescription(e.target.value)} />
+              <label htmlFor="settings-categories-tab-3" className="mb-1 block text-body font-medium text-muted">Description</label>
+              <Input id="settings-categories-tab-3" placeholder="Optionnel" value={description} onChange={(e) => setDescription(e.target.value)} />
             </div>
             <div>
-              <label className="mb-1 block text-body font-medium text-muted">Catégorie parente</label>
-              <select value={parentId ?? ""} onChange={(e) => setParentId(e.target.value ? Number(e.target.value) : null)} className="rounded-control border border-line bg-surface px-3 py-2 text-body">
+              <label htmlFor="settings-categories-tab-4" className="mb-1 block text-body font-medium text-muted">Catégorie parente</label>
+              <select id="settings-categories-tab-4" value={parentId ?? ""} onChange={(e) => setParentId(e.target.value ? Number(e.target.value) : null)} className="rounded-control border border-line bg-surface px-3 py-2 text-body">
                 <option value="">— Aucune (racine) —</option>
                 {parentOptions.map((c) => (
                   <option key={c.id} value={c.id}>{c.name}</option>
@@ -165,8 +165,8 @@ export default function CategoriesTab() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-body font-medium text-muted">Mode de vente</label>
-              <select value={saleMode} onChange={(e) => setSaleMode(e.target.value)} className="rounded-control border border-line bg-surface px-3 py-2 text-body">
+              <label htmlFor="settings-categories-tab-5" className="mb-1 block text-body font-medium text-muted">Mode de vente</label>
+              <select id="settings-categories-tab-5" value={saleMode} onChange={(e) => setSaleMode(e.target.value)} className="rounded-control border border-line bg-surface px-3 py-2 text-body">
                 <option value="unit">À l'unité</option>
                 <option value="length">Au mètre linéaire</option>
                 <option value="dual">Au ml ou à la pièce</option>

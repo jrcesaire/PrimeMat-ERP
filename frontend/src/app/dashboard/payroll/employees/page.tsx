@@ -664,8 +664,8 @@ export default function EmployeesPage() {
 
           <div className="grid max-h-[60vh] gap-4 overflow-y-auto pr-1 sm:grid-cols-2">
             <div>
-              <label className={labelCls}>Matricule</label>
-              <input className={inputCls} placeholder="généré automatiquement"
+              <label htmlFor="payroll-employees-1" className={labelCls}>Matricule</label>
+              <input id="payroll-employees-1" className={inputCls} placeholder="généré automatiquement"
                 value={form.reference}
                 onChange={(e) => set("reference", e.target.value)} />
               <p className="mt-1 text-tiny text-faint">
@@ -674,26 +674,26 @@ export default function EmployeesPage() {
               </p>
             </div>
             <div>
-              <label className={labelCls}>Emploi</label>
-              <input className={inputCls} placeholder="ex. Chef d'équipe"
+              <label htmlFor="payroll-employees-2" className={labelCls}>Emploi</label>
+              <input id="payroll-employees-2" className={inputCls} placeholder="ex. Chef d'équipe"
                 value={form.job_title}
                 onChange={(e) => set("job_title", e.target.value)} />
             </div>
             <div>
-              <label className={labelCls}>Prénom *</label>
-              <input className={inputCls} placeholder="ex. Koffi"
+              <label htmlFor="payroll-employees-3" className={labelCls}>Prénom *</label>
+              <input id="payroll-employees-3" className={inputCls} placeholder="ex. Koffi"
                 value={form.first_name}
                 onChange={(e) => set("first_name", e.target.value)} />
             </div>
             <div>
-              <label className={labelCls}>Nom *</label>
-              <input className={inputCls} placeholder="ex. KOUASSI"
+              <label htmlFor="payroll-employees-4" className={labelCls}>Nom *</label>
+              <input id="payroll-employees-4" className={inputCls} placeholder="ex. KOUASSI"
                 value={form.last_name}
                 onChange={(e) => set("last_name", e.target.value)} />
             </div>
             <div>
-              <label className={labelCls}>Situation familiale</label>
-              <select className={inputCls} value={form.marital_status}
+              <label htmlFor="payroll-employees-5" className={labelCls}>Situation familiale</label>
+              <select id="payroll-employees-5" className={inputCls} value={form.marital_status}
                 onChange={(e) => set("marital_status", e.target.value)}>
                 {MARITAL.map((m) => (
                   <option key={m.value} value={m.value}>{m.label}</option>
@@ -701,10 +701,10 @@ export default function EmployeesPage() {
               </select>
             </div>
             <div>
-              <label className={labelCls}>
+              <label htmlFor="payroll-employees-6" className={labelCls}>
                 Personnes à charge (nombre d&apos;enfants)
               </label>
-              <input className={inputCls} type="number" min={0} placeholder="ex. 2"
+              <input id="payroll-employees-6" className={inputCls} type="number" min={0} placeholder="ex. 2"
                 value={form.dependents}
                 onChange={(e) => set("dependents", e.target.value)} />
               <p className="mt-1 text-tiny text-faint">
@@ -713,14 +713,14 @@ export default function EmployeesPage() {
             </div>
 
             <div>
-              <label className={labelCls}>N° CNPS</label>
-              <input className={inputCls} placeholder="ex. 170002000001"
+              <label htmlFor="payroll-employees-7" className={labelCls}>N° CNPS</label>
+              <input id="payroll-employees-7" className={inputCls} placeholder="ex. 170002000001"
                 value={form.cnps_number}
                 onChange={(e) => set("cnps_number", e.target.value)} />
             </div>
             <div>
-              <label className={labelCls}>Structure de paie *</label>
-              <select className={inputCls} value={form.structure_id}
+              <label htmlFor="payroll-employees-8" className={labelCls}>Structure de paie *</label>
+              <select id="payroll-employees-8" className={inputCls} value={form.structure_id}
                 onChange={(e) => set("structure_id", e.target.value)}>
                 <option value="">— Choisir —</option>
                 {structures.map((s) => (
@@ -732,10 +732,10 @@ export default function EmployeesPage() {
               </p>
             </div>
             <div>
-              <label className={labelCls}>
+              <label htmlFor="payroll-employees-9" className={labelCls}>
                 Salaire de base mensuel (brut, FCFA)
               </label>
-              <input className={inputCls} type="number" min={0} placeholder="ex. 150000"
+              <input id="payroll-employees-9" className={inputCls} type="number" min={0} placeholder="ex. 150000"
                 value={form.wage}
                 onChange={(e) => set("wage", e.target.value)} />
               <p className="mt-1 text-tiny text-faint">
@@ -781,16 +781,16 @@ export default function EmployeesPage() {
 
           <div className="grid max-h-[65vh] gap-4 overflow-y-auto pr-1 sm:grid-cols-2">
             <div>
-              <label className={labelCls}>Matricule</label>
-              <input
+              <label htmlFor="payroll-employees-10" className={labelCls}>Matricule</label>
+              <input id="payroll-employees-10"
                 className={inputCls}
                 value={editForm.reference}
                 onChange={(e) => setEdit("reference", e.target.value)}
               />
             </div>
             <div>
-              <label className={labelCls}>Genre</label>
-              <select
+              <label htmlFor="payroll-employees-11" className={labelCls}>Genre</label>
+              <select id="payroll-employees-11"
                 className={inputCls}
                 value={editForm.gender}
                 onChange={(e) => setEdit("gender", e.target.value)}
@@ -801,24 +801,24 @@ export default function EmployeesPage() {
               </select>
             </div>
             <div>
-              <label className={labelCls}>Prénom *</label>
-              <input
+              <label htmlFor="payroll-employees-12" className={labelCls}>Prénom *</label>
+              <input id="payroll-employees-12"
                 className={inputCls}
                 value={editForm.first_name}
                 onChange={(e) => setEdit("first_name", e.target.value)}
               />
             </div>
             <div>
-              <label className={labelCls}>Nom *</label>
-              <input
+              <label htmlFor="payroll-employees-13" className={labelCls}>Nom *</label>
+              <input id="payroll-employees-13"
                 className={inputCls}
                 value={editForm.last_name}
                 onChange={(e) => setEdit("last_name", e.target.value)}
               />
             </div>
             <div>
-              <label className={labelCls}>Date de naissance</label>
-              <input
+              <label htmlFor="payroll-employees-14" className={labelCls}>Date de naissance</label>
+              <input id="payroll-employees-14"
                 className={inputCls}
                 type="date"
                 value={editForm.birth_date}
@@ -826,8 +826,8 @@ export default function EmployeesPage() {
               />
             </div>
             <div>
-              <label className={labelCls}>Situation familiale</label>
-              <select
+              <label htmlFor="payroll-employees-15" className={labelCls}>Situation familiale</label>
+              <select id="payroll-employees-15"
                 className={inputCls}
                 value={editForm.marital_status}
                 onChange={(e) => setEdit("marital_status", e.target.value)}
@@ -840,8 +840,8 @@ export default function EmployeesPage() {
               </select>
             </div>
             <div>
-              <label className={labelCls}>Personnes à charge</label>
-              <input
+              <label htmlFor="payroll-employees-16" className={labelCls}>Personnes à charge</label>
+              <input id="payroll-employees-16"
                 className={inputCls}
                 type="number"
                 min={0}
@@ -850,8 +850,8 @@ export default function EmployeesPage() {
               />
             </div>
             <div>
-              <label className={labelCls}>Parts fiscales</label>
-              <input
+              <label htmlFor="payroll-employees-17" className={labelCls}>Parts fiscales</label>
+              <input id="payroll-employees-17"
                 className={inputCls}
                 type="number"
                 min={0}
@@ -862,24 +862,24 @@ export default function EmployeesPage() {
               />
             </div>
             <div>
-              <label className={labelCls}>Emploi</label>
-              <input
+              <label htmlFor="payroll-employees-18" className={labelCls}>Emploi</label>
+              <input id="payroll-employees-18"
                 className={inputCls}
                 value={editForm.job_title}
                 onChange={(e) => setEdit("job_title", e.target.value)}
               />
             </div>
             <div>
-              <label className={labelCls}>Service / département</label>
-              <input
+              <label htmlFor="payroll-employees-19" className={labelCls}>Service / département</label>
+              <input id="payroll-employees-19"
                 className={inputCls}
                 value={editForm.department}
                 onChange={(e) => setEdit("department", e.target.value)}
               />
             </div>
             <div>
-              <label className={labelCls}>Date d&apos;embauche</label>
-              <input
+              <label htmlFor="payroll-employees-20" className={labelCls}>Date d&apos;embauche</label>
+              <input id="payroll-employees-20"
                 className={inputCls}
                 type="date"
                 value={editForm.hire_date}
@@ -887,8 +887,8 @@ export default function EmployeesPage() {
               />
             </div>
             <div>
-              <label className={labelCls}>Date de fin</label>
-              <input
+              <label htmlFor="payroll-employees-21" className={labelCls}>Date de fin</label>
+              <input id="payroll-employees-21"
                 className={inputCls}
                 type="date"
                 value={editForm.end_date}
@@ -896,16 +896,16 @@ export default function EmployeesPage() {
               />
             </div>
             <div>
-              <label className={labelCls}>Téléphone</label>
-              <input
+              <label htmlFor="payroll-employees-22" className={labelCls}>Téléphone</label>
+              <input id="payroll-employees-22"
                 className={inputCls}
                 value={editForm.phone}
                 onChange={(e) => setEdit("phone", e.target.value)}
               />
             </div>
             <div>
-              <label className={labelCls}>E-mail</label>
-              <input
+              <label htmlFor="payroll-employees-23" className={labelCls}>E-mail</label>
+              <input id="payroll-employees-23"
                 className={inputCls}
                 type="email"
                 value={editForm.email}
@@ -913,40 +913,40 @@ export default function EmployeesPage() {
               />
             </div>
             <div className="sm:col-span-2">
-              <label className={labelCls}>Adresse</label>
-              <input
+              <label htmlFor="payroll-employees-24" className={labelCls}>Adresse</label>
+              <input id="payroll-employees-24"
                 className={inputCls}
                 value={editForm.address}
                 onChange={(e) => setEdit("address", e.target.value)}
               />
             </div>
             <div>
-              <label className={labelCls}>N° CNPS</label>
-              <input
+              <label htmlFor="payroll-employees-25" className={labelCls}>N° CNPS</label>
+              <input id="payroll-employees-25"
                 className={inputCls}
                 value={editForm.cnps_number}
                 onChange={(e) => setEdit("cnps_number", e.target.value)}
               />
             </div>
             <div>
-              <label className={labelCls}>N° contribuable (NCC)</label>
-              <input
+              <label htmlFor="payroll-employees-26" className={labelCls}>N° contribuable (NCC)</label>
+              <input id="payroll-employees-26"
                 className={inputCls}
                 value={editForm.tax_id}
                 onChange={(e) => setEdit("tax_id", e.target.value)}
               />
             </div>
             <div>
-              <label className={labelCls}>Pièce d&apos;identité</label>
-              <input
+              <label htmlFor="payroll-employees-27" className={labelCls}>Pièce d&apos;identité</label>
+              <input id="payroll-employees-27"
                 className={inputCls}
                 value={editForm.id_number}
                 onChange={(e) => setEdit("id_number", e.target.value)}
               />
             </div>
             <div>
-              <label className={labelCls}>Mode de paiement</label>
-              <input
+              <label htmlFor="payroll-employees-28" className={labelCls}>Mode de paiement</label>
+              <input id="payroll-employees-28"
                 className={inputCls}
                 placeholder="virement, mobile money…"
                 value={editForm.payment_method}
@@ -954,24 +954,24 @@ export default function EmployeesPage() {
               />
             </div>
             <div>
-              <label className={labelCls}>Banque</label>
-              <input
+              <label htmlFor="payroll-employees-29" className={labelCls}>Banque</label>
+              <input id="payroll-employees-29"
                 className={inputCls}
                 value={editForm.bank_name}
                 onChange={(e) => setEdit("bank_name", e.target.value)}
               />
             </div>
             <div>
-              <label className={labelCls}>Compte bancaire</label>
-              <input
+              <label htmlFor="payroll-employees-30" className={labelCls}>Compte bancaire</label>
+              <input id="payroll-employees-30"
                 className={inputCls}
                 value={editForm.bank_account}
                 onChange={(e) => setEdit("bank_account", e.target.value)}
               />
             </div>
             <div>
-              <label className={labelCls}>N° CMU</label>
-              <input
+              <label htmlFor="payroll-employees-31" className={labelCls}>N° CMU</label>
+              <input id="payroll-employees-31"
                 className={inputCls}
                 value={editForm.cmu_number}
                 onChange={(e) => setEdit("cmu_number", e.target.value)}
@@ -998,8 +998,8 @@ export default function EmployeesPage() {
               </label>
             </div>
             <div className="sm:col-span-2">
-              <label className={labelCls}>Notes</label>
-              <textarea
+              <label htmlFor="payroll-employees-32" className={labelCls}>Notes</label>
+              <textarea id="payroll-employees-32"
                 className={`${inputCls} min-h-20`}
                 value={editForm.notes}
                 onChange={(e) => setEdit("notes", e.target.value)}
@@ -1129,10 +1129,10 @@ export default function EmployeesPage() {
               {deletionRequest?.status === "pending" ? (
                 <>
                   <div>
-                    <label className={labelCls}>
+                    <label htmlFor="payroll-employees-33" className={labelCls}>
                       Motif (facultatif pour une validation, recommandé pour un refus)
                     </label>
-                    <textarea
+                    <textarea id="payroll-employees-33"
                       className={`${inputCls} min-h-20`}
                       value={deletionReason}
                       onChange={(e) => setDeletionReason(e.target.value)}
@@ -1180,8 +1180,8 @@ export default function EmployeesPage() {
               ) : (
                 <>
                   <div>
-                    <label className={labelCls}>Motif de la suppression</label>
-                    <textarea
+                    <label htmlFor="payroll-employees-34" className={labelCls}>Motif de la suppression</label>
+                    <textarea id="payroll-employees-34"
                       className={`${inputCls} min-h-20`}
                       value={deletionReason}
                       onChange={(e) => setDeletionReason(e.target.value)}

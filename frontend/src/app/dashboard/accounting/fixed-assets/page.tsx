@@ -228,8 +228,8 @@ export default function FixedAssetsPage() {
             className="grid grid-cols-1 gap-4 md:grid-cols-4"
           >
             <div>
-              <label className="mb-1 block text-small text-muted">Code *</label>
-              <Input
+              <label htmlFor="accounting-fixed-assets-1" className="mb-1 block text-small text-muted">Code *</label>
+              <Input id="accounting-fixed-assets-1"
                 value={form.code}
                 onChange={(e) => setField("code", e.target.value)}
                 placeholder="ex. IMM-2026-001"
@@ -237,10 +237,10 @@ export default function FixedAssetsPage() {
               />
             </div>
             <div className="md:col-span-2">
-              <label className="mb-1 block text-small text-muted">
+              <label htmlFor="accounting-fixed-assets-2" className="mb-1 block text-small text-muted">
                 Libellé *
               </label>
-              <Input
+              <Input id="accounting-fixed-assets-2"
                 value={form.name}
                 onChange={(e) => setField("name", e.target.value)}
                 placeholder="ex. Camion benne 10 t"
@@ -248,10 +248,10 @@ export default function FixedAssetsPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-small text-muted">
+              <label htmlFor="accounting-fixed-assets-3" className="mb-1 block text-small text-muted">
                 Catégorie
               </label>
-              <select
+              <select id="accounting-fixed-assets-3"
                 value={form.category}
                 onChange={(e) => setCategory(e.target.value)}
                 className="h-10 w-full rounded-control border border-line bg-surface px-2 text-body"
@@ -265,10 +265,10 @@ export default function FixedAssetsPage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-small text-muted">
+              <label htmlFor="accounting-fixed-assets-4" className="mb-1 block text-small text-muted">
                 Compte d&apos;immobilisation *
               </label>
-              <Input
+              <Input id="accounting-fixed-assets-4"
                 value={form.asset_account}
                 onChange={(e) => setField("asset_account", e.target.value)}
                 placeholder="245"
@@ -276,10 +276,10 @@ export default function FixedAssetsPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-small text-muted">
+              <label htmlFor="accounting-fixed-assets-5" className="mb-1 block text-small text-muted">
                 Compte d&apos;amortissement
               </label>
-              <Input
+              <Input id="accounting-fixed-assets-5"
                 value={form.depreciation_account}
                 onChange={(e) =>
                   setField("depreciation_account", e.target.value)
@@ -288,18 +288,18 @@ export default function FixedAssetsPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-small text-muted">
+              <label htmlFor="accounting-fixed-assets-6" className="mb-1 block text-small text-muted">
                 Compte de dotation
               </label>
-              <Input
+              <Input id="accounting-fixed-assets-6"
                 value={form.expense_account}
                 onChange={(e) => setField("expense_account", e.target.value)}
                 placeholder="681"
               />
             </div>
             <div>
-              <label className="mb-1 block text-small text-muted">Journal</label>
-              <Input
+              <label htmlFor="accounting-fixed-assets-7" className="mb-1 block text-small text-muted">Journal</label>
+              <Input id="accounting-fixed-assets-7"
                 value={form.journal_code}
                 onChange={(e) => setField("journal_code", e.target.value)}
                 placeholder="OD"
@@ -307,10 +307,10 @@ export default function FixedAssetsPage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-small text-muted">
+              <label htmlFor="accounting-fixed-assets-8" className="mb-1 block text-small text-muted">
                 Date d&apos;acquisition *
               </label>
-              <Input
+              <Input id="accounting-fixed-assets-8"
                 type="date"
                 value={form.acquisition_date}
                 onChange={(e) => setField("acquisition_date", e.target.value)}
@@ -318,20 +318,20 @@ export default function FixedAssetsPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-small text-muted">
+              <label htmlFor="accounting-fixed-assets-9" className="mb-1 block text-small text-muted">
                 Mise en service
               </label>
-              <Input
+              <Input id="accounting-fixed-assets-9"
                 type="date"
                 value={form.in_service_date}
                 onChange={(e) => setField("in_service_date", e.target.value)}
               />
             </div>
             <div>
-              <label className="mb-1 block text-small text-muted">
+              <label htmlFor="accounting-fixed-assets-10" className="mb-1 block text-small text-muted">
                 Valeur d&apos;acquisition *
               </label>
-              <NumberInput
+              <NumberInput id="accounting-fixed-assets-10"
                 min={0}
                 step="0.01"
                 value={form.acquisition_cost}
@@ -341,10 +341,10 @@ export default function FixedAssetsPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-small text-muted">
+              <label htmlFor="accounting-fixed-assets-11" className="mb-1 block text-small text-muted">
                 Valeur résiduelle
               </label>
-              <NumberInput
+              <NumberInput id="accounting-fixed-assets-11"
                 min={0}
                 step="0.01"
                 value={form.residual_value}
@@ -354,10 +354,10 @@ export default function FixedAssetsPage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-small text-muted">
+              <label htmlFor="accounting-fixed-assets-12" className="mb-1 block text-small text-muted">
                 Durée (années) *
               </label>
-              <NumberInput
+              <NumberInput id="accounting-fixed-assets-12"
                 min={1}
                 max={100}
                 value={form.useful_life_years}
@@ -366,8 +366,8 @@ export default function FixedAssetsPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-small text-muted">Méthode</label>
-              <select
+              <label htmlFor="accounting-fixed-assets-13" className="mb-1 block text-small text-muted">Méthode</label>
+              <select id="accounting-fixed-assets-13"
                 value={form.method}
                 onChange={(e) => {
                   const value = e.target.value;
@@ -386,10 +386,10 @@ export default function FixedAssetsPage() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-small text-muted">
+              <label htmlFor="accounting-fixed-assets-14" className="mb-1 block text-small text-muted">
                 Périodicité
               </label>
-              <select
+              <select id="accounting-fixed-assets-14"
                 value={form.periodicity}
                 onChange={(e) => setField("periodicity", e.target.value)}
                 disabled={form.method === "declining"}
@@ -400,8 +400,8 @@ export default function FixedAssetsPage() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-small text-muted">Notes</label>
-              <Input
+              <label htmlFor="accounting-fixed-assets-15" className="mb-1 block text-small text-muted">Notes</label>
+              <Input id="accounting-fixed-assets-15"
                 value={form.notes}
                 onChange={(e) => setField("notes", e.target.value)}
                 placeholder="Facture, fournisseur…"

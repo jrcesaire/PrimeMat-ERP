@@ -122,7 +122,7 @@ export function SalesTab({
               <span className="text-body font-medium text-muted">Conditionnements</span>
               <HelpTip label="Pack, lot, palette… utilisé lors de la vente." />
             </div>
-            <Input
+            <Input aria-label="Conditionnements"
               value={values.packaging}
               disabled={disabled}
               placeholder="Ex : Pack de 6, Palette, Lot…"
@@ -206,7 +206,7 @@ export function SalesTab({
               <span className="text-body font-medium text-muted">Séquence du site web</span>
               <HelpTip label="Ordre d'affichage dans la boutique (calculé automatiquement à la création)." />
             </div>
-            <NumberInput
+            <NumberInput aria-label="Séquence du site web"
               min={0}
               value={values.websiteSequence ?? 0}
               disabled={disabled}
@@ -232,7 +232,7 @@ export function SalesTab({
 
           <div>
             <span className="mb-1 block text-body font-medium text-muted">Ruban</span>
-            <Input
+            <Input aria-label="Ruban"
               value={values.ribbon}
               disabled={disabled}
               placeholder="Ex : Nouveau, Promo…"
@@ -274,7 +274,7 @@ export function SalesTab({
           <p className="mb-2 text-micro font-semibold uppercase tracking-wide text-muted">
             Description e-commerce
           </p>
-          <Textarea
+          <Textarea aria-label="Image principale"
             rows={5}
             value={values.ecommerceDescription}
             disabled={disabled}
@@ -288,7 +288,7 @@ export function SalesTab({
           <p className="mb-2 text-micro font-semibold uppercase tracking-wide text-muted">
             Description du devis
           </p>
-          <Textarea
+          <Textarea aria-label="Cette note est ajoutée aux commandes et aux factures"
             rows={5}
             value={values.quoteDescription}
             disabled={disabled}

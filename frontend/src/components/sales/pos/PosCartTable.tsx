@@ -103,7 +103,7 @@ export function PosCartTable({
 
             {/* Prix unitaire, remise, quantité et suppression */}
             <div
-              className="mt-2 flex items-center justify-between gap-2 pl-[42px]"
+              className="mt-2 flex flex-wrap items-center justify-between gap-1"
               onClick={(event) => event.stopPropagation()}
             >
               <div className="flex items-center gap-1">
@@ -115,7 +115,7 @@ export function PosCartTable({
                   title={
                     line.sell_by_length ? "Prix au mètre linéaire" : "Prix unitaire"
                   }
-                  className="h-7 w-[62px] rounded-chip border border-line bg-surface px-1.5 text-right text-tiny tabular-nums text-ink"
+                  className="h-10 w-[72px] rounded-chip border border-line bg-surface px-1.5 text-right text-tiny tabular-nums text-ink"
                 />
                 <NumberInput
                   min={0}
@@ -124,7 +124,7 @@ export function PosCartTable({
                   onChange={(v) => onDiscount(line.key, v)}
                   aria-label={`Remise en pourcentage — ${line.name}`}
                   title="Remise sur la ligne (%)"
-                  className="h-7 w-[36px] rounded-chip border border-line bg-surface px-1 text-center text-tiny tabular-nums text-ink"
+                  className="h-10 w-[40px] rounded-chip border border-line bg-surface px-1 text-center text-tiny tabular-nums text-ink"
                 />
                 <span className="text-micro text-faint">%</span>
               </div>
@@ -139,7 +139,7 @@ export function PosCartTable({
                       Math.max(0, +(line.quantity - 1).toFixed(3)),
                     )
                   }
-                  className="flex h-7 w-7 items-center justify-center rounded-chip border border-line bg-surface text-muted active:bg-subtle"
+                  className="flex h-10 w-10 items-center justify-center rounded-chip border border-line bg-surface text-muted active:bg-subtle"
                 >
                   <Minus className="h-3.5 w-3.5" />
                 </button>
@@ -149,7 +149,7 @@ export function PosCartTable({
                   value={line.quantity}
                   onChange={(v) => onQuantity(line.key, v)}
                   aria-label={`Quantité — ${line.name}`}
-                  className="h-7 w-[46px] rounded-chip border border-line bg-surface px-1 text-center text-tiny font-semibold tabular-nums text-ink"
+                  className="h-10 w-[46px] rounded-chip border border-line bg-surface px-1 text-center text-tiny font-semibold tabular-nums text-ink"
                 />
                 <button
                   type="button"
@@ -157,7 +157,7 @@ export function PosCartTable({
                   onClick={() =>
                     onQuantity(line.key, +(line.quantity + 1).toFixed(3))
                   }
-                  className="flex h-7 w-7 items-center justify-center rounded-chip border border-line bg-surface text-muted active:bg-subtle"
+                  className="flex h-10 w-10 items-center justify-center rounded-chip border border-line bg-surface text-muted active:bg-subtle"
                 >
                   <Plus className="h-3.5 w-3.5" />
                 </button>
@@ -165,7 +165,7 @@ export function PosCartTable({
                   type="button"
                   aria-label={`Retirer ${line.name} du ticket`}
                   onClick={() => onRemove(line.key)}
-                  className="ml-0.5 flex h-7 w-7 items-center justify-center rounded-chip text-faint hover:bg-danger-soft hover:text-danger"
+                  className="ml-0.5 flex h-10 w-10 items-center justify-center rounded-chip text-faint hover:bg-danger-soft hover:text-danger"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>

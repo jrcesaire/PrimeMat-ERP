@@ -2,7 +2,7 @@
  * Composants Table — briques HTML bas niveau.
  *
  * ⚠️ Ces briques reproduisent **volontairement** le style du tableau unifié
- * (`data-table.tsx`) : en-tête en micro-capitales 10 px, cellule 13 px en `ink`,
+ * (`data-table.tsx`) : en-tête en micro-capitales 12 px, cellule 13 px en `ink`,
  * filet de 1 px, survol discret. Elles restent tolérées le temps de la
  * migration vers `EntityTable` (lot L1), mais ne doivent plus diverger.
  */

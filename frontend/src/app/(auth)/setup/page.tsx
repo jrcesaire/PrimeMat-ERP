@@ -46,7 +46,7 @@ const setupSchema = z
 type SetupForm = z.infer<typeof setupSchema>;
 
 const inputClass =
-  "w-full rounded-control border border-line bg-surface px-3 py-2.5 text-body text-ink outline-none transition-colors placeholder:text-ghost focus:border-primary";
+  "w-full rounded-control border border-line bg-surface px-3 py-2.5 text-body text-ink outline-none transition-colors placeholder:text-faint focus:border-primary";
 
 export default function SetupPage() {
   const { data: status, isLoading } = useSetupStatus();

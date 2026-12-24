@@ -58,7 +58,7 @@ export function PricesTab({
               values.priceLines.map((line, index) => (
                 <tr key={index}>
                   <td className="px-3 py-2">
-                    <Input
+                    <Input aria-label="Prix public, Grossiste, Promo"
                       value={line.label}
                       disabled={disabled}
                       placeholder="Prix public, Grossiste, Promo…"
@@ -66,7 +66,7 @@ export function PricesTab({
                     />
                   </td>
                   <td className="px-3 py-2">
-                    <NumberInput
+                    <NumberInput aria-label="Prix unitaire"
                       min={0}
                       value={line.price}
                       disabled={disabled}
@@ -75,7 +75,7 @@ export function PricesTab({
                     />
                   </td>
                   <td className="px-3 py-2">
-                    <NumberInput
+                    <NumberInput aria-label="Quantité minimale"
                       min={1}
                       value={line.minQuantity}
                       disabled={disabled}

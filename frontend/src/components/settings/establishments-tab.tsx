@@ -304,10 +304,10 @@ export function EstablishmentsTab({
           </h2>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-small font-medium text-ink">
+              <label htmlFor="settings-establishments-tab-1" className="mb-1 block text-small font-medium text-ink">
                 Nom *
               </label>
-              <Input
+              <Input id="settings-establishments-tab-1"
                 value={draft.name}
                 invalid={Boolean(errors.name)}
                 placeholder="Yopougon"
@@ -320,10 +320,10 @@ export function EstablishmentsTab({
               )}
             </div>
             <div>
-              <label className="mb-1 block text-small font-medium text-ink">
+              <label htmlFor="settings-establishments-tab-2" className="mb-1 block text-small font-medium text-ink">
                 Code
               </label>
-              <Input
+              <Input id="settings-establishments-tab-2"
                 value={draft.code}
                 invalid={Boolean(errors.code)}
                 placeholder="AG-02"
@@ -336,10 +336,10 @@ export function EstablishmentsTab({
               )}
             </div>
             <div>
-              <label className="mb-1 block text-small font-medium text-ink">
+              <label htmlFor="settings-establishments-tab-3" className="mb-1 block text-small font-medium text-ink">
                 Code numérotation *
               </label>
-              <Input
+              <Input id="settings-establishments-tab-3"
                 value={draft.short_code}
                 invalid={Boolean(errors.short_code)}
                 placeholder="YOP"
@@ -358,10 +358,10 @@ export function EstablishmentsTab({
               )}
             </div>
             <div>
-              <label className="mb-1 block text-small font-medium text-ink">
+              <label htmlFor="settings-establishments-tab-4" className="mb-1 block text-small font-medium text-ink">
                 Ville
               </label>
-              <Input
+              <Input id="settings-establishments-tab-4"
                 value={draft.city}
                 placeholder="Abidjan"
                 onChange={(event) =>
@@ -370,10 +370,10 @@ export function EstablishmentsTab({
               />
             </div>
             <div>
-              <label className="mb-1 block text-small font-medium text-ink">
+              <label htmlFor="settings-establishments-tab-5" className="mb-1 block text-small font-medium text-ink">
                 Téléphone
               </label>
-              <Input
+              <Input id="settings-establishments-tab-5"
                 value={draft.phone}
                 placeholder="+225 01 02 03 04"
                 onChange={(event) =>
@@ -382,10 +382,10 @@ export function EstablishmentsTab({
               />
             </div>
             <div>
-              <label className="mb-1 block text-small font-medium text-ink">
+              <label htmlFor="settings-establishments-tab-6" className="mb-1 block text-small font-medium text-ink">
                 E-mail
               </label>
-              <Input
+              <Input id="settings-establishments-tab-6"
                 type="email"
                 value={draft.email}
                 invalid={Boolean(errors.email)}

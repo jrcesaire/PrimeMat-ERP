@@ -66,8 +66,8 @@ export default function AnnualDeclarationsPage() {
 
       <div className="flex flex-wrap items-end gap-3">
         <div>
-          <label className="mb-1 block text-small text-muted">Exercice</label>
-          <input
+          <label htmlFor="payroll-declarations-annual-1" className="mb-1 block text-small text-muted">Exercice</label>
+          <input id="payroll-declarations-annual-1"
             className={inputCls}
             type="number"
             value={year}

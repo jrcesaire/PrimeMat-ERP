@@ -304,17 +304,17 @@ export function PosSessionsManager({ onBack }: Props) {
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label>Solde initial (FCFA)</Label>
-                  <Input name="initial_balance" type="number" step="0.01" min="0" defaultValue="0" required />
+                  <Label htmlFor="sales-pos-possessionsmanager-1">Solde initial (FCFA)</Label>
+                  <Input id="sales-pos-possessionsmanager-1" name="initial_balance" type="number" step="0.01" min="0" defaultValue="0" required />
                 </div>
                 <div className="space-y-2">
-                  <Label>Ouvert par</Label>
-                  <Input disabled defaultValue="Utilisateur courant" />
+                  <Label htmlFor="sales-pos-possessionsmanager-2">Ouvert par</Label>
+                  <Input id="sales-pos-possessionsmanager-2" disabled defaultValue="Utilisateur courant" />
                 </div>
               </div>
               <div className="space-y-2">
-                <Label>Notes (optionnel)</Label>
-                <Input name="notes" placeholder="Ex. : Fonds de caisse du matin" />
+                <Label htmlFor="sales-pos-possessionsmanager-3">Notes (optionnel)</Label>
+                <Input id="sales-pos-possessionsmanager-3" name="notes" placeholder="Ex. : Fonds de caisse du matin" />
               </div>
             </div>
             <DialogFooter>
@@ -346,12 +346,12 @@ export function PosSessionsManager({ onBack }: Props) {
           }}>
             <div className="space-y-4">
               <div className="space-y-2">
-                <Label>Solde final (FCFA)</Label>
-                <Input name="closing_balance" type="number" step="0.01" min="0" required />
+                <Label htmlFor="sales-pos-possessionsmanager-4">Solde final (FCFA)</Label>
+                <Input id="sales-pos-possessionsmanager-4" name="closing_balance" type="number" step="0.01" min="0" required />
               </div>
               <div className="space-y-2">
-                <Label>Notes (optionnel)</Label>
-                <Input name="notes" placeholder="Ex. : Écart de caisse constaté" />
+                <Label htmlFor="sales-pos-possessionsmanager-5">Notes (optionnel)</Label>
+                <Input id="sales-pos-possessionsmanager-5" name="notes" placeholder="Ex. : Écart de caisse constaté" />
               </div>
               {activeSession && (
                 <div className="space-y-1 p-3 rounded bg-subtle border border-line">
@@ -383,8 +383,8 @@ export function PosSessionsManager({ onBack }: Props) {
           }}>
             <div className="space-y-4">
               <div className="space-y-2">
-                <Label>Notes</Label>
-                <Input name="notes" defaultValue={sessionToUpdate?.notes ?? ""} placeholder="Ajouter une note sur cette session…" />
+                <Label htmlFor="sales-pos-possessionsmanager-6">Notes</Label>
+                <Input id="sales-pos-possessionsmanager-6" name="notes" defaultValue={sessionToUpdate?.notes ?? ""} placeholder="Ajouter une note sur cette session…" />
               </div>
             </div>
             <DialogFooter>

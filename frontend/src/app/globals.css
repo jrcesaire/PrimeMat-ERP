@@ -16,15 +16,18 @@
    --------------------------------------------------------------------------- */
 :root {
   /* Palette par défaut = celle de la maquette « GEA ERP ». */
-  --primary-hue: 250 62% 58%;    /* Violet #6852D6 */
-  --secondary-hue: 164 61% 33%;  /* Vert  #21876B */
-  --accent-hue: 33 56% 43%;      /* Ocre  #AA7330 */
+  --primary-hue: 250 62% 57%;    /* Violet */
+  --secondary-hue: 164 61% 29%;  /* Vert */
+  --accent-hue: 33 56% 36%;      /* Ocre */
 
-  /* Neutres — thème clair */
+  /* Neutres — thème clair.
+     `muted` et `faint` atteignent 4,5:1 sur tous les fonds clairs, y compris
+     `subtle` et `neutral-soft` (WCAG 1.4.3). `ghost` est réservé au décor
+     (barres de défilement) : jamais pour du texte. */
   --ink: 237 24% 19%;            /* #25263D — texte principal */
-  --muted: 234 8% 49%;           /* #737588 — texte secondaire */
-  --faint: 234 8% 56%;           /* #858797 — texte tertiaire */
-  --ghost: 235 9% 73%;           /* #B3B4C0 — placeholder / désactivé */
+  --muted: 234 8% 40%;           /* texte secondaire */
+  --faint: 234 8% 44%;           /* texte tertiaire */
+  --ghost: 235 9% 73%;           /* #B3B4C0 — décor uniquement */
   --line: 233 21% 94%;           /* #EBECF2 — bordures et séparateurs */
   --canvas: 225 29% 97%;         /* #F6F7FA — fond de page */
   --surface: 0 0% 100%;          /* #FFFFFF — cartes et panneaux */
@@ -32,13 +35,13 @@
   --neutral-soft: 232 20% 94%;   /* #EAEBF1 — pastille neutre (compteurs) */
 
   /* États */
-  --success: 164 61% 33%;        /* #21876B */
+  --success: 164 61% 29%;
   --success-soft: 149 40% 94%;   /* #EAF6F0 */
-  --warning: 33 56% 43%;         /* #AA7330 */
+  --warning: 33 56% 36%;
   --warning-soft: 37 100% 95%;   /* #FFF4E3 */
   --info: 214 90% 46%;           /* #1D6FE8 — information, lien, mise en avant */
   --info-soft: 214 95% 95%;      /* #EAF2FE */
-  --danger: 10 45% 54%;          /* #BE6654 */
+  --danger: 10 45% 45%;
   --danger-soft: 10 60% 96%;
 
   /* -------------------------------------------------------------------------
@@ -161,6 +164,50 @@ th {
   font-weight: 600;
 }
 
+/* Tableaux sur écran étroit.
+   Leurs cartes masquent ce qui dépasse (coins arrondis) : les dernières
+   colonnes et les actions devenaient inaccessibles. Le tableau garde ici une
+   largeur lisible et défile dans son propre cadre. */
+.app-main div:has(> table) {
+  /* `relative` : les libellés réservés aux lecteurs d'écran, en position
+     absolue, restent dans le cadre au lieu d'élargir la page. */
+  position: relative;
+  overflow-x: auto;
+}
+@media (max-width: 767px) {
+  .app-main table:has(th:nth-child(4)) {
+    min-width: 40rem;
+  }
+}
+
+/* Un `fieldset` refuse par défaut de passer sous la largeur de son contenu :
+   un tableau y élargissait toute la page. */
+fieldset {
+  min-width: 0;
+}
+
+/* Cases à cocher et boutons radio : 13 px par défaut, trop petit. */
+input[type="checkbox"],
+input[type="radio"] {
+  width: 1.125rem;
+  height: 1.125rem;
+  accent-color: hsl(var(--primary-hue));
+}
+
+/* Réduction des animations demandée par le système (WCAG 2.3.3).
+   `:not(#_)` élève la spécificité au-dessus des classes utilitaires, sans
+   `!important`. */
+@media (prefers-reduced-motion: reduce) {
+  *:not(#_),
+  *:not(#_)::before,
+  *:not(#_)::after {
+    animation-duration: 0.01ms;
+    animation-iteration-count: 1;
+    transition-duration: 0.01ms;
+    scroll-behavior: auto;
+  }
+}
+
 /* Scrollbar personnalisée */
 ::-webkit-scrollbar {
   width: 8px;
@@ -188,7 +235,7 @@ th {
      (`bg-surface`, `text-ink`, `border-line`…) basculent automatiquement. */
   --ink: 220 22% 93%;
   --muted: 220 12% 66%;
-  --faint: 220 11% 58%;
+  --faint: 220 11% 64%;
   --ghost: 220 10% 45%;
   --line: 220 18% 24%;
   --canvas: 222 40% 9%;

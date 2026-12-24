@@ -162,24 +162,24 @@ export function UnitsTab() {
         <Card className="space-y-3 p-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
-              <label className="mb-1 block text-body font-medium text-muted">Nom *</label>
-              <Input
+              <label htmlFor="settings-units-tab-1" className="mb-1 block text-body font-medium text-muted">Nom *</label>
+              <Input id="settings-units-tab-1"
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 placeholder="Ex : Sac"
               />
             </div>
             <div>
-              <label className="mb-1 block text-body font-medium text-muted">Code *</label>
-              <Input
+              <label htmlFor="settings-units-tab-2" className="mb-1 block text-body font-medium text-muted">Code *</label>
+              <Input id="settings-units-tab-2"
                 value={code}
                 onChange={(event) => setCode(event.target.value.toUpperCase())}
                 placeholder="Ex : SAC"
               />
             </div>
             <div>
-              <label className="mb-1 block text-body font-medium text-muted">Symbole</label>
-              <Input
+              <label htmlFor="settings-units-tab-3" className="mb-1 block text-body font-medium text-muted">Symbole</label>
+              <Input id="settings-units-tab-3"
                 value={symbol}
                 onChange={(event) => setSymbol(event.target.value)}
                 placeholder="Ex : sac"
@@ -227,7 +227,7 @@ export function UnitsTab() {
                   <tr key={unit.id} className="align-middle hover:bg-subtle">
                     <td className="px-4 py-2.5">
                       {editing ? (
-                        <Input
+                        <Input aria-label="Nom"
                           className="h-8 w-36"
                           value={editName}
                           autoFocus
@@ -239,7 +239,7 @@ export function UnitsTab() {
                     </td>
                     <td className="px-4 py-2.5">
                       {editing ? (
-                        <Input
+                        <Input aria-label="Code"
                           className="h-8 w-24 font-mono"
                           value={editCode}
                           onChange={(event) => setEditCode(event.target.value.toUpperCase())}
@@ -250,7 +250,7 @@ export function UnitsTab() {
                     </td>
                     <td className="px-4 py-2.5">
                       {editing ? (
-                        <Input
+                        <Input aria-label="Symbole"
                           className="h-8 w-24"
                           value={editSymbol}
                           onChange={(event) => setEditSymbol(event.target.value)}

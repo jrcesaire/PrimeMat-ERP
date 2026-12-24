@@ -35,7 +35,7 @@ export function RecentOrders() {
         <h2 className="text-title font-semibold text-ink">Dernières commandes</h2>
         <Link
           href="/dashboard/sales/orders"
-          className="text-body font-medium text-primary hover:underline"
+          className="py-1 text-body font-medium text-primary hover:underline"
         >
           Voir toutes →
         </Link>

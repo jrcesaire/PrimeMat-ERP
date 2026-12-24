@@ -210,8 +210,8 @@ export default function VATPage() {
           </div>
           <div className="flex flex-wrap items-end gap-2">
             <div>
-              <label className="mb-1 block text-small text-muted">Du</label>
-              <Input
+              <label htmlFor="accounting-vat-1" className="mb-1 block text-small text-muted">Du</label>
+              <Input id="accounting-vat-1"
                 type="date"
                 value={periodStart}
                 onChange={(e) => setPeriodStart(e.target.value)}
@@ -219,8 +219,8 @@ export default function VATPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-small text-muted">Au</label>
-              <Input
+              <label htmlFor="accounting-vat-2" className="mb-1 block text-small text-muted">Au</label>
+              <Input id="accounting-vat-2"
                 type="date"
                 value={periodEnd}
                 onChange={(e) => setPeriodEnd(e.target.value)}

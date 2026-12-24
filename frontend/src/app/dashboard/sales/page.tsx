@@ -13,7 +13,6 @@ import {
   Plus,
   FileText,
   ShoppingCart,
-  CheckCircle2,
   Printer,
   Pencil,
   ReceiptText,
@@ -27,6 +26,7 @@ import {
   Upload,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { RowActions } from "@/components/shared/row-actions";
 import { Button } from "@/components/ui/button";
 import { ImportDialog } from "@/components/shared/import-dialog";
 import { ExportButton } from "@/components/shared/export-button";
@@ -40,6 +40,7 @@ import {
 import {
   useQuotesPage,
   useOrdersPage,
+  useConfirmOrder,
   useConfirmQuote,
   useDeleteQuote,
   useDeleteOrder,
@@ -80,6 +81,7 @@ export default function SalesPage() {
   const [tab, setTab] = useState<SalesTab>(tabFromPath(pathname));
   const [importOpen, setImportOpen] = useState(false);
   const confirmQuote = useConfirmQuote();
+  const confirmOrder = useConfirmOrder();
   const deleteQuote = useDeleteQuote();
   const quoteBackToDraft = useQuoteBackToDraft();
   const deleteOrder = useDeleteOrder();
@@ -95,6 +97,11 @@ export default function SalesPage() {
   const { data: existingInvoices = [] } = useOrderInvoices(invoiceFor?.id);
   const remainingFor = (order: SalesOrder) =>
     Math.max(order.amount_total - (order.invoiced_total ?? 0), 0);
+  /** Facturable : ni annulée, ni retournée, ni vente comptoir, avec un reste. */
+  const canInvoiceOrder = (order: SalesOrder) =>
+    !["cancelled", "returned"].includes(order.status) &&
+    order.fulfillment_mode !== "pos" &&
+    remainingFor(order) > 0;
 
   const handleCreateInvoice = async (p: {
     mode: "full" | "down_payment_percent" | "down_payment_fixed";
@@ -209,6 +216,17 @@ export default function SalesPage() {
       const detail =
         (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
       alert(detail || "Erreur lors de la confirmation du devis");
+    }
+  };
+
+  const handleConfirmOrder = async (orderId: number) => {
+    try {
+      await withCreditOverride((creditOverride) =>
+        confirmOrder.mutateAsync({ orderId, creditOverride }),
+      );
+    } catch (err: unknown) {
+      if (err instanceof CreditOverrideDeclined) return;
+      alert(handleApiError(err).message);
     }
   };
 
@@ -343,12 +361,12 @@ export default function SalesPage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-page font-semibold leading-tight text-ink">Ventes</h1>
           <p className="text-body text-muted">Devis et commandes clients</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <ExportButton
             key={tab}
             endpoint={
@@ -416,6 +434,7 @@ export default function SalesPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Rechercher : référence, client, téléphone…"
+            aria-label="Rechercher par référence, client ou téléphone"
             className="h-9 w-full rounded-control border border-line bg-surface pl-9 pr-8 text-body focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
           />
           {search && (
@@ -543,7 +562,9 @@ export default function SalesPage() {
                   <th className="px-4 py-3">Date</th>
                   <th className="px-4 py-3">Statut</th>
                   <th className="px-4 py-3 text-right">Total</th>
-                  <th className="px-4 py-3"></th>
+                  <th className="px-4 py-3">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -553,7 +574,8 @@ export default function SalesPage() {
                     onClick={() => router.push(`/dashboard/sales/quotes/new?id=${q.id}`)}
                     className="cursor-pointer border-b border-line hover:bg-subtle"
                   >
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-1" onClick={(e) => e.stopPropagation()}>
+                      <label className="-ml-2 flex h-9 w-9 cursor-pointer items-center justify-center">
                       <input
                         type="checkbox"
                         aria-label={`Sélectionner ${q.reference}`}
@@ -567,10 +589,11 @@ export default function SalesPage() {
                         }}
                         onClick={(e) => e.stopPropagation()}
                       />
+                      </label>
                     </td>
                     <td className="px-4 py-3">
                       <button
-                        className="font-medium text-ink hover:text-primary hover:underline"
+                        className="-my-1 whitespace-nowrap py-1 font-medium text-ink hover:text-primary hover:underline"
                         title="Ouvrir le devis"
                         onClick={(e) => {
                           e.stopPropagation();
@@ -595,109 +618,72 @@ export default function SalesPage() {
                     <td className="px-4 py-3 text-right font-semibold">
                       {formatCurrency(q.amount_total)}
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-4 py-2 text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1">
-                        {(() => {
-                          const isDraft = q.status === "draft";
-                          return (
-                            <>
-                              <IconAction
-                                title={
-                                  isDraft
-                                    ? `Confirmer le devis ${q.reference}`
-                                    : `Devis ${q.reference} déjà confirmé`
-                                }
-                                disabled={!isDraft || confirmQuote.isPending}
-                                className={
-                                  isDraft
-                                    ? "text-success hover:bg-success-soft"
-                                    : "text-faint"
-                                }
-                                onClick={() => handleConfirm(q.id)}
-                              >
-                                <CheckCircle2 className="h-4 w-4" />
-                              </IconAction>
-                              <IconAction
-                                title={
-                                  q.status === "confirmed"
-                                    ? `Créer / voir la facture du devis ${q.reference}`
-                                    : "La facturation nécessite un devis confirmé"
-                                }
-                                disabled={
-                                  q.status !== "confirmed" ||
-                                  createInvoiceFromQuote.isPending
-                                }
-                                className={
-                                  q.status === "confirmed"
-                                    ? "text-success hover:bg-success-soft"
-                                    : "text-faint"
-                                }
-                                onClick={() => handleQuoteInvoice(q.id)}
-                              >
-                                <ReceiptText className="h-4 w-4" />
-                              </IconAction>
-                              <IconAction
-                                title={
-                                  isDraft
-                                    ? `Modifier le devis ${q.reference}`
-                                    : "Seul un devis brouillon peut être modifié"
-                                }
-                                disabled={!isDraft}
-                                className={
-                                  isDraft
-                                    ? "text-info hover:bg-info-soft"
-                                    : "text-faint"
-                                }
-                                onClick={() =>
-                                  router.push(`/dashboard/sales/quotes/new?id=${q.id}`)
-                                }
-                              >
-                                <Pencil className="h-4 w-4" />
-                              </IconAction>
-                              <IconAction
-                                title={
-                                  isDraft
-                                    ? `Supprimer le devis ${q.reference}`
-                                    : "Seul un devis brouillon peut être supprimé"
-                                }
-                                disabled={!isDraft || deleteQuote.isPending}
-                                className={
-                                  isDraft
-                                    ? "text-danger hover:bg-danger-soft"
-                                    : "text-faint"
-                                }
-                                onClick={() => handleDelete(q.id, q.reference)}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </IconAction>
-                              <IconAction
-                                title={
-                                  q.status === "confirmed"
-                                    ? `Remettre le devis ${q.reference} au brouillon`
-                                    : "Seul un devis confirmé peut être remis au brouillon"
-                                }
-                                disabled={q.status !== "confirmed" || quoteBackToDraft.isPending}
-                                className={
-                                  q.status === "confirmed"
-                                    ? "text-warning hover:bg-warning-soft"
-                                    : "text-faint"
-                                }
-                                onClick={() => handleQuoteBackToDraft(q.id, q.reference)}
-                              >
-                                <Undo2 className="h-4 w-4" />
-                              </IconAction>
-                            </>
-                          );
-                        })()}
-                        <IconAction
-                          title={`Imprimer le devis ${q.reference} (PDF)`}
-                          className="text-muted hover:bg-subtle"
-                          onClick={() => printQuote(q.id).catch(() =>
-                            alert("Impossible de générer le PDF du devis.")
-                          )}
-                        >
-                          <Printer className="h-4 w-4" />
-                        </IconAction>
+                        {q.status === "draft" && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={confirmQuote.isPending}
+                            aria-label={`Confirmer le devis ${q.reference}`}
+                            onClick={() => handleConfirm(q.id)}
+                          >
+                            Confirmer
+                          </Button>
+                        )}
+                        {q.status === "confirmed" && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={createInvoiceFromQuote.isPending}
+                            aria-label={`Facturer le devis ${q.reference}`}
+                            onClick={() => handleQuoteInvoice(q.id)}
+                          >
+                            Facturer
+                          </Button>
+                        )}
+                        <RowActions
+                          label={`Actions pour le devis ${q.reference}`}
+                          actions={[
+                            {
+                              key: "open",
+                              label: q.status === "draft" ? "Modifier" : "Voir le devis",
+                              icon:
+                                q.status === "draft" ? (
+                                  <Pencil className="h-4 w-4" />
+                                ) : (
+                                  <Eye className="h-4 w-4" />
+                                ),
+                              onSelect: () =>
+                                router.push(`/dashboard/sales/quotes/new?id=${q.id}`),
+                            },
+                            {
+                              key: "print",
+                              label: "Imprimer / PDF",
+                              icon: <Printer className="h-4 w-4" />,
+                              onSelect: () =>
+                                printQuote(q.id).catch(() =>
+                                  alert("Impossible de générer le PDF du devis."),
+                                ),
+                            },
+                            {
+                              key: "draft",
+                              label: "Remettre au brouillon",
+                              icon: <Undo2 className="h-4 w-4" />,
+                              hidden: q.status !== "confirmed",
+                              onSelect: () => handleQuoteBackToDraft(q.id, q.reference),
+                            },
+                            {
+                              key: "delete",
+                              label: "Supprimer",
+                              icon: <Trash2 className="h-4 w-4" />,
+                              danger: true,
+                              separatorBefore: true,
+                              hidden: q.status !== "draft",
+                              onSelect: () => handleDelete(q.id, q.reference),
+                            },
+                          ]}
+                        />
                       </div>
                     </td>
                   </tr>
@@ -758,7 +744,9 @@ export default function SalesPage() {
                   <th className="px-4 py-3">Statut</th>
                   <th className="px-4 py-3 text-right">Total</th>
                   <th className="px-4 py-3 text-right">Payé</th>
-                  <th className="px-4 py-3"></th>
+                  <th className="px-4 py-3">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -768,7 +756,8 @@ export default function SalesPage() {
                     onClick={() => router.push(`/dashboard/sales/quotes/new?orderId=${o.id}`)}
                     className="cursor-pointer border-b border-line hover:bg-subtle"
                   >
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-1" onClick={(e) => e.stopPropagation()}>
+                      <label className="-ml-2 flex h-9 w-9 cursor-pointer items-center justify-center">
                       <input
                         type="checkbox"
                         aria-label={`Sélectionner ${o.reference}`}
@@ -782,10 +771,11 @@ export default function SalesPage() {
                         }}
                         onClick={(e) => e.stopPropagation()}
                       />
+                      </label>
                     </td>
                     <td className="px-4 py-3">
                       <button
-                        className="font-medium text-ink hover:text-primary hover:underline"
+                        className="-my-1 whitespace-nowrap py-1 font-medium text-ink hover:text-primary hover:underline"
                         title="Ouvrir la commande"
                         onClick={(e) => {
                           e.stopPropagation();
@@ -822,141 +812,82 @@ export default function SalesPage() {
                     <td className="px-4 py-3 text-right text-muted">
                       {formatCurrency(o.paid_amount)}
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-4 py-2 text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1">
-                        {(() => {
-                          const isDraft = o.status === "draft";
-                          const isConfirmed =
-                            o.status === "confirmed" && o.fulfillment_mode !== "pos";
-                          // Une commande reste facturable hors annulation /
-                          // retour (même règle que le backend et l'écran
-                          // Facturation) : une commande issue d'un devis
-                          // confirmé est encore en brouillon.
-                          const canInvoice =
-                            !["cancelled", "returned"].includes(o.status) &&
-                            o.fulfillment_mode !== "pos";
-                          return (
-                            <>
-                              <IconAction
-                                title={
-                                  isDraft
-                                    ? `Confirmer la commande ${o.reference}`
-                                    : `Commande ${o.reference} déjà confirmée`
-                                }
-                                disabled={!isDraft}
-                                className={
-                                  isDraft
-                                    ? "text-success hover:bg-success-soft"
-                                    : "text-faint"
-                                }
-                                onClick={() => handleConfirm(o.id)}
-                              >
-                                <CheckCircle2 className="h-4 w-4" />
-                              </IconAction>
-                              <IconAction
-                                title={
-                                  isDraft
-                                    ? `Modifier la commande ${o.reference}`
-                                    : "Seule une commande brouillon peut être modifiée"
-                                }
-                                disabled={!isDraft}
-                                className={
-                                  isDraft
-                                    ? "text-info hover:bg-info-soft"
-                                    : "text-faint"
-                                }
-                                onClick={() =>
-                                  router.push(`/dashboard/sales/quotes/new?orderId=${o.id}`)
-                                }
-                              >
-                                <Pencil className="h-4 w-4" />
-                              </IconAction>
-                              <IconAction
-                                title={
-                                  isDraft
-                                    ? `Supprimer la commande ${o.reference}`
-                                    : "Seule une commande brouillon peut être supprimée"
-                                }
-                                disabled={!isDraft || deleteOrder.isPending}
-                                className={
-                                  isDraft
-                                    ? "text-danger hover:bg-danger-soft"
-                                    : "text-faint"
-                                }
-                                onClick={() => handleDeleteOrder(o.id, o.reference)}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </IconAction>
-                              <IconAction
-                                title={
-                                  isConfirmed
-                                    ? `Voir / imprimer le bon de commande ${o.reference}`
-                                    : "Le bon de commande n'est disponible qu'une fois confirmé"
-                                }
-                                disabled={!isConfirmed}
-                                className={
-                                  isConfirmed
-                                    ? "text-info hover:bg-info-soft"
-                                    : "text-faint"
-                                }
-                                onClick={() => printOrder(o.id).catch(() =>
-                                  alert("Impossible de générer le bon de commande.")
-                                )}
-                              >
-                                <Eye className="h-4 w-4" />
-                              </IconAction>
-                              <IconAction
-                                title={
-                                  isConfirmed
-                                    ? `Remettre la commande ${o.reference} au brouillon`
-                                    : "Seule une commande confirmée peut être remise au brouillon"
-                                }
-                                disabled={!isConfirmed || orderBackToDraft.isPending}
-                                className={
-                                  isConfirmed
-                                    ? "text-warning hover:bg-warning-soft"
-                                    : "text-faint"
-                                }
-                                onClick={() => handleBackToDraft(o.id, o.reference)}
-                              >
-                                <Undo2 className="h-4 w-4" />
-                              </IconAction>
-                              <IconAction
-                                title={
-                                  canInvoice
-                                    ? remainingFor(o) > 0
-                                      ? `Créer une facture pour ${o.reference}`
-                                      : `${o.reference} déjà entièrement facturée`
-                                    : "Commande annulée : facturation impossible"
-                                }
-                                disabled={
-                                  !canInvoice || remainingFor(o) <= 0
-                                }
-                                className={
-                                  canInvoice && remainingFor(o) > 0
-                                    ? "text-success hover:bg-success-soft"
-                                    : "text-faint"
-                                }
-                                onClick={() => setInvoiceFor(o)}
-                              >
-                                <ReceiptText className="h-4 w-4" />
-                              </IconAction>
-                              <IconAction
-                                title={
-                                  o.fulfillment_mode === "pos"
-                                    ? `Imprimer le ticket ${o.reference}`
-                                    : `Imprimer la facture de ${o.reference}`
-                                }
-                                className="text-muted hover:bg-subtle"
-                                onClick={() => printOrder(o.id).catch(() =>
-                                  alert("Impossible de générer le PDF de la commande.")
-                                )}
-                              >
-                                <Printer className="h-4 w-4" />
-                              </IconAction>
-                            </>
-                          );
-                        })()}
+                        {o.status === "draft" ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={confirmOrder.isPending}
+                            aria-label={`Confirmer la commande ${o.reference}`}
+                            onClick={() => handleConfirmOrder(o.id)}
+                          >
+                            Confirmer
+                          </Button>
+                        ) : (
+                          canInvoiceOrder(o) && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              aria-label={`Facturer la commande ${o.reference}`}
+                              onClick={() => setInvoiceFor(o)}
+                            >
+                              Facturer
+                            </Button>
+                          )
+                        )}
+                        <RowActions
+                          label={`Actions pour la commande ${o.reference}`}
+                          actions={[
+                            {
+                              key: "open",
+                              label: o.status === "draft" ? "Modifier" : "Voir la commande",
+                              icon:
+                                o.status === "draft" ? (
+                                  <Pencil className="h-4 w-4" />
+                                ) : (
+                                  <Eye className="h-4 w-4" />
+                                ),
+                              onSelect: () =>
+                                router.push(`/dashboard/sales/quotes/new?orderId=${o.id}`),
+                            },
+                            {
+                              // Une commande en brouillon reste facturable, mais
+                              // la confirmer d'abord est le parcours normal.
+                              key: "invoice",
+                              label: "Créer une facture",
+                              icon: <ReceiptText className="h-4 w-4" />,
+                              hidden: o.status !== "draft" || !canInvoiceOrder(o),
+                              onSelect: () => setInvoiceFor(o),
+                            },
+                            {
+                              key: "print",
+                              label: "Imprimer / PDF",
+                              icon: <Printer className="h-4 w-4" />,
+                              onSelect: () =>
+                                printOrder(o.id).catch(() =>
+                                  alert("Impossible de générer le PDF de la commande."),
+                                ),
+                            },
+                            {
+                              key: "draft",
+                              label: "Remettre au brouillon",
+                              icon: <Undo2 className="h-4 w-4" />,
+                              hidden:
+                                o.status !== "confirmed" || o.fulfillment_mode === "pos",
+                              onSelect: () => handleBackToDraft(o.id, o.reference),
+                            },
+                            {
+                              key: "delete",
+                              label: "Supprimer",
+                              icon: <Trash2 className="h-4 w-4" />,
+                              danger: true,
+                              separatorBefore: true,
+                              hidden: o.status !== "draft",
+                              onSelect: () => handleDeleteOrder(o.id, o.reference),
+                            },
+                          ]}
+                        />
                       </div>
                     </td>
                   </tr>
@@ -1094,10 +1025,10 @@ function CreateInvoiceDialog({
 
         {mode !== "full" && (
           <div className="mt-3">
-            <label className="text-small font-medium text-muted">
+            <label htmlFor="sales-1" className="text-small font-medium text-muted">
               {mode === "down_payment_percent" ? "Pourcentage (%)" : "Montant"}
             </label>
-            <NumberInput
+            <NumberInput id="sales-1"
               min="0"
               step="any"
               value={value}
@@ -1113,10 +1044,10 @@ function CreateInvoiceDialog({
         )}
 
         <div className="mt-3">
-          <label className="text-small font-medium text-muted">
+          <label htmlFor="sales-2" className="text-small font-medium text-muted">
             Délai de paiement (jours)
           </label>
-          <NumberInput
+          <NumberInput id="sales-2"
             min="0"
             value={dueDays}
             onChange={(v, raw) => setDueDays(raw === "" ? "" : String(v))}

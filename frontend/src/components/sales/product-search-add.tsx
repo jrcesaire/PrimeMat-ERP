@@ -91,7 +91,7 @@ export function ProductSearchAdd({ onAdd, categoryId }: Props) {
 
   return (
     <div ref={boxRef} className="relative">
-      <Input
+      <Input aria-label="Tapez le nom du produit (ex. ciment, fer à béton…)"
         autoFocus
         value={query}
         onChange={(e) => setQuery(e.target.value)}

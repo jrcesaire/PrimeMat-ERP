@@ -20,10 +20,30 @@ type ThemeContextType = {
 };
 
 const defaultTheme: Theme = {
-  primary: "250 62% 58%", // violet « GEA ERP » (#6852D6)
-  secondary: "164 61% 33%", // vert succès (#21876B)
-  accent: "33 56% 43%", // ocre alerte (#AA7330)
+  primary: "250 62% 57%", // violet « GEA ERP »
+  secondary: "164 61% 29%", // vert succès
+  accent: "33 56% 36%", // ocre alerte
 };
+
+/**
+ * Teintes trop claires pour du texte blanc ou un libellé, remplacées par la
+ * même teinte assombrie. Une palette enregistrée avant ce réglage est convertie
+ * à la lecture.
+ */
+const DARKENED: Record<string, string> = {
+  "250 62% 58%": "250 62% 57%",
+  "210 100% 50%": "210 100% 39%",
+  "142 48% 47%": "142 48% 30%",
+  "30 95% 55%": "30 95% 31%",
+  "164 61% 33%": "164 61% 29%",
+  "33 56% 43%": "33 56% 36%",
+};
+
+const darkened = (palette: Theme): Theme => ({
+  primary: DARKENED[palette.primary] ?? palette.primary,
+  secondary: DARKENED[palette.secondary] ?? palette.secondary,
+  accent: DARKENED[palette.accent] ?? palette.accent,
+});
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
@@ -52,7 +72,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     try {
       const parsed = JSON.parse(saved) as Partial<Theme>;
       if (parsed.primary && parsed.secondary) {
-        const merged = { ...defaultTheme, ...parsed };
+        const merged = darkened({ ...defaultTheme, ...parsed });
         setThemeState(merged);
         apply(merged);
         // Migration silencieuse vers la nouvelle clé.
@@ -94,22 +114,22 @@ export function usePalette() {
 // Available theme presets
 export const themePresets: Record<string, Theme> = {
   default: {
-    primary: "250 62% 58%", // violet GEA ERP
-    secondary: "164 61% 33%", // vert
-    accent: "33 56% 43%", // ocre
+    primary: "250 62% 57%", // violet GEA ERP
+    secondary: "164 61% 29%", // vert
+    accent: "33 56% 36%", // ocre
   },
   ocean: {
-    primary: "210 100% 50%",
+    primary: "210 100% 39%",
     secondary: "197 73% 45%",
     accent: "32 100% 50%",
   },
   forest: {
-    primary: "142 48% 47%",
+    primary: "142 48% 30%",
     secondary: "210 50% 50%",
     accent: "34 100% 50%",
   },
   sunset: {
-    primary: "30 95% 55%",
+    primary: "30 95% 31%",
     secondary: "0 85% 60%",
     accent: "34 100% 50%",
   },

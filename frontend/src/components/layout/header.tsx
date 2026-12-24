@@ -21,8 +21,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { User, LogOut, Settings, Bell, ArrowLeft, LayoutGrid, PanelLeftClose, PanelLeftOpen, Store } from "lucide-react";
-import { NAV_ITEMS, isNavGroup } from "@/lib/nav-config";
+import { User, LogOut, Menu, Settings, Bell, ArrowLeft, LayoutGrid, PanelLeftClose, PanelLeftOpen, Store } from "lucide-react";
+import { currentLocation } from "@/lib/nav-config";
 import { GlobalSearch } from "@/components/layout/global-search";
 import { ThemeSelector } from "@/components/dashboard/ThemeSelector";
 import { ThemeToggle } from "@/components/dashboard/ThemeToggle";
@@ -38,6 +38,7 @@ export function Header({
   sidebarCollapsed = false,
   showCompany = true,
   onToggleSidebar,
+  onOpenMenu,
 }: {
   title?: string;
   showBackButton?: boolean;
@@ -46,6 +47,8 @@ export function Header({
   /** Affiche le nom de l'entreprise, son établissement et la pastille de site. */
   showCompany?: boolean;
   onToggleSidebar?: () => void;
+  /** Ouvre le menu en tiroir (écrans étroits). */
+  onOpenMenu?: () => void;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -56,20 +59,12 @@ export function Header({
   const { agency, canSwitch } = useCurrentAgency();
   const logoutMutation = useLogout();
 
-  // Fil d'Ariane : libellé du module (ou de la sous-page) correspondant à la
-  // route courante, déduit de `nav-config` (source unique de vérité).
-  const currentLabel = useMemo(() => {
-    const route = (pathname ?? "").replace(/\/+$/, "") || "/";
-    if (route === "/") return "Applications";
-    const navItem = NAV_ITEMS.find(
-      (item) => route === item.href || route.startsWith(`${item.href}/`),
-    );
-    if (!navItem) return title;
-    const leaves = (navItem.children ?? []).flatMap((child) =>
-      isNavGroup(child) ? child.items : [child],
-    );
-    return leaves.find((leaf) => leaf.href === route)?.label ?? navItem.label;
-  }, [pathname, title]);
+  // Fil d'Ariane et titre de l'onglet, déduits de `nav-config`.
+  const location = useMemo(() => currentLocation(pathname, title), [pathname, title]);
+  useEffect(() => {
+    const parts = [location.page, location.module, company?.name ?? "GEA ERP"];
+    document.title = parts.filter(Boolean).join(" · ");
+  }, [location, company?.name]);
 
   /** Nom affiché dans le menu du compte. */
   const userName =
@@ -108,13 +103,26 @@ export function Header({
   };
 
   return (
-    <header className="flex h-20 shrink-0 items-center gap-4 border-b border-line bg-surface px-6">
+    <header className="flex h-20 shrink-0 items-center gap-4 border-b border-line bg-surface px-4 sm:px-6">
       {/* Gauche : bascules, identité de l'entreprise et fil d'Ariane */}
       <div className="flex min-w-0 items-center gap-3">
+        {onOpenMenu && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="lg:hidden"
+            onClick={onOpenMenu}
+            title="Ouvrir le menu"
+            aria-label="Ouvrir le menu"
+          >
+            <Menu className="h-5 w-5" />
+          </Button>
+        )}
         {showSidebarToggle && (
           <Button
             variant="ghost"
             size="icon"
+            className="hidden lg:inline-flex"
             onClick={onToggleSidebar}
             title={sidebarCollapsed ? "Afficher le menu latéral" : "Réduire le menu latéral"}
             aria-label={sidebarCollapsed ? "Afficher le menu latéral" : "Réduire le menu latéral"}
@@ -164,9 +172,12 @@ export function Header({
             <span className="hidden text-body text-faint md:inline">/</span>
           </>
         )}
-        <h2 className="truncate text-body font-semibold text-ink">
-          {currentLabel}
-        </h2>
+        <p className="truncate text-body text-ink">
+          {location.module && (
+            <span className="hidden text-muted sm:inline">{location.module} / </span>
+          )}
+          <span className="font-semibold">{location.page}</span>
+        </p>
       </div>
 
       {/* Centre : recherche globale (⌘ K) */}

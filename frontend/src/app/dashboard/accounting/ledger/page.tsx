@@ -34,10 +34,10 @@ export default function AccountLedgerPage() {
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <div>
-            <label className="mb-1 block text-small text-muted">
+            <label htmlFor="accounting-ledger-1" className="mb-1 block text-small text-muted">
               Compte
             </label>
-            <Input
+            <Input id="accounting-ledger-1"
               value={accountCode}
               onChange={(e) => setAccountCode(e.target.value)}
               placeholder="ex. 411, 4431, 601"
@@ -45,8 +45,8 @@ export default function AccountLedgerPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-small text-muted">Du</label>
-            <Input
+            <label htmlFor="accounting-ledger-2" className="mb-1 block text-small text-muted">Du</label>
+            <Input id="accounting-ledger-2"
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
@@ -54,8 +54,8 @@ export default function AccountLedgerPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-small text-muted">Au</label>
-            <Input
+            <label htmlFor="accounting-ledger-3" className="mb-1 block text-small text-muted">Au</label>
+            <Input id="accounting-ledger-3"
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}

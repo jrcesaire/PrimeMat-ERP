@@ -242,7 +242,7 @@ export function SequencesTab() {
                     <label className="mb-1 block text-small font-medium text-muted">
                       Préfixe
                     </label>
-                    <Input
+                    <Input aria-label="Préfixe"
                       value={cfg.prefix}
                       onChange={(e) =>
                         update(key, { prefix: e.target.value.toUpperCase() })
@@ -254,7 +254,7 @@ export function SequencesTab() {
                     <label className="mb-1 block text-small font-medium text-muted">
                       Longueur de la série
                     </label>
-                    <NumberInput
+                    <NumberInput aria-label="Longueur de la série"
                       min={3}
                       max={8}
                       value={cfg.padding}
@@ -265,7 +265,7 @@ export function SequencesTab() {
                     <label className="mb-1 block text-small font-medium text-muted">
                       Réinitialisation
                     </label>
-                    <select
+                    <select aria-label="Réinitialisation"
                       className="w-full rounded-control border border-line px-3 py-2 text-body"
                       value={cfg.reset}
                       onChange={(e) =>
@@ -285,7 +285,7 @@ export function SequencesTab() {
                     <label className="mb-1 block text-small font-medium text-muted">
                       Suffixe
                     </label>
-                    <select
+                    <select aria-label="Suffixe"
                       className="w-full rounded-control border border-line px-3 py-2 text-body"
                       value={cfg.suffix_type}
                       onChange={(e) =>
@@ -308,7 +308,7 @@ export function SequencesTab() {
                     <label className="mb-1 block text-small font-medium text-muted">
                       Suffixe personnalisé
                     </label>
-                    <Input
+                    <Input aria-label="Suffixe personnalisé"
                       value={cfg.suffix_custom}
                       onChange={(e) => update(key, { suffix_custom: e.target.value })}
                       placeholder="GEA"

@@ -189,10 +189,10 @@ export default function FiscalYearClosingPage() {
             className="grid grid-cols-1 gap-4 md:grid-cols-4"
           >
             <div className="md:col-span-2">
-              <label className="mb-1 block text-small text-muted">
+              <label htmlFor="accounting-fiscal-year-1" className="mb-1 block text-small text-muted">
                 Libellé *
               </label>
-              <Input
+              <Input id="accounting-fiscal-year-1"
                 value={form.name}
                 onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
                 placeholder="ex. Exercice 2027"
@@ -200,8 +200,8 @@ export default function FiscalYearClosingPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-small text-muted">Début *</label>
-              <Input
+              <label htmlFor="accounting-fiscal-year-2" className="mb-1 block text-small text-muted">Début *</label>
+              <Input id="accounting-fiscal-year-2"
                 type="date"
                 value={form.start_date}
                 onChange={(e) =>
@@ -211,8 +211,8 @@ export default function FiscalYearClosingPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-small text-muted">Fin *</label>
-              <Input
+              <label htmlFor="accounting-fiscal-year-3" className="mb-1 block text-small text-muted">Fin *</label>
+              <Input id="accounting-fiscal-year-3"
                 type="date"
                 value={form.end_date}
                 onChange={(e) =>

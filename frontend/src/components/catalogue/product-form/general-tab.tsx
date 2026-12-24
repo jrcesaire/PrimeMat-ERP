@@ -63,7 +63,7 @@ function TaxTags({
           );
         })}
         {!disabled && available.length > 0 && (
-          <select
+          <select aria-label={label}
             value={pick}
             onChange={(event) => {
               const value = Number(event.target.value);
@@ -151,7 +151,7 @@ export function GeneralTab({
               <span className="text-body font-medium text-muted">Politique de facturation</span>
               <HelpTip label="Base de facturation des quantités vendues." />
             </div>
-            <select
+            <select aria-label="Politique de facturation"
               value={values.billingPolicy}
               disabled={disabled}
               onChange={(event) => update({ billingPolicy: event.target.value })}
@@ -184,7 +184,7 @@ export function GeneralTab({
               <HelpTip label="Prix appliqué par défaut à la vente." />
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <NumberInput
+              <NumberInput aria-label="Prix de vente"
                 min={0}
                 value={values.sellingPrice}
                 onChange={(value) => update({ sellingPrice: value })}
@@ -193,7 +193,7 @@ export function GeneralTab({
               />
               <span className="text-body text-muted">FCFA</span>
               <span className="text-body text-muted">par</span>
-              <select
+              <select aria-label="Unité de vente"
                 value={values.saleUnitId ?? ""}
                 disabled={disabled}
                 onChange={(event) =>
@@ -226,7 +226,7 @@ export function GeneralTab({
                 <HelpTip label="Prix appliqué au mètre linéaire (tôles, profilés)." />
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <NumberInput
+                <NumberInput aria-label="Prix au mètre linéaire"
                   min={0}
                   value={values.pricePerMeter}
                   onChange={(value) => update({ pricePerMeter: value })}
@@ -244,7 +244,7 @@ export function GeneralTab({
                 Longueur standard d&apos;une pièce
               </span>
               <div className="flex items-center gap-2">
-                <NumberInput
+                <NumberInput aria-label="Longueur standard d'une pièce"
                   min={0}
                   step="0.01"
                   value={values.unitLength}
@@ -272,7 +272,7 @@ export function GeneralTab({
               <HelpTip label="Coût d'achat ou de revient du produit." />
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <NumberInput
+              <NumberInput aria-label="Coût"
                 min={0}
                 value={values.purchasePrice}
                 onChange={(value) => update({ purchasePrice: value })}
@@ -281,7 +281,7 @@ export function GeneralTab({
               />
               <span className="text-body text-muted">FCFA</span>
               <span className="text-body text-muted">par</span>
-              <select
+              <select aria-label="Unité d'achat"
                 value={values.purchaseUnitId ?? ""}
                 disabled={disabled}
                 onChange={(event) =>
@@ -314,7 +314,7 @@ export function GeneralTab({
 
           <div>
             <span className="mb-1 block text-body font-medium text-muted">Catégorie</span>
-            <select
+            <select aria-label="Catégorie"
               value={values.categoryId ?? ""}
               disabled={disabled}
               onChange={(event) =>
@@ -345,7 +345,7 @@ export function GeneralTab({
 
           <div>
             <span className="mb-1 block text-body font-medium text-muted">Code-barres</span>
-            <Input
+            <Input aria-label="Code-barres"
               value={values.barcode}
               disabled={disabled}
               onChange={(event) => update({ barcode: event.target.value })}
@@ -355,7 +355,7 @@ export function GeneralTab({
 
           <div>
             <span className="mb-1 block text-body font-medium text-muted">Société</span>
-            <select
+            <select aria-label="Société"
               value={values.isShared ? "shared" : "company"}
               disabled={disabled}
               onChange={(event) =>
@@ -373,7 +373,7 @@ export function GeneralTab({
         <p className="mb-2 text-micro font-semibold uppercase tracking-wide text-muted">
           Notes internes
         </p>
-        <Textarea
+        <Textarea aria-label="Cette note est pour usage interne seulement"
           rows={3}
           value={values.internalNotes}
           disabled={disabled}

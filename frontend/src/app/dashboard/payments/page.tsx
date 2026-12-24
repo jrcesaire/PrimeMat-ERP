@@ -265,7 +265,7 @@ function PaymentsPageInner() {
         <h2 className="font-semibold text-ink">Encaisser un paiement</h2>
         {error && <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-          <select
+          <select aria-label="Facture à encaisser"
             className="rounded-control border border-line px-3 py-2 text-body"
             value={invoiceId ?? ""}
             onChange={(e) => {
@@ -282,7 +282,7 @@ function PaymentsPageInner() {
               </option>
             ))}
           </select>
-          <select
+          <select aria-label="Mode de paiement"
             className="rounded-control border border-line px-3 py-2 text-body"
             value={method}
             onChange={(e) => setMethod(e.target.value)}
@@ -292,7 +292,7 @@ function PaymentsPageInner() {
             <option value="bank">Virement</option>
             <option value="check">Chèque</option>
           </select>
-          <NumberInput
+          <NumberInput aria-label="Montant encaissé"
             min={0}
             value={amount || ""}
             onChange={(v) => setAmount(v)}

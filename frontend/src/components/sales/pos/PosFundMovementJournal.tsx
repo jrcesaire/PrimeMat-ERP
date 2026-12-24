@@ -259,8 +259,8 @@ export function PosFundMovementJournal({ sessionId, onBack, readOnly = false }: 
             </div>
 
             <div className="space-y-2">
-              <Label>Montant</Label>
-              <NumberInput
+              <Label htmlFor="sales-pos-posfundmovementjournal-1">Montant</Label>
+              <NumberInput id="sales-pos-posfundmovementjournal-1"
                 min="0"
                 step="0.01"
                 value={formData.amount}
@@ -270,8 +270,8 @@ export function PosFundMovementJournal({ sessionId, onBack, readOnly = false }: 
             </div>
 
             <div className="space-y-2">
-              <Label>Libellé *</Label>
-              <Input
+              <Label htmlFor="sales-pos-posfundmovementjournal-2">Libellé *</Label>
+              <Input id="sales-pos-posfundmovementjournal-2"
                 value={formData.label}
                 onChange={(e) =>
                   setFormData({ ...formData, label: e.target.value })
@@ -281,8 +281,8 @@ export function PosFundMovementJournal({ sessionId, onBack, readOnly = false }: 
             </div>
 
             <div className="space-y-2">
-              <Label>Référence (optionnelle)</Label>
-              <Input
+              <Label htmlFor="sales-pos-posfundmovementjournal-3">Référence (optionnelle)</Label>
+              <Input id="sales-pos-posfundmovementjournal-3"
                 value={formData.reference ?? ""}
                 onChange={(e) =>
                   setFormData({ ...formData, reference: e.target.value || undefined })
@@ -292,8 +292,8 @@ export function PosFundMovementJournal({ sessionId, onBack, readOnly = false }: 
             </div>
 
             <div className="space-y-2">
-              <Label>Notes</Label>
-              <Input
+              <Label htmlFor="sales-pos-posfundmovementjournal-4">Notes</Label>
+              <Input id="sales-pos-posfundmovementjournal-4"
                 value={formData.notes ?? ""}
                 onChange={(e) =>
                   setFormData({ ...formData, notes: e.target.value || undefined })

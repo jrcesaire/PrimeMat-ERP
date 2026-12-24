@@ -55,7 +55,7 @@ const MENU_TILES: MenuTile[] = [
     label: "Historique des Ventes",
     description: "Consulter et réimprimer les tickets",
     icon: History,
-    href: "/dashboard/sales/pos/vente",
+    href: "/dashboard/sales/pos/vente?action=history",
   },
   {
     label: "Ajout de Produits",
@@ -138,6 +138,7 @@ export function PosDashboard() {
 
       {/* Les six entrées, centrées dans la page */}
       <main className="flex flex-1 items-center justify-center py-8">
+        <h1 className="sr-only">Point de vente</h1>
         <div className="grid w-full max-w-5xl grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {tiles.map((tile) => (
             <button
@@ -176,7 +177,7 @@ export function PosDashboard() {
                 <span
                   className={cn(
                     "mt-1 block text-small leading-snug",
-                    tile.primary ? "text-white/80" : "text-muted",
+                    tile.primary ? "text-white" : "text-muted",
                   )}
                 >
                   {tile.description}

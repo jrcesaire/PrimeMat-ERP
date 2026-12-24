@@ -40,7 +40,7 @@ function AlertRow({ alert }: { alert: Alert }) {
         <p className="mt-0.5 text-small text-muted">{alert.detail}</p>
         <Link
           href={alert.href}
-          className="mt-1 inline-block text-small font-medium text-primary hover:underline"
+          className="mt-0.5 inline-block py-1 text-small font-medium text-primary hover:underline"
         >
           {alert.action} →
         </Link>

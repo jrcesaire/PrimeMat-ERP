@@ -21,6 +21,7 @@ import {
   YAxis,
 } from "recharts";
 
+import { ChartFigure } from "@/components/shared/chart-figure";
 import { Card } from "@/components/ui/card";
 import {
   useExpensesByCategory,
@@ -138,13 +139,17 @@ export default function ReportingPage() {
         <h2 className="mb-4 text-body font-semibold text-ink">
           CA facturé vs encaissements vs dépenses
         </h2>
-        <div className="h-72">
+        <ChartFigure
+          className="h-72"
+          label="CA facturé, encaissements et dépenses par mois"
+          values={trend.map((t) => ({ name: t.month, value: `${formatCurrency(t.invoiced)} facturés, ${formatCurrency(t.collected)} encaissés, ${formatCurrency(t.expenses)} dépensés` }))}
+        >
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={trend} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-              <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+            <LineChart accessibilityLayer={false} data={trend} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--line))" />
+              <XAxis dataKey="month" tick={{ fontSize: 12 }} />
               <YAxis
-                tick={{ fontSize: 11 }}
+                tick={{ fontSize: 12 }}
                 tickFormatter={(v: number) => `${Math.round(v / 1000)}k`}
               />
               <Tooltip formatter={(v: number) => formatCurrency(v)} />
@@ -154,7 +159,7 @@ export default function ReportingPage() {
               <Line type="monotone" dataKey="expenses" name="Dépenses" stroke="#ef4444" strokeWidth={2} dot={false} />
             </LineChart>
           </ResponsiveContainer>
-        </div>
+        </ChartFigure>
       </Card>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -166,31 +171,36 @@ export default function ReportingPage() {
           {topProducts.length === 0 ? (
             <p className="py-10 text-center text-body text-faint">Aucune vente.</p>
           ) : (
-            <div className="h-72">
+            <ChartFigure
+              className="h-72"
+              label="Meilleurs produits par chiffre d'affaires"
+              values={topProducts.map((p) => ({ name: p.product, value: formatCurrency(p.revenue) }))}
+            >
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
+                  accessibilityLayer={false}
                   data={topProducts}
                   layout="vertical"
                   margin={{ top: 5, right: 20, left: 0, bottom: 5 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--line))" />
                   <XAxis
                     type="number"
-                    tick={{ fontSize: 11 }}
+                    tick={{ fontSize: 12 }}
                     tickFormatter={(v: number) => `${Math.round(v / 1000)}k`}
                   />
                   <YAxis
                     type="category"
                     dataKey="product"
                     width={140}
-                    tick={{ fontSize: 10 }}
+                    tick={{ fontSize: 12 }}
                     tickFormatter={(v: string) => (v.length > 18 ? `${v.slice(0, 17)}…` : v)}
                   />
                   <Tooltip formatter={(v: number) => formatCurrency(v)} />
                   <Bar dataKey="revenue" name="CA" fill="#0d3a8f" radius={[0, 4, 4, 0]} />
                 </BarChart>
               </ResponsiveContainer>
-            </div>
+            </ChartFigure>
           )}
         </Card>
 
@@ -202,31 +212,36 @@ export default function ReportingPage() {
           {topPartners.length === 0 ? (
             <p className="py-10 text-center text-body text-faint">Aucune vente.</p>
           ) : (
-            <div className="h-72">
+            <ChartFigure
+              className="h-72"
+              label="Meilleurs clients par chiffre d'affaires"
+              values={topPartners.map((p) => ({ name: p.partner, value: formatCurrency(p.revenue) }))}
+            >
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
+                  accessibilityLayer={false}
                   data={topPartners}
                   layout="vertical"
                   margin={{ top: 5, right: 20, left: 0, bottom: 5 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--line))" />
                   <XAxis
                     type="number"
-                    tick={{ fontSize: 11 }}
+                    tick={{ fontSize: 12 }}
                     tickFormatter={(v: number) => `${Math.round(v / 1000)}k`}
                   />
                   <YAxis
                     type="category"
                     dataKey="partner"
                     width={140}
-                    tick={{ fontSize: 10 }}
+                    tick={{ fontSize: 12 }}
                     tickFormatter={(v: string) => (v.length > 18 ? `${v.slice(0, 17)}…` : v)}
                   />
                   <Tooltip formatter={(v: number) => formatCurrency(v)} />
                   <Bar dataKey="revenue" name="CA" fill="#f59e0b" radius={[0, 4, 4, 0]} />
                 </BarChart>
               </ResponsiveContainer>
-            </div>
+            </ChartFigure>
           )}
         </Card>
       </div>
@@ -240,10 +255,15 @@ export default function ReportingPage() {
           {statusPie.length === 0 ? (
             <p className="py-10 text-center text-body text-faint">Aucune facture.</p>
           ) : (
-            <div className="h-64">
+            <ChartFigure
+              className="h-64"
+              label="Montant des factures par statut"
+              values={statusPie.map((s) => ({ name: s.name, value: formatCurrency(s.value) }))}
+            >
               <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
+                <PieChart accessibilityLayer={false}>
                   <Pie
+                    rootTabIndex={-1}
                     data={statusPie}
                     dataKey="value"
                     nameKey="name"
@@ -256,10 +276,10 @@ export default function ReportingPage() {
                     ))}
                   </Pie>
                   <Tooltip formatter={(v: number) => formatCurrency(v)} />
-                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Legend wrapperStyle={{ fontSize: 12 }} />
                 </PieChart>
               </ResponsiveContainer>
-            </div>
+            </ChartFigure>
           )}
         </Card>
 
@@ -271,10 +291,15 @@ export default function ReportingPage() {
           {methodPie.length === 0 ? (
             <p className="py-10 text-center text-body text-faint">Aucun paiement.</p>
           ) : (
-            <div className="h-64">
+            <ChartFigure
+              className="h-64"
+              label="Encaissements par mode de paiement"
+              values={methodPie.map((m) => ({ name: m.name, value: formatCurrency(m.value) }))}
+            >
               <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
+                <PieChart accessibilityLayer={false}>
                   <Pie
+                    rootTabIndex={-1}
                     data={methodPie}
                     dataKey="value"
                     nameKey="name"
@@ -287,10 +312,10 @@ export default function ReportingPage() {
                     ))}
                   </Pie>
                   <Tooltip formatter={(v: number) => formatCurrency(v)} />
-                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Legend wrapperStyle={{ fontSize: 12 }} />
                 </PieChart>
               </ResponsiveContainer>
-            </div>
+            </ChartFigure>
           )}
         </Card>
 
@@ -302,24 +327,28 @@ export default function ReportingPage() {
           {expensesByCategory.length === 0 ? (
             <p className="py-10 text-center text-body text-faint">Aucune dépense.</p>
           ) : (
-            <div className="h-64">
+            <ChartFigure
+              className="h-64"
+              label="Dépenses par catégorie"
+              values={expensesByCategory.map((e) => ({ name: e.category, value: formatCurrency(e.amount) }))}
+            >
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={expensesByCategory} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                <BarChart accessibilityLayer={false} data={expensesByCategory} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--line))" />
                   <XAxis
                     dataKey="category"
-                    tick={{ fontSize: 10 }}
+                    tick={{ fontSize: 12 }}
                     tickFormatter={(v: string) => (v.length > 10 ? `${v.slice(0, 9)}…` : v)}
                   />
                   <YAxis
-                    tick={{ fontSize: 11 }}
+                    tick={{ fontSize: 12 }}
                     tickFormatter={(v: number) => `${Math.round(v / 1000)}k`}
                   />
                   <Tooltip formatter={(v: number) => formatCurrency(v)} />
                   <Bar dataKey="amount" name="Dépenses" fill="#ef4444" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
-            </div>
+            </ChartFigure>
           )}
         </Card>
       </div>

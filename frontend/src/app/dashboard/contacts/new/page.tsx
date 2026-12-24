@@ -157,23 +157,23 @@ function NewContactPageInner() {
       <Card className="space-y-4 p-4">
         {error && <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>}
         <div>
-          <label className="mb-1 block text-body font-medium text-muted">Nom *</label>
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex : Boutique Chez Fatou" />
+          <label htmlFor="contacts-new-1" className="mb-1 block text-body font-medium text-muted">Nom *</label>
+          <Input id="contacts-new-1" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex : Boutique Chez Fatou" />
         </div>
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-body font-medium text-muted">Téléphone</label>
-            <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+225 …" />
+            <label htmlFor="contacts-new-2" className="mb-1 block text-body font-medium text-muted">Téléphone</label>
+            <Input id="contacts-new-2" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+225 …" />
           </div>
           <div>
-            <label className="mb-1 block text-body font-medium text-muted">E-mail</label>
-            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <label htmlFor="contacts-new-3" className="mb-1 block text-body font-medium text-muted">E-mail</label>
+            <Input id="contacts-new-3" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           </div>
         </div>
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-body font-medium text-muted">Ville</label>
-            <Input value={city} onChange={(e) => setCity(e.target.value)} />
+            <label htmlFor="contacts-new-4" className="mb-1 block text-body font-medium text-muted">Ville</label>
+            <Input id="contacts-new-4" value={city} onChange={(e) => setCity(e.target.value)} />
           </div>
           <div className="flex items-center pt-6">
             <label className="flex items-center gap-2 text-body text-muted">

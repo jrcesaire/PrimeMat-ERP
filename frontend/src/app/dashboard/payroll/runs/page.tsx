@@ -113,13 +113,13 @@ export default function RunsPage() {
       <Card className="p-5">
         <h3 className="mb-4 text-body font-semibold">Nouvelle période</h3>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <input className={inputCls} placeholder="Nom (ex. Paie Janvier 2026)"
+          <input aria-label="Nom (ex. Paie Janvier 2026)" className={inputCls} placeholder="Nom (ex. Paie Janvier 2026)"
             value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          <input className={inputCls} type="date" value={form.date_start}
+          <input aria-label="Du" className={inputCls} type="date" value={form.date_start}
             onChange={(e) => setForm({ ...form, date_start: e.target.value })} />
-          <input className={inputCls} type="date" value={form.date_end}
+          <input aria-label="Au" className={inputCls} type="date" value={form.date_end}
             onChange={(e) => setForm({ ...form, date_end: e.target.value })} />
-          <input className={inputCls} type="date" value={form.payment_date}
+          <input aria-label="Date de paiement" className={inputCls} type="date" value={form.payment_date}
             onChange={(e) => setForm({ ...form, payment_date: e.target.value })} />
         </div>
         <div className="mt-4">

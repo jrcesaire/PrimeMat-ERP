@@ -258,10 +258,10 @@ function PayOverlay(p: PayOverlayProps) {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-small font-medium text-muted">
+              <label htmlFor="sales-paymentdialog-1" className="block text-small font-medium text-muted">
                 Date
               </label>
-              <input
+              <input id="sales-paymentdialog-1"
                 type="date"
                 value={p.payDate}
                 onChange={(e) => p.onPayDateChange(e.target.value)}
@@ -269,10 +269,10 @@ function PayOverlay(p: PayOverlayProps) {
               />
             </div>
             <div>
-              <label className="block text-small font-medium text-muted">
+              <label htmlFor="sales-paymentdialog-2" className="block text-small font-medium text-muted">
                 Montant
               </label>
-              <NumberInput
+              <NumberInput id="sales-paymentdialog-2"
                 min="0"
                 step="any"
                 value={p.amount}
@@ -285,10 +285,10 @@ function PayOverlay(p: PayOverlayProps) {
           </div>
 
           <div>
-            <label className="block text-small font-medium text-muted">
+            <label htmlFor="sales-paymentdialog-3" className="block text-small font-medium text-muted">
               Méthode
             </label>
-            <select
+            <select id="sales-paymentdialog-3"
               value={p.method}
               onChange={(e) => p.onMethodChange(e.target.value)}
               className="mt-1 w-full rounded-control border border-line px-3 py-2 text-body"
@@ -307,7 +307,7 @@ function PayOverlay(p: PayOverlayProps) {
             </label>
             {p.journals.length > 0 ? (
               <>
-                <select
+                <select aria-label="Journal comptable"
                   value={p.journalCode}
                   onChange={(e) => p.onJournalChange(e.target.value)}
                   className="mt-1 w-full rounded-control border border-line px-3 py-2 text-body"

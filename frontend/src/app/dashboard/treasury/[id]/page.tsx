@@ -368,10 +368,10 @@ export default function TreasuryAccountPage() {
             className="grid grid-cols-1 gap-4 border-b border-line bg-subtle px-4 py-4 md:grid-cols-4"
           >
             <div className="md:col-span-2">
-              <label className="mb-1 block text-small text-muted">
+              <label htmlFor="treasury-id-1" className="mb-1 block text-small text-muted">
                 Libellé *
               </label>
-              <Input
+              <Input id="treasury-id-1"
                 value={stForm.label}
                 onChange={(e) =>
                   setStForm((p) => ({ ...p, label: e.target.value }))
@@ -381,10 +381,10 @@ export default function TreasuryAccountPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-small text-muted">
+              <label htmlFor="treasury-id-2" className="mb-1 block text-small text-muted">
                 Date du relevé *
               </label>
-              <Input
+              <Input id="treasury-id-2"
                 type="date"
                 value={stForm.statement_date}
                 onChange={(e) =>
@@ -394,10 +394,10 @@ export default function TreasuryAccountPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-small text-muted">
+              <label htmlFor="treasury-id-3" className="mb-1 block text-small text-muted">
                 Solde d&apos;ouverture
               </label>
-              <NumberInput
+              <NumberInput id="treasury-id-3"
                 min={0}
                 step="0.01"
                 value={stForm.opening_balance}
@@ -406,10 +406,10 @@ export default function TreasuryAccountPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-small text-muted">
+              <label htmlFor="treasury-id-4" className="mb-1 block text-small text-muted">
                 Solde de clôture
               </label>
-              <NumberInput
+              <NumberInput id="treasury-id-4"
                 min={0}
                 step="0.01"
                 value={stForm.closing_balance}
@@ -581,10 +581,10 @@ export default function TreasuryAccountPage() {
             className="grid grid-cols-1 gap-4 border-b border-line bg-subtle px-4 py-4 md:grid-cols-4"
           >
             <div>
-              <label className="mb-1 block text-small text-muted">
+              <label htmlFor="treasury-id-5" className="mb-1 block text-small text-muted">
                 Date de l&apos;opération *
               </label>
-              <Input
+              <Input id="treasury-id-5"
                 type="date"
                 value={lnForm.line_date}
                 onChange={(e) =>
@@ -594,10 +594,10 @@ export default function TreasuryAccountPage() {
               />
             </div>
             <div className="md:col-span-2">
-              <label className="mb-1 block text-small text-muted">
+              <label htmlFor="treasury-id-6" className="mb-1 block text-small text-muted">
                 Libellé *
               </label>
-              <Input
+              <Input id="treasury-id-6"
                 value={lnForm.label}
                 onChange={(e) =>
                   setLnForm((p) => ({ ...p, label: e.target.value }))
@@ -607,10 +607,10 @@ export default function TreasuryAccountPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-small text-muted">
+              <label htmlFor="treasury-id-7" className="mb-1 block text-small text-muted">
                 Montant signé *
               </label>
-              <NumberInput
+              <NumberInput id="treasury-id-7"
                 step="0.01"
                 value={lnForm.amount}
                 onChange={(v, raw) => setLnForm((p) => ({ ...p, amount: (raw === "" ? "" : String(v)) }))}
@@ -693,7 +693,7 @@ export default function TreasuryAccountPage() {
                           Aucune écriture en attente sur ce compte
                         </span>
                       ) : (
-                        <select
+                        <select aria-label="Écriture à rapprocher"
                           value={chosenEntry[l.id] ?? ""}
                           onChange={(e) =>
                             setChosenEntry((prev) => ({

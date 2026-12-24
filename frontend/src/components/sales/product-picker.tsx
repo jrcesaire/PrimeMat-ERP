@@ -216,7 +216,7 @@ export function ProductPicker({
   return (
     <div ref={boxRef} className="relative w-full">
       {open ? (
-        <Input
+        <Input aria-label="Rechercher un produit (nom ou référence)"
           ref={inputRef}
           value={query}
           onChange={(e) => setQuery(e.target.value)}

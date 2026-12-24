@@ -73,15 +73,16 @@ export function PosPaymentPanel({
         Mode de paiement
       </p>
 
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-4 gap-1.5">
         {METHODS.map((item) => (
           <button
             key={item.id}
             type="button"
             title={"hint" in item ? item.hint : undefined}
+            aria-pressed={method === item.id}
             onClick={() => onMethod(item.id)}
             className={cn(
-              "flex items-center justify-center gap-2 rounded-control border px-2 py-2 text-small font-medium transition-colors",
+              "flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-control border px-1 py-1 text-small font-medium transition-colors",
               method === item.id
                 ? "border-primary bg-primary-soft text-primary"
                 : "border-line bg-surface text-muted hover:bg-subtle hover:text-ink",
@@ -94,7 +95,7 @@ export function PosPaymentPanel({
       </div>
 
       {/* Montant reçu — pavé replié par défaut */}
-      <div className="rounded-control bg-subtle p-3">
+      <div className="rounded-control bg-subtle px-3 py-2">
         <div className="flex items-center justify-between gap-2">
           <p className="text-micro uppercase tracking-[0.08em] text-muted">
             Montant reçu
@@ -103,7 +104,7 @@ export function PosPaymentPanel({
             type="button"
             onClick={() => setKeypadOpen((open) => !open)}
             aria-expanded={keypadOpen}
-            className="flex items-center gap-1 rounded-chip px-2 py-0.5 text-tiny font-medium text-primary hover:bg-primary/10"
+            className="flex items-center gap-1 rounded-chip px-2 py-1.5 text-tiny font-medium text-primary hover:bg-primary/10"
           >
             <Calculator className="h-3.5 w-3.5" />
             {keypadOpen ? "Masquer" : "Saisir"}

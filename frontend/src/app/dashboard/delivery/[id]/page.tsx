@@ -375,7 +375,7 @@ export default function DeliveryDetailPage({
                         {line.quantity_returned ?? 0}
                       </td>
                       <td className="px-3 py-2 text-right">
-                        <NumberInput
+                        <NumberInput aria-label="Quantité retournée"
                           className="w-24 rounded-control border border-line px-2 py-1 text-right text-body"
                           min="0"
                           max={String(remaining)}

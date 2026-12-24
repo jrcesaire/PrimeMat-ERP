@@ -66,8 +66,8 @@ export default function PartnerLedgerPage() {
             ))}
           </div>
           <div>
-            <label className="mb-1 block text-small text-muted">Tiers</label>
-            <select
+            <label htmlFor="accounting-partner-ledger-1" className="mb-1 block text-small text-muted">Tiers</label>
+            <select id="accounting-partner-ledger-1"
               value={partnerId}
               onChange={(e) => setPartnerId(e.target.value)}
               className="h-10 w-64 rounded-control border border-line bg-surface px-2 text-body"
@@ -81,8 +81,8 @@ export default function PartnerLedgerPage() {
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-small text-muted">Du</label>
-            <Input
+            <label htmlFor="accounting-partner-ledger-2" className="mb-1 block text-small text-muted">Du</label>
+            <Input id="accounting-partner-ledger-2"
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
@@ -90,8 +90,8 @@ export default function PartnerLedgerPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-small text-muted">Au</label>
-            <Input
+            <label htmlFor="accounting-partner-ledger-3" className="mb-1 block text-small text-muted">Au</label>
+            <Input id="accounting-partner-ledger-3"
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}

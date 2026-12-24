@@ -95,7 +95,7 @@ export default function AccountingPage() {
                       <td className="px-4 py-2.5">{l.account_name}</td>
                       <td className="px-4 py-2.5 text-right tabular-nums">{formatCurrency(l.debit)}</td>
                       <td className="px-4 py-2.5 text-right tabular-nums">{formatCurrency(l.credit)}</td>
-                      <td className={`px-4 py-2.5 text-right tabular-nums font-medium ${l.balance >= 0 ? "text-ink" : "text-danger"}`}>
+                      <td className={`px-4 py-2.5 text-right tabular-nums font-medium text-ink`}>
                         {formatCurrency(l.balance)}
                       </td>
                     </tr>

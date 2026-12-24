@@ -67,13 +67,14 @@ module.exports = {
       },
       /**
        * Échelle typographique unique (cf. design-diagnostic-and-conventions.md §5.1).
-       * Taille de corps = `body` (13 px).
+       * Taille de corps = `body` (13 px). Rien en dessous de 12 px : `micro` et
+       * `tiny` se distinguent désormais par la casse et l'interlettrage.
        */
       fontSize: {
         /** En-têtes de tableau, eyebrow, intitulés de groupe de navigation. */
-        micro: ["10px", { lineHeight: "14px" }],
+        micro: ["12px", { lineHeight: "16px" }],
         /** Pastilles, méta dense, aide sous champ. */
-        tiny: ["11px", { lineHeight: "15px" }],
+        tiny: ["12px", { lineHeight: "16px" }],
         /** Méta secondaire, contrôles compacts, pagination. */
         small: ["12px", { lineHeight: "17px" }],
         /** Corps par défaut : cellules, champs, boutons, libellés. */

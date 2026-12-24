@@ -563,10 +563,10 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                 {/* Champs */}
                 <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
                   <div>
-                    <label className="mb-1 block text-body font-medium text-muted">
+                    <label htmlFor="settings-settings-screen-1" className="mb-1 block text-body font-medium text-muted">
                       Nom de l'entreprise *
                     </label>
-                    <Input
+                    <Input id="settings-settings-screen-1"
                       value={companyForm.name}
                       disabled={!canEditCompany}
                       onChange={(e) => setCompanyForm({ ...companyForm, name: e.target.value })}
@@ -574,8 +574,8 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-body font-medium text-muted">Code *</label>
-                    <Input
+                    <label htmlFor="settings-settings-screen-2" className="mb-1 block text-body font-medium text-muted">Code *</label>
+                    <Input id="settings-settings-screen-2"
                       value={companyForm.code}
                       disabled={!canEditCompany}
                       onChange={(e) => setCompanyForm({ ...companyForm, code: e.target.value })}
@@ -583,10 +583,10 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-body font-medium text-muted">
+                    <label htmlFor="settings-settings-screen-3" className="mb-1 block text-body font-medium text-muted">
                       Établissement
                     </label>
-                    <Input
+                    <Input id="settings-settings-screen-3"
                       value={companyForm.establishment}
                       disabled={!canEditCompany}
                       onChange={(e) =>
@@ -596,8 +596,8 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-body font-medium text-muted">Téléphone</label>
-                    <Input
+                    <label htmlFor="settings-settings-screen-4" className="mb-1 block text-body font-medium text-muted">Téléphone</label>
+                    <Input id="settings-settings-screen-4"
                       value={companyForm.phone}
                       disabled={!canEditCompany}
                       onChange={(e) => setCompanyForm({ ...companyForm, phone: e.target.value })}
@@ -605,8 +605,8 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-body font-medium text-muted">Email</label>
-                    <Input
+                    <label htmlFor="settings-settings-screen-5" className="mb-1 block text-body font-medium text-muted">Email</label>
+                    <Input id="settings-settings-screen-5"
                       type="email"
                       value={companyForm.email}
                       disabled={!canEditCompany}
@@ -615,8 +615,8 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-body font-medium text-muted">Site web</label>
-                    <Input
+                    <label htmlFor="settings-settings-screen-6" className="mb-1 block text-body font-medium text-muted">Site web</label>
+                    <Input id="settings-settings-screen-6"
                       value={companyForm.website}
                       disabled={!canEditCompany}
                       onChange={(e) => setCompanyForm({ ...companyForm, website: e.target.value })}
@@ -624,10 +624,10 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-body font-medium text-muted">
+                    <label htmlFor="settings-settings-screen-7" className="mb-1 block text-body font-medium text-muted">
                       Devise (code ISO)
                     </label>
-                    <Input
+                    <Input id="settings-settings-screen-7"
                       value={companyForm.currency_code}
                       disabled={!canEditCompany}
                       maxLength={3}
@@ -638,36 +638,36 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-body font-medium text-muted">
+                    <label htmlFor="settings-settings-screen-8" className="mb-1 block text-body font-medium text-muted">
                       Adresse — rue / quartier
                     </label>
-                    <Input
+                    <Input id="settings-settings-screen-8"
                       value={companyForm.street}
                       disabled={!canEditCompany}
                       onChange={(e) => setCompanyForm({ ...companyForm, street: e.target.value })}
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-body font-medium text-muted">Ville</label>
-                    <Input
+                    <label htmlFor="settings-settings-screen-9" className="mb-1 block text-body font-medium text-muted">Ville</label>
+                    <Input id="settings-settings-screen-9"
                       value={companyForm.city}
                       disabled={!canEditCompany}
                       onChange={(e) => setCompanyForm({ ...companyForm, city: e.target.value })}
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-body font-medium text-muted">Pays</label>
-                    <Input
+                    <label htmlFor="settings-settings-screen-10" className="mb-1 block text-body font-medium text-muted">Pays</label>
+                    <Input id="settings-settings-screen-10"
                       value={companyForm.country}
                       disabled={!canEditCompany}
                       onChange={(e) => setCompanyForm({ ...companyForm, country: e.target.value })}
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-body font-medium text-muted">
+                    <label htmlFor="settings-settings-screen-11" className="mb-1 block text-body font-medium text-muted">
                       Pays fiscal (code, ex. CI)
                     </label>
-                    <Input
+                    <Input id="settings-settings-screen-11"
                       value={companyForm.tax_country}
                       disabled={!canEditCompany}
                       maxLength={2}
@@ -677,10 +677,10 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                     />
                   </div>
                   <div className="sm:col-span-2 lg:col-span-3">
-                    <label className="mb-1 block text-body font-medium text-muted">
+                    <label htmlFor="settings-settings-screen-12" className="mb-1 block text-body font-medium text-muted">
                       Slogan (affiché sur les documents)
                     </label>
-                    <Input
+                    <Input id="settings-settings-screen-12"
                       value={companyForm.slogan}
                       disabled={!canEditCompany}
                       onChange={(e) => setCompanyForm({ ...companyForm, slogan: e.target.value })}
@@ -696,10 +696,10 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                   </h3>
                   <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
                     <div>
-                      <label className="mb-1 block text-body font-medium text-muted">
+                      <label htmlFor="settings-settings-screen-13" className="mb-1 block text-body font-medium text-muted">
                         N° Compte Contribuable (NCC)
                       </label>
-                      <Input
+                      <Input id="settings-settings-screen-13"
                         value={companyForm.ncc}
                         disabled={!canEditCompany}
                         onChange={(e) => setCompanyForm({ ...companyForm, ncc: e.target.value })}
@@ -707,8 +707,8 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-body font-medium text-muted">RCCM</label>
-                      <Input
+                      <label htmlFor="settings-settings-screen-14" className="mb-1 block text-body font-medium text-muted">RCCM</label>
+                      <Input id="settings-settings-screen-14"
                         value={companyForm.rccm}
                         disabled={!canEditCompany}
                         onChange={(e) => setCompanyForm({ ...companyForm, rccm: e.target.value })}
@@ -716,10 +716,10 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-body font-medium text-muted">
+                      <label htmlFor="settings-settings-screen-15" className="mb-1 block text-body font-medium text-muted">
                         Capital social
                       </label>
-                      <Input
+                      <Input id="settings-settings-screen-15"
                         value={companyForm.share_capital}
                         disabled={!canEditCompany}
                         onChange={(e) =>
@@ -834,8 +834,8 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
 
               <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-body font-medium text-muted">Email</label>
-                  <Input
+                  <label htmlFor="settings-settings-screen-16" className="mb-1 block text-body font-medium text-muted">Email</label>
+                  <Input id="settings-settings-screen-16"
                     type="email"
                     value={form.email}
                     onChange={(e) => setForm({ ...form, email: e.target.value })}
@@ -843,8 +843,8 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-body font-medium text-muted">Mot de passe (min. 8 car.)</label>
-                  <Input
+                  <label htmlFor="settings-settings-screen-17" className="mb-1 block text-body font-medium text-muted">Mot de passe (min. 8 car.)</label>
+                  <Input id="settings-settings-screen-17"
                     type="password"
                     value={form.password}
                     onChange={(e) => setForm({ ...form, password: e.target.value })}
@@ -852,24 +852,24 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-body font-medium text-muted">Prénom</label>
-                  <Input
+                  <label htmlFor="settings-settings-screen-18" className="mb-1 block text-body font-medium text-muted">Prénom</label>
+                  <Input id="settings-settings-screen-18"
                     value={form.first_name}
                     onChange={(e) => setForm({ ...form, first_name: e.target.value })}
                     placeholder="Jean"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-body font-medium text-muted">Nom</label>
-                  <Input
+                  <label htmlFor="settings-settings-screen-19" className="mb-1 block text-body font-medium text-muted">Nom</label>
+                  <Input id="settings-settings-screen-19"
                     value={form.last_name}
                     onChange={(e) => setForm({ ...form, last_name: e.target.value })}
                     placeholder="Dupont"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-body font-medium text-muted">Entreprise</label>
-                  <select
+                  <label htmlFor="settings-settings-screen-20" className="mb-1 block text-body font-medium text-muted">Entreprise</label>
+                  <select id="settings-settings-screen-20"
                     value={form.company_id || ""}
                     onChange={(e) => setForm({ ...form, company_id: Number(e.target.value) })}
                     className="h-10 w-full rounded-control border border-line bg-surface px-3 py-2 text-body"
@@ -1036,40 +1036,40 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
 
                 <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-body font-medium text-muted">Email</label>
-                    <Input
+                    <label htmlFor="settings-settings-screen-21" className="mb-1 block text-body font-medium text-muted">Email</label>
+                    <Input id="settings-settings-screen-21"
                       type="email"
                       value={editForm.email}
                       onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-body font-medium text-muted">Téléphone</label>
-                    <Input
+                    <label htmlFor="settings-settings-screen-22" className="mb-1 block text-body font-medium text-muted">Téléphone</label>
+                    <Input id="settings-settings-screen-22"
                       value={editForm.phone}
                       onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
                       placeholder="Optionnel"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-body font-medium text-muted">Prénom</label>
-                    <Input
+                    <label htmlFor="settings-settings-screen-23" className="mb-1 block text-body font-medium text-muted">Prénom</label>
+                    <Input id="settings-settings-screen-23"
                       value={editForm.first_name}
                       onChange={(e) => setEditForm({ ...editForm, first_name: e.target.value })}
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-body font-medium text-muted">Nom</label>
-                    <Input
+                    <label htmlFor="settings-settings-screen-24" className="mb-1 block text-body font-medium text-muted">Nom</label>
+                    <Input id="settings-settings-screen-24"
                       value={editForm.last_name}
                       onChange={(e) => setEditForm({ ...editForm, last_name: e.target.value })}
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-body font-medium text-muted">
+                    <label htmlFor="settings-settings-screen-25" className="mb-1 block text-body font-medium text-muted">
                       Nouveau mot de passe (optionnel)
                     </label>
-                    <Input
+                    <Input id="settings-settings-screen-25"
                       type="password"
                       value={editForm.password}
                       onChange={(e) => setEditForm({ ...editForm, password: e.target.value })}

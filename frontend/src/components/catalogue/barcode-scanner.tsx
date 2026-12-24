@@ -165,7 +165,7 @@ export function BarcodeScanner({
                 {error && (
                   <p className="rounded-control bg-warning-soft p-2 text-small text-warning">{error}</p>
                 )}
-                <Input
+                <Input aria-label="Code-barres ou QR (ex. 3401234567890)"
                   autoFocus
                   value={manualCode}
                   onChange={(e) => setManualCode(e.target.value)}

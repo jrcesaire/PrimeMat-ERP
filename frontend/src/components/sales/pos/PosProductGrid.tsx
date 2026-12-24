@@ -33,9 +33,9 @@ export function PosProductGrid({ products, onPick }: Props) {
           key={p.id}
           type="button"
           onClick={() => onPick(p)}
-          className="flex h-[148px] [content-visibility:auto] flex-col justify-between rounded-card border border-line bg-surface p-3 text-left transition-colors hover:border-primary/40 active:scale-[0.98]"
+          className="flex h-[148px] flex-col justify-between rounded-card border border-line bg-surface p-3 text-left transition-colors hover:border-primary/40 active:scale-[0.98]"
         >
-          <div className="flex items-start justify-between gap-2">
+          <div className="flex w-full items-start justify-between gap-2">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-subtle">
               <Package className="h-4 w-4 text-muted" />
             </div>
@@ -46,7 +46,7 @@ export function PosProductGrid({ products, onPick }: Props) {
             )}
           </div>
 
-          <div className="min-w-0">
+          <div className="w-full min-w-0">
             <p className="truncate text-micro uppercase tracking-wide text-faint">
               {p.reference}
             </p>
@@ -55,7 +55,7 @@ export function PosProductGrid({ products, onPick }: Props) {
             </p>
           </div>
 
-          <div className="flex items-end justify-between gap-2">
+          <div className="flex w-full items-end justify-between gap-2">
             <span className="text-title font-semibold tabular-nums text-ink">
               {p.sell_by_length
                 ? `${formatCurrency(p.price_per_meter ?? 0)}/ml`

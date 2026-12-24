@@ -16,6 +16,7 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
+import { MobileNav } from "@/components/layout/mobile-nav";
 import { subscribePosFocus } from "@/lib/pos-focus";
 
 const SIDEBAR_KEY = "erp-sidebar-collapsed";
@@ -34,6 +35,7 @@ export default function DashboardLayout({
 }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   // Mode focus caisse : la page POS masque sidebar + header pendant la vente.
   const [posFocus, setPosFocus] = useState(false);
 
@@ -72,21 +74,29 @@ export default function DashboardLayout({
 
   return (
     <div className="flex h-screen bg-subtle">
-      {showSidebar && <Sidebar collapsed={collapsed} />}
-      <div className="flex flex-1 flex-col overflow-hidden">
+      {showSidebar && (
+        <div className="hidden lg:flex">
+          <Sidebar collapsed={collapsed} />
+        </div>
+      )}
+      <MobileNav open={drawerOpen} onOpenChange={setDrawerOpen} />
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {!posFocus && (
           <Header
             showBackButton
             showSidebarToggle={showSidebar}
             sidebarCollapsed={collapsed}
             onToggleSidebar={toggleSidebar}
+            onOpenMenu={() => setDrawerOpen(true)}
           />
         )}
+        {/* Zone défilante : atteignable au clavier même sans contrôle à l'écran. */}
         <main
+          tabIndex={0}
           className={
             posFocus
-              ? "min-h-0 flex-1 overflow-hidden"
-              : "flex-1 overflow-y-auto bg-canvas px-4 py-6 lg:px-5"
+              ? "app-main min-h-0 flex-1 overflow-hidden"
+              : "app-main flex-1 overflow-y-auto focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary bg-canvas px-4 py-6 lg:px-5"
           }
         >
           {posFocus ? (

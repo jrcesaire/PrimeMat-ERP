@@ -57,10 +57,10 @@ export default function AccountingAuditPage() {
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <div>
-            <label className="mb-1 block text-small text-muted">
+            <label htmlFor="accounting-audit-1" className="mb-1 block text-small text-muted">
               Opération
             </label>
-            <select
+            <select id="accounting-audit-1"
               value={action}
               onChange={(e) => setAction(e.target.value)}
               className="h-10 w-52 rounded-control border border-line bg-surface px-2 text-body"
@@ -71,8 +71,8 @@ export default function AccountingAuditPage() {
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-small text-muted">Du</label>
-            <Input
+            <label htmlFor="accounting-audit-2" className="mb-1 block text-small text-muted">Du</label>
+            <Input id="accounting-audit-2"
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
@@ -80,8 +80,8 @@ export default function AccountingAuditPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-small text-muted">Au</label>
-            <Input
+            <label htmlFor="accounting-audit-3" className="mb-1 block text-small text-muted">Au</label>
+            <Input id="accounting-audit-3"
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}

@@ -464,8 +464,8 @@ export default function AccountingSetupPage() {
               </p>
             </div>
             <div>
-              <label className={labelClass}>Raison sociale</label>
-              <input
+              <label htmlFor="settings-comptabilite-assistant-1" className={labelClass}>Raison sociale</label>
+              <input id="settings-comptabilite-assistant-1"
                 className={inputClass}
                 value={legalName}
                 onChange={(e) => setLegalName(e.target.value)}
@@ -474,8 +474,8 @@ export default function AccountingSetupPage() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className={labelClass}>Forme juridique</label>
-                <select
+                <label htmlFor="settings-comptabilite-assistant-2" className={labelClass}>Forme juridique</label>
+                <select id="settings-comptabilite-assistant-2"
                   className={inputClass}
                   value={legalForm}
                   onChange={(e) => setLegalForm(e.target.value)}
@@ -488,8 +488,8 @@ export default function AccountingSetupPage() {
                 </select>
               </div>
               <div>
-                <label className={labelClass}>Pays</label>
-                <select
+                <label htmlFor="settings-comptabilite-assistant-3" className={labelClass}>Pays</label>
+                <select id="settings-comptabilite-assistant-3"
                   className={inputClass}
                   value={countryCode}
                   onChange={(e) => setCountryCode(e.target.value)}
@@ -523,10 +523,10 @@ export default function AccountingSetupPage() {
             </div>
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className={labelClass}>
+                <label htmlFor="settings-comptabilite-assistant-4" className={labelClass}>
                   Taux 1 {selectedCountry.currency} vers EUR
                 </label>
-                <input
+                <input id="settings-comptabilite-assistant-4"
                   className={inputClass}
                   value={eurRate}
                   onChange={(e) => setEurRate(e.target.value)}
@@ -534,10 +534,10 @@ export default function AccountingSetupPage() {
                 />
               </div>
               <div>
-                <label className={labelClass}>
+                <label htmlFor="settings-comptabilite-assistant-5" className={labelClass}>
                   Taux 1 {selectedCountry.currency} vers USD
                 </label>
-                <input
+                <input id="settings-comptabilite-assistant-5"
                   className={inputClass}
                   value={usdRate}
                   onChange={(e) => setUsdRate(e.target.value)}
@@ -545,8 +545,8 @@ export default function AccountingSetupPage() {
                 />
               </div>
               <div>
-                <label className={labelClass}>TVA par défaut (%)</label>
-                <input
+                <label htmlFor="settings-comptabilite-assistant-6" className={labelClass}>TVA par défaut (%)</label>
+                <input id="settings-comptabilite-assistant-6"
                   className={inputClass}
                   value={vatRate}
                   onChange={(e) => setVatRate(e.target.value)}
@@ -574,16 +574,16 @@ export default function AccountingSetupPage() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className={labelClass}>Code activité principale</label>
-                <input
+                <label htmlFor="settings-comptabilite-assistant-7" className={labelClass}>Code activité principale</label>
+                <input id="settings-comptabilite-assistant-7"
                   className={inputClass}
                   value={activity}
                   onChange={(e) => setActivity(e.target.value)}
                 />
               </div>
               <div>
-                <label className={labelClass}>Ville</label>
-                <input
+                <label htmlFor="settings-comptabilite-assistant-8" className={labelClass}>Ville</label>
+                <input id="settings-comptabilite-assistant-8"
                   className={inputClass}
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
@@ -592,8 +592,8 @@ export default function AccountingSetupPage() {
               </div>
             </div>
             <div>
-              <label className={labelClass}>Adresse</label>
-              <input
+              <label htmlFor="settings-comptabilite-assistant-9" className={labelClass}>Adresse</label>
+              <input id="settings-comptabilite-assistant-9"
                 className={inputClass}
                 value={addressLine}
                 onChange={(e) => setAddressLine(e.target.value)}
@@ -602,24 +602,24 @@ export default function AccountingSetupPage() {
             </div>
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className={labelClass}>Code postal</label>
-                <input
+                <label htmlFor="settings-comptabilite-assistant-10" className={labelClass}>Code postal</label>
+                <input id="settings-comptabilite-assistant-10"
                   className={inputClass}
                   value={postalCode}
                   onChange={(e) => setPostalCode(e.target.value)}
                 />
               </div>
               <div>
-                <label className={labelClass}>Téléphone</label>
-                <input
+                <label htmlFor="settings-comptabilite-assistant-11" className={labelClass}>Téléphone</label>
+                <input id="settings-comptabilite-assistant-11"
                   className={inputClass}
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                 />
               </div>
               <div>
-                <label className={labelClass}>Email</label>
-                <input
+                <label htmlFor="settings-comptabilite-assistant-12" className={labelClass}>Email</label>
+                <input id="settings-comptabilite-assistant-12"
                   className={inputClass}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -628,24 +628,24 @@ export default function AccountingSetupPage() {
             </div>
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className={labelClass}>N° Contribuable (NCC)</label>
-                <input
+                <label htmlFor="settings-comptabilite-assistant-13" className={labelClass}>N° Contribuable (NCC)</label>
+                <input id="settings-comptabilite-assistant-13"
                   className={inputClass}
                   value={ncc}
                   onChange={(e) => setNcc(e.target.value)}
                 />
               </div>
               <div>
-                <label className={labelClass}>RCCM</label>
-                <input
+                <label htmlFor="settings-comptabilite-assistant-14" className={labelClass}>RCCM</label>
+                <input id="settings-comptabilite-assistant-14"
                   className={inputClass}
                   value={rccm}
                   onChange={(e) => setRccm(e.target.value)}
                 />
               </div>
               <div>
-                <label className={labelClass}>Capital social</label>
-                <input
+                <label htmlFor="settings-comptabilite-assistant-15" className={labelClass}>Capital social</label>
+                <input id="settings-comptabilite-assistant-15"
                   className={inputClass}
                   value={capital}
                   onChange={(e) => setCapital(e.target.value)}
@@ -664,8 +664,8 @@ export default function AccountingSetupPage() {
               </p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className={labelClass}>Greffe (tribunal)</label>
-                  <input
+                  <label htmlFor="settings-comptabilite-assistant-16" className={labelClass}>Greffe (tribunal)</label>
+                  <input id="settings-comptabilite-assistant-16"
                     className={inputClass}
                     value={greffe}
                     onChange={(e) => setGreffe(e.target.value)}
@@ -673,26 +673,26 @@ export default function AccountingSetupPage() {
                   />
                 </div>
                 <div>
-                  <label className={labelClass}>N° code importateur</label>
-                  <input
+                  <label htmlFor="settings-comptabilite-assistant-17" className={labelClass}>N° code importateur</label>
+                  <input id="settings-comptabilite-assistant-17"
                     className={inputClass}
                     value={importerCode}
                     onChange={(e) => setImporterCode(e.target.value)}
                   />
                 </div>
                 <div>
-                  <label className={labelClass}>N° de caisse sociale</label>
-                  <input
+                  <label htmlFor="settings-comptabilite-assistant-18" className={labelClass}>N° de caisse sociale</label>
+                  <input id="settings-comptabilite-assistant-18"
                     className={inputClass}
                     value={socialSecurityCode}
                     onChange={(e) => setSocialSecurityCode(e.target.value)}
                   />
                 </div>
                 <div>
-                  <label className={labelClass}>
+                  <label htmlFor="settings-comptabilite-assistant-19" className={labelClass}>
                     Date d&apos;arrêté des comptes
                   </label>
-                  <input
+                  <input id="settings-comptabilite-assistant-19"
                     className={inputClass}
                     value={closingDate}
                     onChange={(e) => setClosingDate(e.target.value)}
@@ -700,10 +700,10 @@ export default function AccountingSetupPage() {
                   />
                 </div>
                 <div>
-                  <label className={labelClass}>
+                  <label htmlFor="settings-comptabilite-assistant-20" className={labelClass}>
                     Durée de l&apos;exercice
                   </label>
-                  <select
+                  <select id="settings-comptabilite-assistant-20"
                     className={inputClass}
                     value={fiscalYearMonths}
                     onChange={(e) => setFiscalYearMonths(e.target.value)}
@@ -742,8 +742,8 @@ export default function AccountingSetupPage() {
             ) : (
               <div className="space-y-3">
                 <div>
-                  <label className={labelClass}>Nom de l&apos;exercice</label>
-                  <input
+                  <label htmlFor="settings-comptabilite-assistant-21" className={labelClass}>Nom de l&apos;exercice</label>
+                  <input id="settings-comptabilite-assistant-21"
                     className={inputClass}
                     value={fyName}
                     onChange={(e) => setFyName(e.target.value)}
@@ -751,8 +751,8 @@ export default function AccountingSetupPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className={labelClass}>Date de début</label>
-                    <input
+                    <label htmlFor="settings-comptabilite-assistant-22" className={labelClass}>Date de début</label>
+                    <input id="settings-comptabilite-assistant-22"
                       type="date"
                       className={inputClass}
                       value={fyStart}
@@ -760,8 +760,8 @@ export default function AccountingSetupPage() {
                     />
                   </div>
                   <div>
-                    <label className={labelClass}>Date de fin</label>
-                    <input
+                    <label htmlFor="settings-comptabilite-assistant-23" className={labelClass}>Date de fin</label>
+                    <input id="settings-comptabilite-assistant-23"
                       type="date"
                       className={inputClass}
                       value={fyEnd}

@@ -113,10 +113,10 @@ function PosPageInner() {
   const queryClient = useQueryClient();
   const router = useRouter();
   const searchParams = useSearchParams();
-  // La tuile « + Nouvelle Vente » du dashboard PoS arrive avec ?action=new
-  // pour ouvrir directement l'écran de scan/saisie (§4.2.2 du PRD).
+  // La caisse s'ouvre sur la vente, sa tâche principale. L'historique est
+  // demandé explicitement (`?action=history`).
   const [view, setView] = useState<"history" | "new" | "detail" | "sessions">(
-    searchParams.get("action") === "new" ? "new" : "history",
+    searchParams.get("action") === "history" ? "history" : "new",
   );
   const [page, setPage] = useState(1);
   const [detailId, setDetailId] = useState<number | null>(null);
@@ -544,13 +544,23 @@ function PosPageInner() {
               <p className="text-body text-muted">Historique des ventes comptoir</p>
             </div>
           </div>
-          <Button
-            size="sm"
-            onClick={() => setView("sessions")}
-            title="Gérer les sessions de caisse (ouverture, clôture, solde)"
-          >
-            <Circle className="h-4 w-4" /> Sessions
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setView("sessions")}
+              title="Gérer les sessions de caisse (ouverture, clôture, solde)"
+            >
+              <Circle className="h-4 w-4" /> Sessions
+            </Button>
+            <Button
+              onClick={() => {
+                setLastSale(null);
+                setView("new");
+              }}
+            >
+              <Plus className="h-4 w-4" /> Nouvelle vente
+            </Button>
+          </div>
         </div>
 
         {scanMsg && (
@@ -633,13 +643,13 @@ function PosPageInner() {
                         : "—"}
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex items-center justify-end gap-2">
+                      <div className="flex items-center justify-end">
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
                             openDetail(s.id);
                           }}
-                          className="text-faint hover:text-info"
+                          className="flex h-10 w-10 items-center justify-center rounded-control text-muted hover:bg-subtle hover:text-info"
                           title="Voir le détail"
                         >
                           <Eye className="h-4 w-4" />
@@ -649,7 +659,7 @@ function PosPageInner() {
                             e.stopPropagation();
                             reprint(s.id);
                           }}
-                          className={`text-faint hover:text-info ${
+                          className={`flex h-10 w-10 items-center justify-center rounded-control text-muted hover:bg-subtle hover:text-info ${
                             reprinting === s.id ? "opacity-50" : ""
                           }`}
                           title="Réimprimer le reçu"
@@ -661,7 +671,7 @@ function PosPageInner() {
                             e.stopPropagation();
                             handleArchive(s.id);
                           }}
-                          className={`text-faint hover:text-danger ${
+                          className={`flex h-10 w-10 items-center justify-center rounded-control text-muted hover:bg-danger-soft hover:text-danger ${
                             archivingId === s.id ? "opacity-50" : ""
                           }`}
                           title="Archiver (masquer de l'historique)"
@@ -761,18 +771,6 @@ function PosPageInner() {
           </div>
         )}
 
-        {/* Nouvelle vente — bouton flottant bien visible */}
-        <button
-          onClick={() => {
-            setLastSale(null);
-            setView("new");
-          }}
-          className="fixed bottom-6 right-6 z-40 flex items-center gap-2 rounded-full bg-[var(--btn-success-bg)] px-6 py-4 text-body font-semibold text-white shadow-xl transition hover:bg-[var(--btn-success-hover)] hover:shadow-2xl"
-          title="Démarrer une nouvelle vente"
-        >
-          <Plus className="h-7 w-7" />
-          Nouvelle vente
-        </button>
       </div>
     );
   }
@@ -787,7 +785,7 @@ function PosPageInner() {
   // Vue 2 : nouvelle vente — disposition de la maquette « GEA ERP » :
   // en-tête de page, puis catalogue à gauche et ticket de caisse à droite.
   return (
-    <div className="flex h-full flex-col gap-5 overflow-hidden px-8 py-6">
+    <div className="flex h-full flex-col gap-5 overflow-hidden px-4 py-4 lg:px-8 lg:py-6">
       {/* En-tête de page */}
       <div className="flex shrink-0 flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
@@ -798,7 +796,7 @@ function PosPageInner() {
             Votre caisse, en toute simplicité.
           </h1>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Statut de la caisse — le clic ouvre la gestion des sessions. */}
           <button
             type="button"
@@ -824,7 +822,7 @@ function PosPageInner() {
                 <span className="text-small font-semibold text-success">
                   {openSession.reference}
                 </span>
-                <span className="text-small text-success/80">
+                <span className="text-small text-success">
                   Session ouverte
                 </span>
               </>
@@ -861,9 +859,9 @@ function PosPageInner() {
       )}
 
       {/* Catalogue (gauche) + ticket de caisse (droite) */}
-      <div className="flex min-h-0 flex-1 gap-5">
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto lg:flex-row lg:overflow-visible">
         {/* ---- Colonne catalogue ---- */}
-        <div className="flex min-w-0 flex-1 flex-col gap-4">
+        <div className="flex min-h-[70vh] min-w-0 flex-1 flex-col gap-4 lg:min-h-0">
           {/* Recherche + scan */}
           <div className="flex shrink-0 items-center gap-3">
             <div className="min-w-0 flex-1">
@@ -919,14 +917,14 @@ function PosPageInner() {
             <p className="text-tiny font-semibold text-primary">
               Une caisse pensée pour aller vite.
             </p>
-            <p className="mt-1 text-micro text-primary/70">
+            <p className="mt-1 text-micro text-primary">
               F2 Rechercher · F4 Client · F8 Encaisser
             </p>
           </div>
         </div>
 
         {/* ---- Ticket de caisse ---- */}
-        <div className="flex w-[380px] shrink-0 flex-col overflow-hidden rounded-card border border-line bg-surface">
+        <div className="flex w-full shrink-0 flex-col lg:w-[380px] overflow-hidden rounded-card border border-line bg-surface">
           {/* En-tête du ticket */}
           <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-5 py-3.5">
             <div className="min-w-0">
@@ -961,7 +959,7 @@ function PosPageInner() {
 
           {/* Client du ticket — facultatif, « client de passage » par défaut */}
           <div className="shrink-0 px-5 pt-3">
-            <div className="flex items-center gap-3 rounded-control bg-subtle px-3 py-2">
+            <div className="flex items-center gap-3 rounded-control bg-subtle py-0.5 pl-3 pr-0.5">
               <UserRound className="h-4 w-4 shrink-0 text-muted" />
               <div className="min-w-0 flex-1">
                 <select
@@ -970,6 +968,7 @@ function PosPageInner() {
                   onChange={(e) =>
                     setPartnerId(e.target.value ? Number(e.target.value) : null)
                   }
+                  aria-label="Client rattaché au ticket"
                   title="Client rattaché au ticket"
                 >
                   <option value="">Client de passage</option>
@@ -983,7 +982,8 @@ function PosPageInner() {
               <button
                 type="button"
                 onClick={() => setPartnerDialogOpen(true)}
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-chip bg-primary-soft text-primary"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-chip bg-primary-soft text-primary"
+                aria-label="Créer un nouveau client"
                 title="Créer un nouveau client sans quitter la vente"
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -1007,13 +1007,13 @@ function PosPageInner() {
           </div>
 
           {/* Pied du ticket : remise, totaux, encaissement */}
-          <div className="shrink-0 space-y-3 border-t border-line px-5 py-4">
+          <div className="shrink-0 space-y-2 border-t border-line px-5 py-3">
             <div className="flex items-center justify-between">
               <button
                 type="button"
                 onClick={() => setSelectedKey(lines[0]?.key ?? null)}
                 disabled={lines.length === 0}
-                className="text-small font-medium text-primary hover:underline disabled:opacity-50"
+                className="py-1 text-small font-medium text-primary hover:underline disabled:opacity-50"
                 title="Sélectionnez une ligne du ticket pour saisir sa remise"
               >
                 Ajouter une remise
@@ -1042,10 +1042,6 @@ function PosPageInner() {
               error={error}
               onSubmit={handleSubmit}
             />
-
-            <p className="text-center text-micro text-faint">
-              Paiement sécurisé · Ticket imprimé après encaissement
-            </p>
           </div>
         </div>
       </div>

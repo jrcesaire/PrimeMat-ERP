@@ -49,7 +49,7 @@ export default function AgedBalancePage() {
               </button>
             ))}
           </div>
-          <input
+          <input aria-label="Date d'arrêté"
             type="date"
             value={asOf}
             onChange={(e) => setAsOf(e.target.value)}

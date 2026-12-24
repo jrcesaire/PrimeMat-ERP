@@ -1,7 +1,7 @@
 # Diagnostic de l'ERP Matériaux de construction
 
 Date : 23/12/2026. Version analysée : commit `1e4c8ec`, branche `main`.
-Statut : **lots 1 et 2 réalisés le 23/12/2026 (voir section 10). Lots 3 à 5 en attente de décision.**
+Statut : **lots 1 à 4 réalisés (sections 10 et 12). Lot 5 en attente de décision.**
 
 Les sections 1 à 9 décrivent l'état **avant** correction.
 
@@ -280,7 +280,7 @@ Répondre « OK lots 1 et 2 » suffit : les recommandations B à E s'appliqueron
 
 ## 10. Réalisation des lots 1 et 2
 
-Les 14 actions des lots 1 et 2 sont faites. Rien n'est encore enregistré dans Git : les deux lots sont dans le même espace de travail.
+Les 14 actions des lots 1 et 2 sont faites, sur la branche `fix/diagnostic-lots-1-2`.
 
 ### Vérifications
 
@@ -356,3 +356,52 @@ Ma recommandation : enregistrer l'acompte en 4191, puis le solder à la facture 
 | 44 | Stocks évalués au coût moyen pondéré ou en premier entré, premier sorti | **Absent** : prévu au lot 5 |
 | 19 et 66 | Livre-journal, grand-livre, balance et livre d'inventaire | Livre d'inventaire **non produit** |
 | 24 | Pièces conservées dix ans | À garantir par la politique de sauvegarde |
+
+## 12. Réalisation des lots 3 et 4
+
+Branche `feat/diagnostic-lots-3-4`, créée à partir de celle des lots 1 et 2.
+
+### Lot 3 – Vitesse
+
+Mesures sur la même base d'environ 3 900 factures que la section 6 :
+
+| Mesure | Avant | Après |
+|---|---:|---:|
+| Tableau de bord, 1 utilisateur | environ 3 s | 0,16 s |
+| Tableau de bord, 3 utilisateurs simultanés | environ 15 s | 0,37 s |
+| Tableau de bord, 5 utilisateurs simultanés | plus de 25 s | 0,63 s |
+| `/core/auth/me` | 20 requêtes SQL, 33 Ko | 8 requêtes, 4 Ko |
+| Liste des commandes | 28 requêtes SQL | 14 |
+| Liste des catégories | 27 requêtes SQL | 6 |
+
+- Les rapports sont calculés par la base. Les résultats sont identiques à l'ancien calcul sur 112 comparaisons.
+- Devis et commandes sont cherchés, filtrés et paginés par le serveur. Les autres listes et les sélecteurs sont lus en entier, page par page.
+- Aucune liste n'accepte plus de 1 000 lignes par appel.
+
+Défauts découverts et corrigés :
+
+- La fiche d'un paiement ou d'une dépense devenait « introuvable » au-delà des 100 dernières pièces.
+- Les factures d'une commande étaient cherchées seulement parmi les 100 dernières.
+
+### Lot 4 – Ergonomie
+
+| Contrôle automatique, 28 écrans | Avant | Après |
+|---|---:|---:|
+| Signalements axe A/AA, thème clair | 28 écrans touchés | 0 |
+| Signalements axe A/AA, thème sombre | non mesuré | 0 |
+| Écrans qui débordent à 390 px | 5 | 0 (1 px d'arrondi dans Paramètres) |
+
+- **Mobile :** menu en tiroir ; les tableaux défilent dans leur cadre.
+- **Couleurs :** textes et états assombris sans changer de teinte, y compris dans les palettes optionnelles. Texte de 12 px au minimum.
+- **Repérage :** le fil d'Ariane et le titre de l'onglet indiquent la vraie page.
+- **Ventes :** une action principale par ligne et un menu, comme en Facturation.
+- **Comptabilité :** rubriques groupées en cinq familles à gauche, titre en premier.
+- **Caisse :** elle s'ouvre sur la vente, avec des boutons de 40 px ; « Nouvelle vente » ne couvre plus la liste.
+
+Défaut découvert et corrigé : dans l'onglet Commandes, « Confirmer » validait **le devis portant le même numéro interne**, et non la commande. Des devis ont pu être confirmés par erreur.
+
+### Limites
+
+- Lecteur d'écran, navigation complète au clavier et zoom à 200 % : non vérifiés. Le contrôle automatique ne couvre qu'une partie des critères.
+- Les écrans de détail et les fenêtres de saisie n'ont pas été mesurés un par un.
+- La console d'administration n'a pas été modifiée.

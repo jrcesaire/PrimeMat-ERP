@@ -141,7 +141,7 @@ export function EntityTable<T>({
                                 nextSort(sort ?? { key: null, direction: "asc" }, column.key),
                               )
                             }
-                            className="inline-flex items-center gap-1 hover:text-ink"
+                            className="-my-1.5 inline-flex min-h-6 items-center gap-1 py-1.5 hover:text-ink"
                           >
                             {column.header}
                             {active ? (
@@ -160,7 +160,11 @@ export function EntityTable<T>({
                       </Th>
                     );
                   })}
-                  {rowActions && <Th className="w-10" />}
+                  {rowActions && (
+                    <Th className="w-10">
+                      <span className="sr-only">Actions</span>
+                    </Th>
+                  )}
                 </TableHeadRow>
               </thead>
               <tbody>

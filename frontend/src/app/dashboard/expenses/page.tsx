@@ -80,13 +80,13 @@ export default function ExpensesPage() {
         <h2 className="font-semibold text-ink">Enregistrer une dépense</h2>
         {error && <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-5">
-          <Input
+          <Input aria-label="Libellé (ex : Carburant)"
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             placeholder="Libellé (ex : Carburant)"
             className="sm:col-span-2"
           />
-          <select
+          <select aria-label="Catégorie de dépense"
             className="rounded-control border border-line px-3 py-2 text-body"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
@@ -98,7 +98,7 @@ export default function ExpensesPage() {
             <option value="utilities">Eau / Électricité</option>
             <option value="achats">Achats</option>
           </select>
-          <select
+          <select aria-label="Mode de paiement"
             className="rounded-control border border-line px-3 py-2 text-body"
             value={method}
             onChange={(e) => setMethod(e.target.value)}
@@ -107,7 +107,7 @@ export default function ExpensesPage() {
             <option value="mobile_money">Mobile Money</option>
             <option value="bank">Virement</option>
           </select>
-          <NumberInput
+          <NumberInput aria-label="Montant"
             min={0}
             value={amount || ""}
             onChange={(v) => setAmount(v)}

@@ -175,7 +175,7 @@ export function ClientAutocomplete({
 
   return (
     <div ref={boxRef} className="relative">
-      <Input
+      <Input aria-label="Tapez le nom du client"
         value={query}
         onChange={(e) => {
           const next = e.target.value;
@@ -263,26 +263,26 @@ export function ClientAutocomplete({
             </h3>
             <div className="space-y-3">
               <div>
-                <label className="mb-1 block text-small font-medium text-muted">Nom</label>
-                <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                <label htmlFor="crm-client-autocomplete-1" className="mb-1 block text-small font-medium text-muted">Nom</label>
+                <Input id="crm-client-autocomplete-1" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 block text-small font-medium text-muted">Téléphone</label>
-                  <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+                  <label htmlFor="crm-client-autocomplete-2" className="mb-1 block text-small font-medium text-muted">Téléphone</label>
+                  <Input id="crm-client-autocomplete-2" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
                 </div>
                 <div>
-                  <label className="mb-1 block text-small font-medium text-muted">E-mail</label>
-                  <Input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+                  <label htmlFor="crm-client-autocomplete-3" className="mb-1 block text-small font-medium text-muted">E-mail</label>
+                  <Input id="crm-client-autocomplete-3" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
                 </div>
               </div>
               <div>
-                <label className="mb-1 block text-small font-medium text-muted">Adresse</label>
-                <Input value={form.line_1} onChange={(e) => setForm({ ...form, line_1: e.target.value })} placeholder="Rue, quartier…" />
+                <label htmlFor="crm-client-autocomplete-4" className="mb-1 block text-small font-medium text-muted">Adresse</label>
+                <Input id="crm-client-autocomplete-4" value={form.line_1} onChange={(e) => setForm({ ...form, line_1: e.target.value })} placeholder="Rue, quartier…" />
               </div>
               <div>
-                <label className="mb-1 block text-small font-medium text-muted">Ville</label>
-                <Input value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
+                <label htmlFor="crm-client-autocomplete-5" className="mb-1 block text-small font-medium text-muted">Ville</label>
+                <Input id="crm-client-autocomplete-5" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
               </div>
             </div>
             <div className="mt-5 flex justify-end gap-2">

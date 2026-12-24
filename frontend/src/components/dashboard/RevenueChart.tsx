@@ -17,6 +17,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { ChartFigure } from "@/components/shared/chart-figure";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useSalesTrend } from "@/hooks/useReporting";
@@ -64,9 +65,16 @@ export function RevenueChart() {
           description="Le graphique s'affichera dès les premières factures émises."
         />
       ) : (
-        <div className="mt-5 h-[260px] w-full">
+        <ChartFigure
+          className="mt-5 h-[260px] w-full"
+          label="Facturé et encaissé par mois"
+          values={trend.map((t) => ({
+            name: t.month,
+            value: `${formatCurrency(t.invoiced)} facturés, ${formatCurrency(t.collected)} encaissés`,
+          }))}
+        >
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={trend} barGap={2} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
+            <BarChart accessibilityLayer={false} data={trend} barGap={2} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
               <CartesianGrid
                 strokeDasharray="3 3"
                 vertical={false}
@@ -74,15 +82,15 @@ export function RevenueChart() {
               />
               <XAxis
                 dataKey="month"
-                tick={{ fontSize: 10, fill: "hsl(var(--faint))" }}
+                tick={{ fontSize: 12, fill: "hsl(var(--faint))" }}
                 axisLine={false}
                 tickLine={false}
               />
               <YAxis
-                tick={{ fontSize: 10, fill: "hsl(var(--faint))" }}
+                tick={{ fontSize: 12, fill: "hsl(var(--faint))" }}
                 axisLine={false}
                 tickLine={false}
-                width={72}
+                width={92}
                 tickFormatter={(value: number) => formatCurrency(value)}
               />
               <Tooltip
@@ -109,7 +117,7 @@ export function RevenueChart() {
               />
             </BarChart>
           </ResponsiveContainer>
-        </div>
+        </ChartFigure>
       )}
     </Card>
   );

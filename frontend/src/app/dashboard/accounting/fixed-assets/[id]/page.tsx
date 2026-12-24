@@ -209,10 +209,10 @@ export default function FixedAssetDetailPage() {
             </div>
             <div className="flex flex-wrap items-end gap-2">
               <div>
-                <label className="mb-1 block text-small text-muted">
+                <label htmlFor="accounting-fixed-assets-id-1" className="mb-1 block text-small text-muted">
                   Échues jusqu&apos;au
                 </label>
-                <Input
+                <Input id="accounting-fixed-assets-id-1"
                   type="date"
                   value={asOf}
                   onChange={(e) => setAsOf(e.target.value)}
