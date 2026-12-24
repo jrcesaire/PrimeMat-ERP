@@ -9,10 +9,21 @@ sans casser les hooks déjà en place qui attendent un tableau.
 """
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import Query, Response
 
 #: Taille de page maximale acceptée (protège la base et le réseau).
 MAX_LIMIT = 200
+
+#: Plafond de sécurité des listes : au-delà, le client demande la page suivante.
+HARD_LIMIT = 1000
+
+#: Paramètres ``skip`` et ``limit`` bornés, à employer dans toutes les listes.
+Skip = Annotated[int, Query(ge=0, description="Nombre de lignes à ignorer")]
+Limit = Annotated[
+    int, Query(ge=1, le=HARD_LIMIT, description="Taille de page (max 1000)")
+]
 
 
 def pagination_params(

@@ -17,7 +17,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.api.deps import SessionDep
-from app.shared.pagination import set_total_count
+from app.shared.pagination import Limit, set_total_count, Skip
 from app.core.dependencies.auth import get_current_active_user
 from app.core.models.user import User
 from app.core.dependencies.permissions import require_permission
@@ -43,8 +43,8 @@ require_delete = require_permission("purchase_request", "delete")
 async def list_requests(
     session: SessionDep,
     response: Response,
-    skip: int = 0,
-    limit: int = 100,
+    skip: Skip = 0,
+    limit: Limit = 100,
     status: str | None = None,
     requester_id: int | None = None,
     sort: Literal["number", "request_date", "priority", "status"] | None = None,

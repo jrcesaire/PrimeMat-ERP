@@ -136,6 +136,9 @@ class QuoteRead(BaseModel):
     terms: str | None = None
     metadata_json: dict[str, Any] = Field(default_factory=dict)
     created_at: datetime
+    #: Client, renseigné par les listes seulement.
+    partner_name: str | None = None
+    partner_phone: str | None = None
     lines: list[QuoteLineRead] = Field(default_factory=list)
 
 
@@ -253,6 +256,11 @@ class SalesOrderRead(BaseModel):
     amount_total: float
     paid_amount: float
     created_at: datetime
+    #: Client, renseigné par les listes seulement.
+    partner_name: str | None = None
+    partner_phone: str | None = None
+    #: Montant déjà porté par des factures non annulées (listes seulement).
+    invoiced_total: float | None = None
     lines: list[OrderLineRead] = Field(default_factory=list)
 
 

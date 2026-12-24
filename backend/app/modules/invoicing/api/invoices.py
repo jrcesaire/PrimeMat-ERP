@@ -20,7 +20,7 @@ from app.core.models.user import User
 from app.core.notifications.dispatcher import DocumentDispatcher
 from app.core.notifications.queue import enqueue_delivery
 from app.modules.invoicing.models.invoice import Invoice
-from app.shared.pagination import set_total_count
+from app.shared.pagination import Limit, set_total_count, Skip
 from app.modules.invoicing.schemas import (
     BillableOrderRead,
     DunningCandidateRead,
@@ -45,9 +45,10 @@ router = APIRouter()
 async def list_invoices(
     session: SessionDep,
     response: Response,
-    skip: int = 0,
-    limit: int = 100,
+    skip: Skip = 0,
+    limit: Limit = 100,
     order_id: int | None = None,
+    unpaid: bool = False,
     include_pos: bool = False,
     q: str | None = None,
     sort: Literal[
@@ -65,20 +66,13 @@ async def list_invoices(
     (lot L7).
     """
     service = InvoiceService(session)
-    invoices = await service.list_invoices(
-        skip=skip,
-        limit=limit,
-        include_pos=include_pos,
-        q=q,
-        sort=sort,
-        order=order,
+    filters = {
+        "include_pos": include_pos, "q": q, "order_id": order_id, "unpaid": unpaid,
+    }
+    set_total_count(response, await service.count_invoices(**filters))
+    return await service.list_invoices(
+        skip=skip, limit=limit, sort=sort, order=order, **filters
     )
-    if order_id is not None:
-        invoices = [invoice for invoice in invoices if invoice.order_id == order_id]
-        set_total_count(response, len(invoices))
-        return invoices
-    set_total_count(response, await service.count_invoices(include_pos=include_pos, q=q))
-    return invoices
 
 
 # Déclaré AVANT /invoices/{invoice_id} : sinon « export » serait capturé
@@ -104,7 +98,7 @@ async def export_invoices(
 @router.get("/invoices/billable-orders", response_model=list[BillableOrderRead])
 async def list_billable_orders(
     session: SessionDep,
-    limit: int = 100,
+    limit: Limit = 100,
     _: User = Depends(require_permission("invoice", "create")),
 ):
     """Commandes restant à facturer, triées de la plus récente.

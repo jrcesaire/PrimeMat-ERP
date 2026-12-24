@@ -40,7 +40,7 @@ from app.modules.catalogue.services.product_agency_service import (
     ProductAvailabilityService,
     ProductNotFound,
 )
-from app.shared.pagination import set_total_count
+from app.shared.pagination import set_total_count, Skip
 
 logger = logging.getLogger(__name__)
 
@@ -136,7 +136,7 @@ async def list_availability(
         description="`enabled` / `disabled` (défaut : tout)",
     ),
     category_id: int | None = None,
-    skip: int = 0,
+    skip: Skip = 0,
     limit: int = Query(default=50, ge=1, le=200),
     current_user: User = Depends(require_permission("product", "view")),
 ):

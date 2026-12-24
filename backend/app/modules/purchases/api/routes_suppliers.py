@@ -16,7 +16,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.api.deps import SessionDep
-from app.shared.pagination import set_total_count
+from app.shared.pagination import Limit, set_total_count, Skip
 from app.core.dependencies.auth import get_current_active_user
 from app.core.dependencies.permissions import require_permission
 from app.modules.crm.models.partner import Partner
@@ -42,8 +42,8 @@ def _require_view() -> None:
 async def list_suppliers(
     session: SessionDep,
     response: Response,
-    skip: int = 0,
-    limit: int = 100,
+    skip: Skip = 0,
+    limit: Limit = 100,
     search: str | None = None,
     category_id: int | None = None,
     is_active: bool | None = None,

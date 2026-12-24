@@ -19,7 +19,7 @@ import {
   useDeleteDelivery,
 } from "@/hooks/useOperations";
 import { useUpdateDeliverySchedule } from "@/hooks/usePlannedDeliveries";
-import { useOrders } from "@/hooks/useSales";
+import { useConfirmedOrders } from "@/hooks/useSales";
 import { useClients } from "@/hooks/useCRM";
 import { usePermission } from "@/hooks/useAuth";
 import { useConfirm } from "@/components/ui/confirm";
@@ -51,7 +51,7 @@ export default function DeliveryPage() {
   const router = useRouter();
   const pathname = usePathname();
   const { data: deliveries = [], isLoading } = useDeliveryNotes();
-  const { data: orders = [] } = useOrders();
+  const { data: orders = [] } = useConfirmedOrders();
   const { data: clients = [] } = useClients();
   const createDelivery = useCreateDeliveryFromOrder();
   const updateStatus = useUpdateDeliveryStatus();

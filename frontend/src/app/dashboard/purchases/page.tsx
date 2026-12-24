@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/dialog";
 import { useConfirm, confirmDeleteOptions } from "@/components/ui/confirm";
 import { usePermission } from "@/hooks/useAuth";
-import { useOrders } from "@/hooks/useSales";
+import { useConfirmedOrders } from "@/hooks/useSales";
 import { useProducts } from "@/hooks/useCatalogue";
 import { ProductPicker } from "@/components/sales/product-picker";
 import { Edit, Trash2, Printer, CheckCircle2, X, ChevronRight, History } from "lucide-react";
@@ -2497,7 +2497,7 @@ function SuggestionsTab() {
 // Onglet : Besoins issus des ventes (commandes confirmées)
 // ---------------------------------------------------------------------------
 function NeedsTab() {
-  const { data: orders = [], isLoading } = useOrders();
+  const { data: orders = [], isLoading } = useConfirmedOrders();
   const { data: products = [] } = useProducts();
 
   // Agrège les besoins d'achat de toutes les commandes confirmées

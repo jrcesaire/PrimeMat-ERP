@@ -11,13 +11,12 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { use } from "react";
 import {
-  usePayments,
+  usePayment,
   useBackToDraftPayment,
   useConfirmPayment,
   useDeletePayment,
-  type Payment,
 } from "@/hooks/useOperations";
-import { useInvoices } from "@/hooks/useOperations";
+import { useInvoice } from "@/hooks/useOperations";
 import { useClients } from "@/hooks/useCRM";
 import { usePermission } from "@/hooks/useAuth";
 import {
@@ -43,8 +42,8 @@ export default function PaymentDetailPage({
   const router = useRouter();
   const { id: idParam } = use(params);
   const id = Number(idParam) || 0;
-  const { data: payments = [], isLoading } = usePayments();
-  const { data: invoices = [] } = useInvoices();
+  const { data: payment, isLoading } = usePayment(id);
+  const { data: invoice } = useInvoice(payment?.invoice_id ?? 0);
   const { data: clients = [] } = useClients();
   const backToDraft = useBackToDraftPayment();
   const confirmPayment = useConfirmPayment();
@@ -53,8 +52,6 @@ export default function PaymentDetailPage({
   const canEditPayment = can("payment:edit");
   const canDeletePayment = can("payment:delete");
   const confirm = useConfirm();
-
-  const payment: Payment | undefined = payments.find((p) => p.id === id);
 
   const handleConfirm = async () => {
     if (!payment) return;
@@ -72,7 +69,7 @@ export default function PaymentDetailPage({
     const { confirmed } = await confirm({
       ...confirmBackToDraftOptions(payment.reference),
       description:
-        "Le montant sera retiré de la facture liée et son écriture comptable supprimée. Vous pourrez confirmer à nouveau.",
+        "Le montant sera retiré de la facture liée et son écriture comptable annulée. Vous pourrez confirmer à nouveau.",
     });
     if (!confirmed) {
       return;
@@ -116,7 +113,6 @@ export default function PaymentDetailPage({
     );
 
   const client = clients.find((c) => c.id === payment.partner_id);
-  const invoice = invoices.find((i) => i.id === payment.invoice_id);
 
   return (
     <div className="space-y-8">

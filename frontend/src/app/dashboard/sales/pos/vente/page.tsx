@@ -151,7 +151,7 @@ function PosPageInner() {
     null;
   const { data: products = [], isLoading: productsLoading } = useProducts(
     undefined,
-    240,
+    null,
     categoryFilter,
   );
 

@@ -24,18 +24,19 @@ class Role(Base, TenantMixin):
     is_global: Mapped[bool] = MappedColumn(Boolean, default=False)
     is_active: Mapped[bool] = MappedColumn(Boolean, default=True)
 
-    # Relations
+    # Relations — collections jamais chargées d'office : elles l'étaient à
+    # chaque requête authentifiée. À demander avec ``selectinload`` au besoin.
     user_roles: Mapped[list["UserRole"]] = relationship(
         "UserRole",
         back_populates="role",
         cascade="all, delete-orphan",
-        lazy="selectin",
+        lazy="select",
     )
     role_permissions: Mapped[list["RolePermission"]] = relationship(
         "RolePermission",
         back_populates="role",
         cascade="all, delete-orphan",
-        lazy="selectin",
+        lazy="select",
     )
 
     def __repr__(self) -> str:
@@ -57,7 +58,7 @@ class Permission(Base, TenantMixin):
         "RolePermission",
         back_populates="permission",
         cascade="all, delete-orphan",
-        lazy="selectin",
+        lazy="select",
     )
 
     @property

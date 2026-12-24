@@ -34,7 +34,7 @@ from app.modules.crm.services.export_service import CrmExportService
 from app.modules.crm.services.import_service import CrmImportService
 from app.shared.file_export import export_response
 from app.shared.file_import import read_rows_from_bytes
-from app.shared.pagination import set_total_count
+from app.shared.pagination import Limit, set_total_count, Skip
 
 router = APIRouter()
 
@@ -43,8 +43,8 @@ router = APIRouter()
 async def list_partners(
     session: SessionDep,
     response: Response,
-    skip: int = 0,
-    limit: int = 100,
+    skip: Skip = 0,
+    limit: Limit = 100,
     role: str | None = None,
     search: str | None = None,
     sort: Literal["name", "code", "role"] | None = None,

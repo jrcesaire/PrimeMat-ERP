@@ -27,7 +27,7 @@ from app.modules.invoicing.models.invoice import Invoice
 from app.modules.payments.models.payment import Payment
 from app.modules.reporting.api import resolve_report_scope
 from app.modules.reporting.services.analytics import AnalyticsService
-from app.modules.sales.models.order import SalesOrder
+from app.modules.sales.models.order import SalesOrder, SalesOrderLine
 
 
 def test_resolve_report_scope() -> None:
@@ -67,6 +67,7 @@ async def _scenario() -> None:
             Payment.__table__,
             Invoice.__table__,
             SalesOrder.__table__,
+            SalesOrderLine.__table__,
         ]
         async with engine.begin() as connection:
             await connection.run_sync(

@@ -8,7 +8,7 @@ import { use } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { useExpenses, type Expense } from "@/hooks/useOperations";
+import { useExpense } from "@/hooks/useOperations";
 import { formatCurrency, formatDate } from "@/lib/utils";
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -33,9 +33,7 @@ export default function ExpenseDetailPage({
 }) {
   const { id: idParam } = use(params);
   const id = Number(idParam) || 0;
-  const { data: expenses = [], isLoading } = useExpenses();
-
-  const expense: Expense | undefined = expenses.find((e) => e.id === id);
+  const { data: expense, isLoading } = useExpense(id);
   if (isLoading)
     return <RowsSkeleton />;
   if (!expense)

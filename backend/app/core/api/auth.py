@@ -295,31 +295,19 @@ async def me(
     )
     roles: list[Role] = list(role_result.scalars().all())
 
-    # Charge les permissions pour chaque rôle
-    role_ids = [r.id for r in roles]
+    # Codes de permission de l'ensemble des rôles, sans doublon. Le détail par
+    # rôle appartient à la fiche du rôle : répété ici, il pesait 33 Ko à chaque
+    # ouverture de l'application, sans être lu par aucun écran.
     permissions_code: list[str] = []
-    role_perms_by_role: dict[int, list[dict]] = {r.id: [] for r in roles}
-
-    if role_ids:
+    if roles:
         perm_result = await session.execute(
-            select(Permission, RolePermission.role_id)
-            .join(
-                RolePermission,
-                Permission.id == RolePermission.permission_id,
-            )
-            .where(RolePermission.role_id.in_(role_ids))
+            select(Permission.resource, Permission.action)
+            .join(RolePermission, Permission.id == RolePermission.permission_id)
+            .where(RolePermission.role_id.in_([r.id for r in roles]))
+            .distinct()
+            .order_by(Permission.resource, Permission.action)
         )
-        for perm, role_id in perm_result.fetchall():
-            code = f"{perm.resource}:{perm.action}"
-            permissions_code.append(code)
-            if role_id in role_perms_by_role:
-                role_perms_by_role[role_id].append({
-                    "id": perm.id,
-                    "resource": perm.resource,
-                    "action": perm.action,
-                    "description": perm.description,
-                    "company_id": perm.company_id,
-                })
+        permissions_code = [f"{res}:{act}" for res, act in perm_result.all()]
 
     role_reads = []
     for role in roles:
@@ -334,7 +322,6 @@ async def me(
             "is_active": role.is_active,
             "created_at": role.created_at,
             "updated_at": role.updated_at,
-            "permissions": role_perms_by_role.get(role.id, []),
         })
 
     # Périmètre d'établissements : établissement actif + liste autorisée.

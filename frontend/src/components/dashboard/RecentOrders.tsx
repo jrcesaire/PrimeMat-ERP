@@ -2,7 +2,7 @@
  * Dernières commandes — tableau compact du tableau de bord.
  *
  * Reprend la carte « Dernières commandes » de la maquette (référence, client,
- * date, montant, statut). Les données viennent de `useOrders()` ; base vide →
+ * date, montant, statut). Les données viennent de `useOrdersPage()` ; base vide →
  * état vide.
  */
 "use client";
@@ -19,15 +19,15 @@ import {
   Td,
   Th,
 } from "@/components/ui/data-table";
-import { useOrders } from "@/hooks/useSales";
+import { useOrdersPage } from "@/hooks/useSales";
 import { formatCurrency, formatDate, StatusBadge } from "@/lib/utils";
 
 /** Nombre de commandes affichées sur le tableau de bord. */
 const LIMIT = 5;
 
 export function RecentOrders() {
-  const { data: orders = [], isLoading } = useOrders();
-  const recent = orders.slice(0, LIMIT);
+  const { data, isLoading } = useOrdersPage({ pageSize: LIMIT });
+  const recent = data?.items ?? [];
 
   return (
     <Card className="flex flex-col gap-4">
@@ -75,7 +75,7 @@ export function RecentOrders() {
               ))}
             </tbody>
           </table>
-          <TableFootBar shown={recent.length} total={orders.length} />
+          <TableFootBar shown={recent.length} total={data?.total ?? 0} />
         </TableShell>
       )}
     </Card>

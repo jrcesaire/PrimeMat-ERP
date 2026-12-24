@@ -118,32 +118,33 @@ class Company(Base):
         nullable=False,
     )
 
-    # Relations
+    # Relations — collections jamais chargées d'office : elles l'étaient à
+    # chaque requête authentifiée. À demander avec ``selectinload`` au besoin.
     agencies: Mapped[list["Agency"]] = relationship(
         "Agency", back_populates="company",
-        cascade="all, delete-orphan", lazy="selectin",
+        cascade="all, delete-orphan", lazy="select",
     )
     users: Mapped[list["User"]] = relationship(
         "User", back_populates="company",
-        cascade="all, delete-orphan", lazy="selectin",
+        cascade="all, delete-orphan", lazy="select",
     )
     settings: Mapped[list["Setting"]] = relationship(
         "Setting", back_populates="company",
-        cascade="all, delete-orphan", lazy="selectin",
+        cascade="all, delete-orphan", lazy="select",
     )
     taxes: Mapped[list["Tax"]] = relationship(
         "Tax", back_populates="company",
-        cascade="all, delete-orphan", lazy="selectin",
+        cascade="all, delete-orphan", lazy="select",
     )
     sequences: Mapped[list["Sequence"]] = relationship(
         "Sequence", back_populates="company",
-        cascade="all, delete-orphan", lazy="selectin",
+        cascade="all, delete-orphan", lazy="select",
     )
     currencies: Mapped[list["Currency"]] = relationship(
         "Currency",
         secondary="company_currencies",
         back_populates="companies",
-        lazy="selectin",
+        lazy="select",
     )
 
     def __repr__(self) -> str:
@@ -209,15 +210,16 @@ class Agency(Base):
         nullable=False,
     )
 
-    # Relations
+    # Relations — collections jamais chargées d'office : elles l'étaient à
+    # chaque requête authentifiée. À demander avec ``selectinload`` au besoin.
     company: Mapped["Company"] = relationship("Company", back_populates="agencies")
     users: Mapped[list["User"]] = relationship(
         "User", back_populates="agency",
-        cascade="all, delete-orphan", lazy="selectin",
+        cascade="all, delete-orphan", lazy="select",
     )
     user_links: Mapped[list["UserAgency"]] = relationship(
         "UserAgency", back_populates="agency",
-        cascade="all, delete-orphan", lazy="selectin",
+        cascade="all, delete-orphan", lazy="select",
     )
 
     def __repr__(self) -> str:

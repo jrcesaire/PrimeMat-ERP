@@ -76,7 +76,7 @@ from app.modules.catalogue.services.product_agency_service import (
     not_disabled_by_agency,
 )
 from app.shared.file_export import export_response
-from app.shared.pagination import set_total_count
+from app.shared.pagination import Limit, set_total_count, Skip
 from app.shared.query import apply_sort, count_query
 
 logger = logging.getLogger(__name__)
@@ -88,8 +88,8 @@ router = APIRouter()
 async def list_products(
     session: SessionDep,
     response: Response,
-    skip: int = 0,
-    limit: int = 100,
+    skip: Skip = 0,
+    limit: Limit = 100,
     search: str | None = None,
     category_id: int | None = None,
     sort: Literal["name", "reference", "selling_price"] | None = None,

@@ -6,6 +6,7 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
+import { fetchAll } from "@/lib/api/fetch-all";
 import {
   Supplier,
   SupplierCreate,
@@ -40,12 +41,7 @@ export const PURCHASES_KEYS = {
 export function useSuppliers(search?: string) {
   return useQuery({
     queryKey: [PURCHASES_KEYS.suppliers, search ?? ""],
-    queryFn: async (): Promise<Supplier[]> => {
-      const res = await apiClient.get("/purchases/suppliers", {
-        params: search ? { search } : { limit: 200 },
-      });
-      return res.data;
-    },
+    queryFn: () => fetchAll<Supplier>("/purchases/suppliers", { search }),
   });
 }
 
@@ -245,12 +241,7 @@ export function usePriceSuggestions(query?: string) {
 export function usePurchaseRequests(status?: string) {
   return useQuery({
     queryKey: [PURCHASES_KEYS.requests, status ?? ""],
-    queryFn: async (): Promise<PurchaseRequest[]> => {
-      const res = await apiClient.get("/purchases/requests", {
-        params: { ...(status ? { status } : {}), limit: 200 },
-      });
-      return res.data;
-    },
+    queryFn: () => fetchAll<PurchaseRequest>("/purchases/requests", { status }),
   });
 }
 
@@ -358,12 +349,7 @@ export function useDeletePurchaseRequest() {
 export function usePurchaseOrders(status?: string) {
   return useQuery({
     queryKey: [PURCHASES_KEYS.orders, status ?? ""],
-    queryFn: async (): Promise<PurchaseOrder[]> => {
-      const res = await apiClient.get("/purchases/orders", {
-        params: { ...(status ? { status } : {}), limit: 200 },
-      });
-      return res.data;
-    },
+    queryFn: () => fetchAll<PurchaseOrder>("/purchases/orders", { status }),
   });
 }
 
@@ -450,12 +436,7 @@ export function useCancelPurchaseOrder() {
 export function usePurchaseReceptions(orderId?: number) {
   return useQuery({
     queryKey: [PURCHASES_KEYS.receptions, orderId ?? ""],
-    queryFn: async (): Promise<PurchaseReception[]> => {
-      const res = await apiClient.get("/purchases/receptions", {
-        params: { ...(orderId ? { order_id: orderId } : {}), limit: 200 },
-      });
-      return res.data;
-    },
+    queryFn: () => fetchAll<PurchaseReception>("/purchases/receptions", { order_id: orderId }),
   });
 }
 
@@ -495,12 +476,7 @@ export function useValidatePurchaseReception() {
 export function useSupplierInvoices(status?: string) {
   return useQuery({
     queryKey: [PURCHASES_KEYS.invoices, status ?? ""],
-    queryFn: async (): Promise<SupplierInvoice[]> => {
-      const res = await apiClient.get("/purchases/invoices", {
-        params: { ...(status ? { status } : {}), limit: 200 },
-      });
-      return res.data;
-    },
+    queryFn: () => fetchAll<SupplierInvoice>("/purchases/invoices", { status }),
   });
 }
 

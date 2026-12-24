@@ -5,6 +5,7 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
+import { fetchAll } from "@/lib/api/fetch-all";
 import {
   MovementCreate,
   Warehouse,
@@ -32,13 +33,11 @@ export function useWarehouses() {
 export function useStockLevels(productId?: number, warehouseId?: number) {
   return useQuery({
     queryKey: [STOCK_KEYS.levels, productId, warehouseId],
-    queryFn: async (): Promise<StockLevel[]> => {
-      const params = new URLSearchParams();
-      if (productId) params.append("product_id", String(productId));
-      if (warehouseId) params.append("warehouse_id", String(warehouseId));
-      const res = await apiClient.get(`/stock/levels?${params.toString()}`);
-      return res.data;
-    },
+    queryFn: () =>
+      fetchAll<StockLevel>("/stock/levels", {
+        product_id: productId || undefined,
+        warehouse_id: warehouseId || undefined,
+      }),
   });
 }
 

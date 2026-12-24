@@ -5,7 +5,7 @@
 import { NumberInput } from "@/components/ui/number-input";
 import { RowsSkeleton } from "@/components/ui/skeleton";
 
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CheckCircle2, Printer, Receipt, RotateCcw, Trash2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -19,7 +19,8 @@ import {
   useBackToDraftPayment,
   useConfirmPayment,
   useDeletePayment,
-  useInvoices,
+  useInvoice,
+  useUnpaidInvoices,
   type Payment,
 } from "@/hooks/useOperations";
 import { useClients } from "@/hooks/useCRM";
@@ -94,7 +95,7 @@ function PaymentsPageInner() {
   });
   const payments = paymentsPage?.items ?? [];
   const total = paymentsPage?.total ?? 0;
-  const { data: invoices = [] } = useInvoices();
+  const { data: unpaid = [] } = useUnpaidInvoices();
   const { data: clients = [] } = useClients();
   const createPayment = useCreatePayment();
   const backToDraft = useBackToDraftPayment();
@@ -114,6 +115,18 @@ function PaymentsPageInner() {
   const searchParams = useSearchParams();
   const invoiceParam = searchParams.get("invoice");
   const appliedInvoiceRef = useRef<string | null>(null);
+  // La facture visée est lue à part : déjà réglée, elle n'est plus dans la
+  // liste, et l'écran doit pouvoir dire pourquoi elle ne s'encaisse pas.
+  const { data: targetInvoice, isError: targetMissing } = useInvoice(
+    Number(invoiceParam) || 0,
+  );
+  const invoices = useMemo(
+    () =>
+      targetInvoice && !unpaid.some((i) => i.id === targetInvoice.id)
+        ? [targetInvoice, ...unpaid]
+        : unpaid,
+    [targetInvoice, unpaid],
+  );
 
   /**
    * Ouverture directe depuis une facture : `/dashboard/payments/new?invoice=42`.
@@ -123,7 +136,8 @@ function PaymentsPageInner() {
    * l'URL pour que le préremplissage ne se rejoue pas.
    */
   useEffect(() => {
-    if (!invoiceParam || invoices.length === 0) return;
+    const resolved = targetInvoice || targetMissing || !Number(invoiceParam);
+    if (!invoiceParam || !resolved) return;
     if (appliedInvoiceRef.current === invoiceParam) return;
     appliedInvoiceRef.current = invoiceParam;
     const defaults = buildPaymentDefaults(invoices, invoiceParam);
@@ -132,14 +146,14 @@ function PaymentsPageInner() {
     setAmount(defaults.amount);
     setMethod(defaults.method);
     setError(defaults.error);
-  }, [invoiceParam, invoices]);
+  }, [invoiceParam, invoices, targetInvoice, targetMissing]);
 
   // Cascade de suppression : remise au brouillon → suppression
   const handleBackToDraft = async (p: Payment) => {
     const { confirmed } = await confirm({
       ...confirmBackToDraftOptions(p.reference),
       description:
-        "Le montant sera retiré de la facture liée et son écriture comptable supprimée. Vous pourrez confirmer à nouveau.",
+        "Le montant sera retiré de la facture liée et son écriture comptable annulée. Vous pourrez confirmer à nouveau.",
     });
     if (!confirmed) {
       return;
@@ -172,9 +186,6 @@ function PaymentsPageInner() {
       alert(apiDetail(err, "Erreur lors de la suppression"));
     }
   };
-
-  // Factures non soldées
-  const unpaid = invoices.filter((i) => i.amount_total - i.paid_amount > 1);
 
   const handleCreate = async () => {
     setError(null);

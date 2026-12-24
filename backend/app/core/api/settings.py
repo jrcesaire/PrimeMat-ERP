@@ -33,6 +33,7 @@ from app.core.dependencies.auth import get_current_active_user
 from app.core.dependencies.permissions import require_permission
 from app.core.models.setting import Setting
 from app.core.models.user import User
+from app.shared.pagination import Limit, Skip
 
 router = APIRouter()
 
@@ -144,8 +145,8 @@ class SettingUpsert(BaseModel):
 @router.get("/")
 async def list_settings(
     session: SessionDep,
-    skip: int = 0,
-    limit: int = 100,
+    skip: Skip = 0,
+    limit: Limit = 100,
     public_only: bool = False,
     _: User = Depends(get_current_active_user),
 ):

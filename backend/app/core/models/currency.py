@@ -27,7 +27,7 @@ class Currency(Base):
         "Company",
         secondary="company_currencies",
         back_populates="currencies",
-        lazy="selectin",
+        lazy="select",
     )
 
     def __repr__(self) -> str:

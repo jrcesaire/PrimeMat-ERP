@@ -17,6 +17,7 @@ from app.core.dependencies.auth import get_current_active_user
 from app.core.dependencies.permissions import require_permission
 from app.modules.sales.schemas import PosFundMovementCreate, PosFundMovementRead
 from app.modules.sales.services.pos_fund_movement_service import PosFundMovementService
+from app.shared.pagination import Limit, Skip
 
 router = APIRouter()
 
@@ -29,8 +30,8 @@ require_create = require_permission("pos", "create")
 async def list_pos_fund_movements(
     session: SessionDep,
     session_id: int | None = None,
-    skip: int = 0,
-    limit: int = 100,
+    skip: Skip = 0,
+    limit: Limit = 100,
     current_user = Depends(get_current_active_user),
     _: None = Depends(require_view),
 ):

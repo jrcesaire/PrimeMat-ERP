@@ -26,7 +26,7 @@ from app.modules.stock.schemas import (
     WarehouseRead,
 )
 from app.modules.stock.services.stock_service import StockService
-from app.shared.pagination import set_total_count
+from app.shared.pagination import Limit, set_total_count, Skip
 from app.shared.query import apply_sort, count_query
 
 router = APIRouter()
@@ -59,8 +59,8 @@ async def create_warehouse(
 async def list_stock_levels(
     session: SessionDep,
     response: Response,
-    skip: int = 0,
-    limit: int = 1000,
+    skip: Skip = 0,
+    limit: Limit = 1000,
     product_id: int | None = None,
     warehouse_id: int | None = None,
     q: str | None = None,
@@ -147,8 +147,8 @@ async def get_available(
 @router.get("/movements", response_model=list[MovementRead])
 async def list_movements(
     session: SessionDep,
-    skip: int = 0,
-    limit: int = 100,
+    skip: Skip = 0,
+    limit: Limit = 100,
     product_id: int | None = None,
     _: User = Depends(require_permission("stock_movement", "view")),
 ):

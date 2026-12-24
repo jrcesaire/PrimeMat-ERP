@@ -13,7 +13,7 @@ from app.core.dependencies.permissions import require_permission
 from app.core.models.user import User
 from app.modules.payments.schemas import PaymentCreate, PaymentRead
 from app.modules.payments.services.payment_service import PaymentService
-from app.shared.pagination import set_total_count
+from app.shared.pagination import Limit, set_total_count, Skip
 
 router = APIRouter()
 
@@ -22,8 +22,8 @@ router = APIRouter()
 async def list_payments(
     session: SessionDep,
     response: Response,
-    skip: int = 0,
-    limit: int = 100,
+    skip: Skip = 0,
+    limit: Limit = 100,
     invoice_id: int | None = None,
     q: str | None = None,
     sort: Literal["reference", "payment_date", "amount", "status"] | None = None,
@@ -61,6 +61,18 @@ async def create_payment(
     except ValueError as exc:
         # Contrôles métier : sur-paiement, facture brouillon/annulée, montant <= 0
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@router.get("/payments/{payment_id}", response_model=PaymentRead)
+async def get_payment(
+    payment_id: int,
+    session: SessionDep,
+    _: User = Depends(require_permission("payment", "view")),
+):
+    payment = await PaymentService(session).find_payment(payment_id)
+    if payment is None:
+        raise HTTPException(status_code=404, detail="Paiement introuvable")
+    return payment
 
 
 @router.get("/payments/{payment_id}/receipt")

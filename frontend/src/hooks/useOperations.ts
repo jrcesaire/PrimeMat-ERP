@@ -6,6 +6,7 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
+import { fetchAll } from "@/lib/api/fetch-all";
 
 export const OPERATIONS_KEYS = {
   invoices: "invoices",
@@ -138,15 +139,21 @@ export interface Expense {
 }
 
 // --- Factures ---
-export function useInvoices(orderId?: number) {
+/** Factures d'une commande (aucune requête sans commande). */
+export function useOrderInvoices(orderId?: number | null) {
   return useQuery({
-    queryKey: [OPERATIONS_KEYS.invoices, orderId ?? "all"],
-    queryFn: async (): Promise<Invoice[]> => {
-      const res = await apiClient.get("/invoicing/invoices", {
-        params: orderId ? { order_id: orderId } : undefined,
-      });
-      return res.data;
-    },
+    queryKey: [OPERATIONS_KEYS.invoices, "order", orderId ?? null],
+    queryFn: () =>
+      fetchAll<Invoice>("/invoicing/invoices", { order_id: orderId }),
+    enabled: !!orderId,
+  });
+}
+
+/** Factures restant à encaisser, en tout ou partie. */
+export function useUnpaidInvoices() {
+  return useQuery({
+    queryKey: [OPERATIONS_KEYS.invoices, "unpaid"],
+    queryFn: () => fetchAll<Invoice>("/invoicing/invoices", { unpaid: true }),
   });
 }
 /** Page de résultats renvoyée par les listes paginées (lot L1). */
@@ -480,12 +487,19 @@ export function useDeleteInvoice() {
 export function usePayments(invoiceId?: number) {
   return useQuery({
     queryKey: [OPERATIONS_KEYS.payments, invoiceId ?? "all"],
-    queryFn: async (): Promise<Payment[]> => {
-      const res = await apiClient.get("/payments/payments", {
-        params: invoiceId ? { invoice_id: invoiceId } : undefined,
-      });
+    queryFn: () =>
+      fetchAll<Payment>("/payments/payments", { invoice_id: invoiceId }),
+  });
+}
+
+export function usePayment(paymentId: number) {
+  return useQuery({
+    queryKey: [OPERATIONS_KEYS.payments, "detail", paymentId],
+    queryFn: async (): Promise<Payment> => {
+      const res = await apiClient.get(`/payments/payments/${paymentId}`);
       return res.data;
     },
+    enabled: !!paymentId,
   });
 }
 
@@ -658,12 +672,8 @@ export function useJournals() {
 export function useDeliveryNotes(orderId?: number) {
   return useQuery({
     queryKey: [OPERATIONS_KEYS.deliveries, orderId ?? "all"],
-    queryFn: async (): Promise<DeliveryNote[]> => {
-      const res = await apiClient.get("/delivery/notes", {
-        params: orderId ? { order_id: orderId } : undefined,
-      });
-      return res.data;
-    },
+    queryFn: () =>
+      fetchAll<DeliveryNote>("/delivery/notes", { order_id: orderId }),
   });
 }
 
@@ -779,10 +789,7 @@ export function useDeleteDelivery() {
 export function useExpenses() {
   return useQuery({
     queryKey: [OPERATIONS_KEYS.expenses],
-    queryFn: async (): Promise<Expense[]> => {
-      const res = await apiClient.get("/finance/expenses");
-      return res.data;
-    },
+    queryFn: () => fetchAll<Expense>("/finance/expenses"),
   });
 }
 

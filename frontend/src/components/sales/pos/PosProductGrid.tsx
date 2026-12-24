@@ -33,7 +33,7 @@ export function PosProductGrid({ products, onPick }: Props) {
           key={p.id}
           type="button"
           onClick={() => onPick(p)}
-          className="flex h-[148px] flex-col justify-between rounded-card border border-line bg-surface p-3 text-left transition-colors hover:border-primary/40 active:scale-[0.98]"
+          className="flex h-[148px] [content-visibility:auto] flex-col justify-between rounded-card border border-line bg-surface p-3 text-left transition-colors hover:border-primary/40 active:scale-[0.98]"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-subtle">

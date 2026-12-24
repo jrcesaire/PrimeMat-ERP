@@ -5,9 +5,10 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile, status
 from pydantic import BaseModel
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import SessionDep
 from app.core.config import settings
@@ -22,6 +23,7 @@ from app.core.models.document_delivery import DocumentDelivery
 from app.core.models.user import User
 from app.core.notifications.dispatcher import DocumentDispatcher
 from app.core.notifications.queue import enqueue_delivery
+from app.modules.crm.models.partner import Partner
 from app.modules.crm.services.credit_service import CreditLimitError
 from app.modules.sales.schemas import (
     PosSaleCreate,
@@ -41,6 +43,7 @@ from app.modules.sales.services.pos_service import PosService
 from app.modules.sales.services.quote_service import QuoteService
 from app.shared.file_export import export_response
 from app.shared.file_import import read_rows_from_bytes
+from app.shared.pagination import Limit, Skip, set_total_count
 
 router = APIRouter()
 
@@ -70,16 +73,51 @@ async def _check_credit_override(user: User, session, requested: bool) -> None: 
 # ------------------------------------------------------------------ #
 # Devis
 # ------------------------------------------------------------------ #
+async def _partner_labels(
+    session: AsyncSession, documents: list
+) -> dict[int, dict[str, str | None]]:
+    """Nom et téléphone des clients d'une page de documents.
+
+    Les fiches propres à un autre établissement restent lisibles ici : le
+    document visible doit toujours nommer son client.
+    """
+    rows = await session.execute(
+        select(Partner.id, Partner.name, Partner.phone)
+        .where(Partner.id.in_({document.partner_id for document in documents}))
+        .execution_options(include_all_agencies=True)
+    )
+    return {
+        partner_id: {"partner_name": name, "partner_phone": phone}
+        for partner_id, name, phone in rows.all()
+    }
+
+
 @router.get("/quotes", response_model=list[QuoteRead])
 async def list_quotes(
     session: SessionDep,
-    skip: int = 0,
-    limit: int = 100,
+    response: Response,
+    skip: Skip = 0,
+    limit: Limit = 100,
     partner_id: int | None = None,
+    q: str | None = None,
+    status: str | None = None,
     _: User = Depends(require_permission("quote", "view")),
 ):
+    """Devis, plus récents d'abord (total dans ``X-Total-Count``).
+
+    ``q`` cherche la référence, le nom ou le téléphone du client.
+    """
     service = QuoteService(session)
-    return await service.list_quotes(skip=skip, limit=limit, partner_id=partner_id)
+    filters = {"partner_id": partner_id, "q": q, "status": status}
+    set_total_count(response, await service.count_quotes(**filters))
+    quotes = await service.list_quotes(skip=skip, limit=limit, **filters)
+    labels = await _partner_labels(session, quotes)
+    return [
+        QuoteRead.model_validate(quote).model_copy(
+            update=labels.get(quote.partner_id, {})
+        )
+        for quote in quotes
+    ]
 
 
 # Déclaré AVANT /quotes/{quote_id} : sinon « export » serait capturé comme
@@ -274,17 +312,38 @@ async def create_quote_invoice(
 @router.get("/orders", response_model=list[SalesOrderRead])
 async def list_orders(
     session: SessionDep,
-    skip: int = 0,
-    limit: int = 100,
+    response: Response,
+    skip: Skip = 0,
+    limit: Limit = 100,
     partner_id: int | None = None,
     include_pos: bool = False,
+    q: str | None = None,
+    status: str | None = None,
+    quote_id: int | None = None,
     _: User = Depends(require_permission("order", "view")),
 ):
-    """Liste les commandes (ventes comptoir exclues par défaut)."""
+    """Commandes, ventes comptoir exclues par défaut (total dans ``X-Total-Count``).
+
+    ``q`` cherche la référence, le nom ou le téléphone du client.
+    """
     service = OrderService(session)
-    return await service.list_orders(
-        skip=skip, limit=limit, partner_id=partner_id, include_pos=include_pos
-    )
+    filters = {
+        "partner_id": partner_id, "include_pos": include_pos, "q": q,
+        "status": status, "quote_id": quote_id,
+    }
+    set_total_count(response, await service.count_orders(**filters))
+    orders = await service.list_orders(skip=skip, limit=limit, **filters)
+    labels = await _partner_labels(session, orders)
+    invoiced = await service.invoiced_totals([order.id for order in orders])
+    return [
+        SalesOrderRead.model_validate(order).model_copy(
+            update={
+                **labels.get(order.partner_id, {}),
+                "invoiced_total": invoiced.get(order.id, 0.0),
+            }
+        )
+        for order in orders
+    ]
 
 
 # Déclaré AVANT /orders/{order_id} : sinon « export » serait capturé comme
@@ -562,8 +621,8 @@ async def import_orders(
 @router.get("/pos/sales")
 async def list_pos_sales(
     session: SessionDep,
-    skip: int = 0,
-    limit: int = 15,
+    skip: Skip = 0,
+    limit: Limit = 15,
     include_archived: bool = False,
     _: User = Depends(require_permission("order", "view")),
 ):

@@ -15,7 +15,7 @@ from app.core.dependencies.permissions import require_permission
 from app.core.models.user import User
 from app.modules.payroll.schemas import InputCreate, PayslipRead, WorkedDayCreate
 from app.modules.payroll.services.payslip_service import PayslipService
-from app.shared.pagination import set_total_count
+from app.shared.pagination import Limit, set_total_count, Skip
 
 router = APIRouter()
 
@@ -31,8 +31,8 @@ class PayslipCreate(BaseModel):
 async def list_payslips(
     session: SessionDep,
     response: Response,
-    skip: int = 0,
-    limit: int = 100,
+    skip: Skip = 0,
+    limit: Limit = 100,
     run_id: int | None = None,
     employee_id: int | None = None,
     sort: Literal["number", "date_from", "gross", "net_wage", "state"] | None = None,

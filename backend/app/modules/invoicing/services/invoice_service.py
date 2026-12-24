@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 from datetime import date, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -302,6 +303,8 @@ class InvoiceService:
         q: str | None = None,
         sort: str | None = None,
         order: str = "desc",
+        order_id: int | None = None,
+        unpaid: bool = False,
     ) -> list[Invoice]:
         """Factures, plus récentes d'abord, avec recherche et tri contrôlés.
 
@@ -311,13 +314,13 @@ class InvoiceService:
         """
         stmt = select(Invoice).options(
             selectinload(Invoice.lines).selectinload(InvoiceLine.cuts),
+            # La fiche complète de chaque article n'est pas affichée en liste.
+            selectinload(Invoice.lines).lazyload(InvoiceLine.product),
+            selectinload(Invoice.lines).lazyload(InvoiceLine.variant),
         )
-        if not include_pos:
-            stmt = stmt.outerjoin(SalesOrder, SalesOrder.id == Invoice.order_id).where(
-                (Invoice.order_id.is_(None))
-                | (SalesOrder.fulfillment_mode != "pos")
-            )
-        stmt = apply_search(stmt, [Invoice.reference], q)
+        stmt = self._filtered(
+            stmt, include_pos=include_pos, q=q, order_id=order_id, unpaid=unpaid
+        )
         stmt = apply_sort(stmt, self.SORT_COLUMNS, sort, order, default_column=Invoice.id)
         stmt = stmt.offset(skip).limit(limit)
         result = await self.session.execute(stmt)
@@ -384,16 +387,32 @@ class InvoiceService:
         }
 
 
-    async def count_invoices(
-        self, include_pos: bool = False, q: str | None = None
-    ) -> int:
-        """Nombre total de factures visibles (mêmes filtres que `list_invoices`)."""
-        stmt = select(Invoice.id)
+    @staticmethod
+    def _filtered(
+        stmt: Select,
+        *,
+        include_pos: bool = False,
+        q: str | None = None,
+        order_id: int | None = None,
+        unpaid: bool = False,
+    ) -> Select:
+        """Filtres communs à la liste et à son total."""
         if not include_pos:
             stmt = stmt.outerjoin(SalesOrder, SalesOrder.id == Invoice.order_id).where(
                 (Invoice.order_id.is_(None)) | (SalesOrder.fulfillment_mode != "pos")
             )
-        stmt = apply_search(stmt, [Invoice.reference], q)
+        if order_id is not None:
+            stmt = stmt.where(Invoice.order_id == order_id)
+        if unpaid:
+            stmt = stmt.where(
+                Invoice.status.not_in(("cancelled", "credit")),
+                Invoice.amount_total > func.coalesce(Invoice.paid_amount, 0),
+            )
+        return apply_search(stmt, [Invoice.reference], q)
+
+    async def count_invoices(self, **filters: Any) -> int:
+        """Nombre total de factures visibles (mêmes filtres que `list_invoices`)."""
+        stmt = self._filtered(select(Invoice.id), **filters)
         return int((await self.session.execute(count_query(stmt))).scalar_one())
 
 

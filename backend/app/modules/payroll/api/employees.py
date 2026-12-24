@@ -20,7 +20,7 @@ from app.modules.payroll.services.employee_lifecycle_service import (
     EmployeeLifecycleService,
 )
 from app.modules.payroll.services.employee_service import EmployeeService
-from app.shared.pagination import set_total_count
+from app.shared.pagination import Limit, set_total_count, Skip
 
 router = APIRouter()
 
@@ -29,8 +29,8 @@ router = APIRouter()
 async def list_employees(
     session: SessionDep,
     response: Response,
-    skip: int = 0,
-    limit: int = 100,
+    skip: Skip = 0,
+    limit: Limit = 100,
     search: str | None = None,
     sort: Literal["last_name", "reference", "job_title", "status"] | None = None,
     order: Literal["asc", "desc"] = "asc",

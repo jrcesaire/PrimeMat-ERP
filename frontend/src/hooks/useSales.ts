@@ -5,6 +5,8 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
+import { fetchAll } from "@/lib/api/fetch-all";
+import { usePagedList } from "@/hooks/usePagedList";
 import {
   Quote,
   SalesOrder,
@@ -22,13 +24,32 @@ export const SALES_KEYS = {
 };
 
 // --- Quotes ---
-export function useQuotes() {
-  return useQuery({
+/** Page, recherche et statut d'une liste de documents de vente. */
+export interface SalesListQuery {
+  page?: number;
+  pageSize?: number;
+  /** Référence, nom ou téléphone du client. */
+  search?: string;
+  status?: string | null;
+}
+
+/** Une page de devis : recherche, filtre et total calculés par le serveur. */
+export function useQuotesPage({ status, ...query }: SalesListQuery) {
+  return usePagedList<Quote>({
     queryKey: [SALES_KEYS.quotes],
-    queryFn: async (): Promise<Quote[]> => {
-      const res = await apiClient.get("/sales/quotes");
-      return res.data;
-    },
+    endpoint: "/sales/quotes",
+    filters: { status },
+    ...query,
+  });
+}
+
+/** Une page de commandes : recherche, filtre et total calculés par le serveur. */
+export function useOrdersPage({ status, ...query }: SalesListQuery) {
+  return usePagedList<SalesOrder>({
+    queryKey: [SALES_KEYS.orders],
+    endpoint: "/sales/orders",
+    filters: { status },
+    ...query,
   });
 }
 
@@ -176,13 +197,26 @@ export function useOrderBackToDraft() {
 }
 
 // --- Orders ---
-export function useOrders() {
+/** Toutes les commandes confirmées (à livrer, à approvisionner). */
+export function useConfirmedOrders() {
   return useQuery({
-    queryKey: [SALES_KEYS.orders],
-    queryFn: async (): Promise<SalesOrder[]> => {
-      const res = await apiClient.get("/sales/orders");
-      return res.data;
+    queryKey: [SALES_KEYS.orders, "confirmed"],
+    queryFn: () =>
+      fetchAll<SalesOrder>("/sales/orders", { status: "confirmed" }),
+  });
+}
+
+/** Commande issue d'un devis (`null` si le devis n'en a pas). */
+export function useQuoteOrder(quoteId?: number | null) {
+  return useQuery({
+    queryKey: [SALES_KEYS.orders, "quote", quoteId ?? null],
+    queryFn: async (): Promise<SalesOrder | null> => {
+      const res = await apiClient.get("/sales/orders", {
+        params: { quote_id: quoteId, limit: 1 },
+      });
+      return res.data[0] ?? null;
     },
+    enabled: !!quoteId,
   });
 }
 

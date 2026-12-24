@@ -434,6 +434,9 @@ export interface Quote {
   shipping_included: boolean;
   amount_total: number;
   expected_margin: number | null;
+  /** Client, renseigné par les listes seulement. */
+  partner_name?: string | null;
+  partner_phone?: string | null;
   created_at: string;
   notes?: string | null;
   terms?: string | null;
@@ -464,6 +467,11 @@ export interface SalesOrder {
   shipping_amount: number;
   amount_total: number;
   paid_amount: number;
+  /** Client, renseigné par les listes seulement. */
+  partner_name?: string | null;
+  partner_phone?: string | null;
+  /** Montant déjà porté par des factures non annulées (listes seulement). */
+  invoiced_total?: number | null;
   created_at: string;
   lines: OrderLine[];
 }

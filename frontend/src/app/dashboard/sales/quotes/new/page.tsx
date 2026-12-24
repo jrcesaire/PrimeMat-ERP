@@ -39,14 +39,14 @@ import {
   useCreateQuote,
   useConfirmQuote,
   useOrder,
-  useOrders,
+  useQuoteOrder,
   useQuote,
   useUpdateOrder,
   useUpdateQuote,
 } from "@/hooks/useSales";
 import {
   useCreateInvoiceFromQuote,
-  useInvoices,
+  useOrderInvoices,
 } from "@/hooks/useOperations";
 import { useCurrentUser } from "@/hooks/useAuth";
 import { useSalespersons } from "@/hooks/useUsers";
@@ -157,35 +157,18 @@ function NewQuotePageInner() {
   const { data: existingOrder } = useOrder(editOrderId ?? 0);
   const { data: currentUser } = useCurrentUser();
   const { data: salespersons = [] } = useSalespersons();
-  const { data: orders = [] } = useOrders();
-  const { data: invoices = [] } = useInvoices();
+  const { data: linkedOrder = null } = useQuoteOrder(editId);
+  const { data: invoices = [] } = useOrderInvoices(editOrderId || linkedOrder?.id);
   const createInvoice = useCreateInvoiceFromQuote();
 
   const entity = existingQuote ?? existingOrder;
   const locked = entity?.status === "confirmed";
 
   // --- Parcours de vente : facture liée au devis / à la commande (étape 2) ---
-  const activeInvoices = useMemo(
-    () => invoices.filter((i) => !["cancelled", "credit"].includes(i.status)),
-    [invoices]
-  );
-  const linkedOrder = useMemo(
-    () => (editId ? orders.find((o) => o.quote_id === editId) ?? null : null),
-    [orders, editId]
-  );
-  const quoteInvoice = useMemo(
-    () =>
-      linkedOrder
-        ? activeInvoices.find((i) => i.order_id === linkedOrder.id) ?? null
-        : null,
-    [activeInvoices, linkedOrder]
-  );
   const linkedInvoice = useMemo(
     () =>
-      editOrderId
-        ? activeInvoices.find((i) => i.order_id === editOrderId) ?? quoteInvoice
-        : quoteInvoice,
-    [activeInvoices, editOrderId, quoteInvoice]
+      invoices.find((i) => !["cancelled", "credit"].includes(i.status)) ?? null,
+    [invoices]
   );
 
   // --- État du formulaire ---
@@ -783,7 +766,7 @@ function NewQuotePageInner() {
             Confirmer
           </Button>
         )}
-        {!editingOrder && editId && locked && !quoteInvoice && (
+        {!editingOrder && editId && locked && !linkedInvoice && (
           <Button
             variant="outline"
             className="flex items-center gap-2"

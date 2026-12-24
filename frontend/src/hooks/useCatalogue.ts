@@ -5,6 +5,7 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
+import { fetchAll } from "@/lib/api/fetch-all";
 import {
   AttributeValue,
   CategoryTreeNode,
@@ -29,14 +30,23 @@ export const CATALOGUE_KEYS = {
 };
 
 // --- Products ---
-export function useProducts(search?: string, limit = 100, categoryId?: number | null) {
+/** Produits ; sans `limit`, **tous** ceux qui correspondent aux filtres. */
+export function useProducts(
+  search?: string,
+  limit: number | null = null,
+  categoryId?: number | null,
+) {
   return useQuery({
     queryKey: [CATALOGUE_KEYS.products, search ?? null, limit, categoryId ?? null],
     queryFn: async (): Promise<Product[]> => {
-      const params = new URLSearchParams({ limit: String(limit) });
-      if (search && search.trim()) params.set("search", search.trim());
-      if (categoryId) params.set("category_id", String(categoryId));
-      const res = await apiClient.get(`/catalogue/products?${params.toString()}`);
+      const params = {
+        search: search?.trim() || undefined,
+        category_id: categoryId || undefined,
+      };
+      if (limit === null) return fetchAll<Product>("/catalogue/products", params);
+      const res = await apiClient.get("/catalogue/products", {
+        params: { ...params, limit },
+      });
       return res.data;
     },
   });

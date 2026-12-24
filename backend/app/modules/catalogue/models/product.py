@@ -45,8 +45,9 @@ class ProductCategory(Base, TenantMixin):
     )
     is_active: Mapped[bool] = MappedColumn(Boolean, default=True)
 
+    # Jamais chargée d'office : lister les catégories chargeait tout le catalogue.
     products: Mapped[list["Product"]] = relationship(
-        "Product", back_populates="category", lazy="selectin"
+        "Product", back_populates="category", lazy="select"
     )
     children: Mapped[list["ProductCategory"]] = relationship(
         "ProductCategory",

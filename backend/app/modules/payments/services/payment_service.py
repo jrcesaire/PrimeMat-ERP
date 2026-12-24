@@ -30,6 +30,14 @@ class PaymentService:
     async def get_payment(self, payment_id: int) -> Payment | None:
         return await self.session.get(Payment, payment_id)
 
+    async def find_payment(self, payment_id: int) -> Payment | None:
+        """Paiement visible depuis l'établissement actif, ou ``None``."""
+        return (
+            await self.session.execute(
+                select(Payment).where(Payment.id == payment_id)
+            )
+        ).scalar_one_or_none()
+
     async def _ensure_allocation(self, payment: Payment) -> None:
         """Crée le lettrage du paiement sur sa facture, une seule fois.
 

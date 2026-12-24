@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import io
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import StreamingResponse
 
 from app.api.deps import SessionDep
@@ -21,6 +21,7 @@ from app.modules.delivery.schemas import (
 from app.modules.delivery.services.delivery_service import DeliveryService
 from app.modules.delivery.services.export_service import DeliveryExportService
 from app.shared.file_export import export_response
+from app.shared.pagination import Limit, Skip, set_total_count
 
 router = APIRouter()
 
@@ -28,13 +29,15 @@ router = APIRouter()
 @router.get("/notes", response_model=list[DeliveryRead])
 async def list_deliveries(
     session: SessionDep,
-    skip: int = 0,
-    limit: int = 100,
+    response: Response,
+    skip: Skip = 0,
+    limit: Limit = 100,
     order_id: int | None = None,
     _: User = Depends(require_permission("delivery", "view")),
 ):
-    """Bons de livraison ; ``order_id`` filtre sur une vente."""
+    """Bons de livraison (total dans ``X-Total-Count``) ; ``order_id`` : une vente."""
     service = DeliveryService(session)
+    set_total_count(response, await service.count_deliveries(order_id=order_id))
     return await service.list_deliveries(skip=skip, limit=limit, order_id=order_id)
 
 
@@ -60,7 +63,7 @@ async def export_deliveries(
 @router.get("/notes/planned")
 async def list_planned_deliveries(
     session: SessionDep,
-    limit: int = 8,
+    limit: Limit = 8,
     _: User = Depends(require_permission("delivery", "view")),
 ):
     """Livraisons **prévues** — planifiées par un encaissement (D-04 dashboard).

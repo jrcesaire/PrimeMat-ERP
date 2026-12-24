@@ -6,6 +6,7 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
+import { fetchAll } from "@/lib/api/fetch-all";
 import {
   CmuDeclaration,
   CnpsDeclaration,
@@ -54,12 +55,7 @@ export const PAYROLL_KEYS = {
 export function useEmployees(search?: string) {
   return useQuery({
     queryKey: [PAYROLL_KEYS.employees, search ?? ""],
-    queryFn: async (): Promise<PayrollEmployee[]> => {
-      const res = await apiClient.get("/payroll/employees", {
-        params: search ? { search, limit: 200 } : { limit: 200 },
-      });
-      return res.data;
-    },
+    queryFn: () => fetchAll<PayrollEmployee>("/payroll/employees", { search }),
   });
 }
 
@@ -338,12 +334,8 @@ export function usePayRun() {
 export function usePayslips(periodId?: number | null) {
   return useQuery({
     queryKey: [PAYROLL_KEYS.payslips, periodId ?? null],
-    queryFn: async (): Promise<PayrollPayslip[]> => {
-      const res = await apiClient.get("/payroll/payslips", {
-        params: { limit: 500, ...(periodId ? { run_id: periodId } : {}) },
-      });
-      return res.data;
-    },
+    queryFn: () =>
+      fetchAll<PayrollPayslip>("/payroll/payslips", { run_id: periodId }),
   });
 }
 

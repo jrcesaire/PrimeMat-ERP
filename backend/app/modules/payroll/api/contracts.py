@@ -14,6 +14,7 @@ from app.modules.payroll.schemas import (
     ContractUpdate,
 )
 from app.modules.payroll.services.contract_service import ContractService
+from app.shared.pagination import Limit, Skip
 
 router = APIRouter()
 
@@ -21,8 +22,8 @@ router = APIRouter()
 @router.get("/contracts", response_model=list[ContractRead])
 async def list_contracts(
     session: SessionDep,
-    skip: int = 0,
-    limit: int = 100,
+    skip: Skip = 0,
+    limit: Limit = 100,
     employee_id: int | None = None,
     _: User = Depends(require_permission("contract", "view")),
 ):

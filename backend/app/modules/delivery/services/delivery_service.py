@@ -19,6 +19,7 @@ from app.modules.delivery.models.delivery import (
 )
 from app.modules.invoicing.services.invoice_service import FOOTER_POSITION
 from app.shared.enums import DeliveryStatus, SalesOrderStatus
+from app.shared.query import count_query
 
 logger = logging.getLogger(__name__)
 
@@ -103,6 +104,9 @@ class DeliveryService:
         result = await self.session.execute(
             stmt.options(
                 selectinload(DeliveryNote.lines).selectinload(DeliveryLine.cuts),
+                # La fiche complète de chaque article n'est pas affichée en liste.
+                selectinload(DeliveryNote.lines).lazyload(DeliveryLine.product),
+                selectinload(DeliveryNote.lines).lazyload(DeliveryLine.variant),
                 selectinload(DeliveryNote.returns).selectinload(
                     DeliveryReturn.lines
                 ),
@@ -115,6 +119,13 @@ class DeliveryService:
             .limit(limit)
         )
         return list(result.scalars().all())
+
+    async def count_deliveries(self, order_id: int | None = None) -> int:
+        """Nombre de bons correspondant au filtre de ``list_deliveries``."""
+        stmt = select(DeliveryNote.id)
+        if order_id is not None:
+            stmt = stmt.where(DeliveryNote.order_id == order_id)
+        return int(await self.session.scalar(count_query(stmt)) or 0)
 
     async def list_planned(self, limit: int = 8) -> list[DeliveryNote]:
         """Livraisons **planifiées** encore ouvertes, les plus proches d'abord.

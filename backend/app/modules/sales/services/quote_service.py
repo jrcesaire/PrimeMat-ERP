@@ -16,7 +16,7 @@ import logging
 from datetime import date
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -32,6 +32,8 @@ from app.modules.crm.models.partner import Partner
 from app.modules.sales.models.order import OrderLineCut, SalesOrder, SalesOrderLine
 from app.modules.sales.models.quote import Quote, QuoteLine, QuoteLineCut
 from app.modules.sales.schemas import QuoteCreate, QuoteLineCreate, QuoteUpdate
+from app.modules.sales.services.listing import light_lines, search_documents
+from app.shared.query import count_query
 
 logger = logging.getLogger(__name__)
 
@@ -644,14 +646,37 @@ class QuoteService:
         return result.scalar_one()
 
 
-    async def list_quotes(
-        self, skip: int = 0, limit: int = 100, partner_id: int | None = None
-    ) -> list[Quote]:
-        stmt = select(Quote).offset(skip).limit(limit).order_by(Quote.id.desc())
+    @staticmethod
+    def _filtered(
+        stmt: Select,
+        partner_id: int | None = None,
+        q: str | None = None,
+        status: str | None = None,
+    ) -> Select:
         if partner_id:
             stmt = stmt.where(Quote.partner_id == partner_id)
+        if status:
+            stmt = stmt.where(Quote.status == status)
+        return search_documents(stmt, Quote, q)
+
+    async def list_quotes(
+        self, skip: int = 0, limit: int = 100, **filters: Any
+    ) -> list[Quote]:
+        """Devis, plus récents d'abord. Filtres : ``partner_id``, ``q``, ``status``."""
+        stmt = (
+            self._filtered(select(Quote), **filters)
+            .options(*light_lines(Quote.lines, QuoteLine))
+            .order_by(Quote.id.desc())
+            .offset(skip)
+            .limit(limit)
+        )
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
+
+    async def count_quotes(self, **filters: Any) -> int:
+        """Nombre de devis correspondant aux mêmes filtres."""
+        stmt = self._filtered(select(Quote.id), **filters)
+        return int(await self.session.scalar(count_query(stmt)) or 0)
 
     async def _find_order_for_quote(self, quote_id: int) -> SalesOrder | None:
         """Commande déjà générée par ce devis (la plus récente, hors annulée)."""

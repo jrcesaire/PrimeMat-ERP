@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import logging
 
-from sqlalchemy import select
+from typing import Any
+
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -28,6 +30,8 @@ from app.modules.sales.schemas import (
     SalesOrderCreate,
     SalesOrderUpdate,
 )
+from app.modules.sales.services.listing import light_lines, search_documents
+from app.shared.query import count_query
 
 logger = logging.getLogger(__name__)
 
@@ -184,12 +188,52 @@ class OrderService:
     async def get_order(self, order_id: int) -> SalesOrder | None:
         return await self.session.get(SalesOrder, order_id)
 
-    async def list_orders(
-        self,
-        skip: int = 0,
-        limit: int = 100,
+    @staticmethod
+    def _filtered(
+        stmt: Select,
         partner_id: int | None = None,
         include_pos: bool = False,
+        q: str | None = None,
+        status: str | None = None,
+        quote_id: int | None = None,
+    ) -> Select:
+        if partner_id:
+            stmt = stmt.where(SalesOrder.partner_id == partner_id)
+        if status:
+            stmt = stmt.where(SalesOrder.status == status)
+        if quote_id:
+            stmt = stmt.where(SalesOrder.quote_id == quote_id)
+        if not include_pos:
+            stmt = stmt.where(SalesOrder.fulfillment_mode != "pos")
+        return search_documents(stmt, SalesOrder, q)
+
+    async def count_orders(self, **filters: Any) -> int:
+        """Nombre de commandes correspondant aux filtres de ``list_orders``."""
+        stmt = self._filtered(select(SalesOrder.id), **filters)
+        return int(await self.session.scalar(count_query(stmt)) or 0)
+
+    async def invoiced_totals(self, order_ids: list[int]) -> dict[int, float]:
+        """Montant déjà porté par des factures, brouillons compris.
+
+        Un brouillon en attente doit être vu : en proposer un second pour la
+        même commande préparerait une double facturation.
+        """
+        if not order_ids:
+            return {}
+        from app.modules.invoicing.models.invoice import Invoice
+
+        rows = await self.session.execute(
+            select(Invoice.order_id, func.sum(Invoice.amount_total))
+            .where(
+                Invoice.order_id.in_(order_ids),
+                Invoice.status.not_in(("cancelled", "credit")),
+            )
+            .group_by(Invoice.order_id)
+        )
+        return {order_id: float(total or 0) for order_id, total in rows.all()}
+
+    async def list_orders(
+        self, skip: int = 0, limit: int = 100, **filters: Any
     ) -> list[SalesOrder]:
         """Liste les commandes, plus récentes d'abord.
 
@@ -197,11 +241,13 @@ class OrderService:
         défaut : elles vivent uniquement dans l'historique du Point de Vente
         pour ne pas surcharger la facturation globale.
         """
-        stmt = select(SalesOrder).offset(skip).limit(limit).order_by(SalesOrder.id.desc())
-        if partner_id:
-            stmt = stmt.where(SalesOrder.partner_id == partner_id)
-        if not include_pos:
-            stmt = stmt.where(SalesOrder.fulfillment_mode != "pos")
+        stmt = (
+            self._filtered(select(SalesOrder), **filters)
+            .options(*light_lines(SalesOrder.lines, SalesOrderLine))
+            .order_by(SalesOrder.id.desc())
+            .offset(skip)
+            .limit(limit)
+        )
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 

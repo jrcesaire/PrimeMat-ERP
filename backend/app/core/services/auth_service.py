@@ -42,6 +42,7 @@ class AuthService:
 
     def __init__(self, session: AsyncSession):
         self.session = session
+        self._codes: dict[int, set[str]] = {}
 
     # ------------------------------------------------------------------ #
     # Login / Logout
@@ -85,6 +86,10 @@ class AuthService:
         """
         if user.is_superuser:
             return {"*"}
+        # Le service vit le temps d'une requête : les droits y sont relus une
+        # seule fois, alors qu'ils sont consultés trois ou quatre fois.
+        if user.id in self._codes:
+            return self._codes[user.id]
         result = await self.session.execute(
             select(Permission.resource, Permission.action)
             .join(RolePermission, Permission.id == RolePermission.permission_id)
@@ -92,7 +97,10 @@ class AuthService:
             .join(UserRole, UserRole.role_id == Role.id)
             .where(UserRole.user_id == user.id)
         )
-        return {f"{resource}:{action}" for resource, action in result.fetchall()}
+        self._codes[user.id] = {
+            f"{resource}:{action}" for resource, action in result.fetchall()
+        }
+        return self._codes[user.id]
 
     async def is_group_admin(self, user: User) -> bool:
         """L'utilisateur administre-t-il tous les établissements de son entreprise ?"""

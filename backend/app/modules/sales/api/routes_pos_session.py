@@ -32,6 +32,7 @@ from app.modules.sales.services.pos_session_service import (
     SETTING_POS_ACCOUNTING_WRITEUP_HOUR,
     SETTING_POS_CLOSING_HOUR,
 )
+from app.shared.pagination import Limit, Skip
 
 router = APIRouter()
 
@@ -50,8 +51,8 @@ require_close = require_permission("pos", "close")
 @router.get("/pos/sessions")
 async def list_pos_sessions(
     session: SessionDep,
-    skip: int = 0,
-    limit: int = 100,
+    skip: Skip = 0,
+    limit: Limit = 100,
     current_user = Depends(get_current_active_user),
     _: None = Depends(require_view),
 ):

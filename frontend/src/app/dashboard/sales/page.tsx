@@ -7,7 +7,7 @@ import { RowsSkeleton } from "@/components/ui/skeleton";
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Plus,
@@ -38,8 +38,8 @@ import {
   confirmPostOptions,
 } from "@/components/ui/confirm";
 import {
-  useQuotes,
-  useOrders,
+  useQuotesPage,
+  useOrdersPage,
   useConfirmQuote,
   useDeleteQuote,
   useDeleteOrder,
@@ -47,18 +47,17 @@ import {
   useQuoteBackToDraft,
   SALES_KEYS,
 } from "@/hooks/useSales";
-import { usePartners } from "@/hooks/useCRM";
 import {
   CreditOverrideDeclined,
   useCreditOverride,
 } from "@/hooks/useCreditOverride";
 import {
-  useInvoices,
   useCreateInvoiceFromOrder,
   useCreateInvoiceFromQuote,
   type Invoice,
+  useOrderInvoices,
 } from "@/hooks/useOperations";
-import type { Partner, Quote, SalesOrder } from "@/lib/types";
+import type { SalesOrder } from "@/lib/types";
 import { formatCurrency, formatDate, lastRouteSegment, StatusBadge } from "@/lib/utils";
 import { handleApiError } from "@/lib/api/client";
 import { printQuote, printOrder } from "@/lib/api/pdf";
@@ -66,35 +65,6 @@ import { printQuote, printOrder } from "@/lib/api/pdf";
 /** Nombre de lignes par page (pagination façon Odoo). */
 const PAGE_SIZE = 25;
 
-interface ListDoc {
-  id: number;
-  reference: string;
-  partner_id: number;
-  status: string;
-}
-
-/** Filtre + tri (plus récents d'abord) d'une liste de documents. */
-function filterDocs<T extends ListDoc>(
-  list: T[],
-  search: string,
-  statusFilter: "all" | "draft" | "confirmed",
-  partnerMap: Map<number, Partner>,
-): T[] {
-  let out = list;
-  if (statusFilter !== "all") out = out.filter((d) => d.status === statusFilter);
-  const q = search.trim().toLowerCase();
-  if (q) {
-    out = out.filter((d) => {
-      const p = partnerMap.get(d.partner_id);
-      return (
-        d.reference.toLowerCase().includes(q) ||
-        (p?.name ?? "").toLowerCase().includes(q) ||
-        (p?.phone ?? "").includes(q)
-      );
-    });
-  }
-  return [...out].sort((a, b) => b.id - a.id);
-}
 
 /** Onglet du module Ventes (sous-routes « Devis » / « Commandes »). */
 export type SalesTab = "quotes" | "orders";
@@ -109,10 +79,6 @@ export default function SalesPage() {
   const pathname = usePathname();
   const [tab, setTab] = useState<SalesTab>(tabFromPath(pathname));
   const [importOpen, setImportOpen] = useState(false);
-  const { data: quotes = [], isLoading: loadingQuotes } = useQuotes();
-  const { data: orders = [], isLoading: loadingOrders } = useOrders();
-  const { data: invoices = [] } = useInvoices();
-  const { data: partners = [] } = usePartners();
   const confirmQuote = useConfirmQuote();
   const deleteQuote = useDeleteQuote();
   const quoteBackToDraft = useQuoteBackToDraft();
@@ -126,17 +92,9 @@ export default function SalesPage() {
 
   // --- Facturation : reste à facturer par commande ---
   const [invoiceFor, setInvoiceFor] = useState<SalesOrder | null>(null);
-  const invoicedByOrder = useMemo(() => {
-    const m = new Map<number, number>();
-    invoices.forEach((i) => {
-      if (i.order_id && !["cancelled", "credit"].includes(i.status)) {
-        m.set(i.order_id, (m.get(i.order_id) ?? 0) + i.amount_total);
-      }
-    });
-    return m;
-  }, [invoices]);
-  const remainingFor = (orderId: number, total: number) =>
-    Math.max(total - (invoicedByOrder.get(orderId) ?? 0), 0);
+  const { data: existingInvoices = [] } = useOrderInvoices(invoiceFor?.id);
+  const remainingFor = (order: SalesOrder) =>
+    Math.max(order.amount_total - (order.invoiced_total ?? 0), 0);
 
   const handleCreateInvoice = async (p: {
     mode: "full" | "down_payment_percent" | "down_payment_fixed";
@@ -173,35 +131,58 @@ export default function SalesPage() {
     }
   };
 
-  // --- Recherche, filtres, sélection et pagination (façon Odoo) ---
+  // --- Recherche, filtres, sélection et pagination, faits par le serveur ---
+  // Filtrer sur place une liste limitée à 100 lignes rendait les documents
+  // plus anciens introuvables.
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "draft" | "confirmed">("all");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Set<number>>(new Set());
 
-  const partnerMap = useMemo(
-    () => new Map(partners.map((p) => [p.id, p])),
-    [partners]
-  );
-  const partnerName = (id: number) =>
-    partnerMap.get(id)?.name ?? `Partenaire #${id}`;
-  const partnerPhone = (id: number) => partnerMap.get(id)?.phone ?? null;
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
 
-  const filteredQuotes = useMemo(
-    () => filterDocs(quotes, search, statusFilter, partnerMap),
-    [quotes, search, statusFilter, partnerMap]
-  );
-  const filteredOrders = useMemo(
-    () => filterDocs(orders, search, statusFilter, partnerMap),
-    [orders, search, statusFilter, partnerMap]
-  );
+  const query = {
+    pageSize: PAGE_SIZE,
+    search: debouncedSearch,
+    status: statusFilter === "all" ? null : statusFilter,
+  };
+  // L'onglet inactif reste en page 1 : son compteur suit les mêmes filtres.
+  const { data: quotesData, isLoading: loadingQuotes } = useQuotesPage({
+    ...query,
+    page: tab === "quotes" ? page : 1,
+  });
+  const { data: ordersData, isLoading: loadingOrders } = useOrdersPage({
+    ...query,
+    page: tab === "orders" ? page : 1,
+  });
+  const quotesPage = quotesData?.items ?? [];
+  const ordersPage = ordersData?.items ?? [];
+  const quotesTotal = quotesData?.total ?? 0;
+  const ordersTotal = ordersData?.total ?? 0;
+  const isFiltered = debouncedSearch !== "" || statusFilter !== "all";
 
-  const docs = tab === "quotes" ? filteredQuotes : filteredOrders;
-  const totalPages = Math.max(1, Math.ceil(docs.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-  const pageSlice = docs.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
-  const quotesPage = tab === "quotes" ? (pageSlice as Quote[]) : [];
-  const ordersPage = tab === "orders" ? (pageSlice as SalesOrder[]) : [];
+  const pageDocs = tab === "quotes" ? quotesPage : ordersPage;
+  const total = tab === "quotes" ? quotesTotal : ordersTotal;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const from = (page - 1) * PAGE_SIZE + 1;
+  const to = Math.min(page * PAGE_SIZE, total);
+
+  // La sélection porte sur ce qui est visible : elle repart de zéro dès que
+  // la page change, pour ne jamais agir sur des documents hors de l'écran.
+  useEffect(() => {
+    setSelected(new Set());
+  }, [page, debouncedSearch, statusFilter]);
+  // Dernière ligne d'une page supprimée : on recule d'une page.
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
 
   const switchTab = (t: "quotes" | "orders") => {
     setTab(t);
@@ -211,7 +192,7 @@ export default function SalesPage() {
 
   const toggleAllOnPage = (checked: boolean) => {
     const s = new Set(selected);
-    pageSlice.forEach((d) => (checked ? s.add(d.id) : s.delete(d.id)));
+    pageDocs.forEach((d) => (checked ? s.add(d.id) : s.delete(d.id)));
     setSelected(s);
   };
 
@@ -291,7 +272,7 @@ export default function SalesPage() {
 
   // --- Actions groupées ---
   const handleBulkConfirmQuotes = async () => {
-    const targets = quotes.filter((q) => selected.has(q.id) && q.status === "draft");
+    const targets = quotesPage.filter((q) => selected.has(q.id) && q.status === "draft");
     if (targets.length === 0) return;
     const { confirmed } = await confirm({
       ...confirmPostOptions(`${targets.length} devis`),
@@ -317,7 +298,7 @@ export default function SalesPage() {
   };
 
   const handleBulkDeleteQuotes = async () => {
-    const targets = quotes.filter((q) => selected.has(q.id) && q.status === "draft");
+    const targets = quotesPage.filter((q) => selected.has(q.id) && q.status === "draft");
     if (targets.length === 0) {
       alert("Seuls les devis brouillons peuvent être supprimés.");
       return;
@@ -339,7 +320,7 @@ export default function SalesPage() {
   };
 
   const handleBulkDeleteOrders = async () => {
-    const targets = orders.filter((o) => selected.has(o.id) && o.status === "draft");
+    const targets = ordersPage.filter((o) => selected.has(o.id) && o.status === "draft");
     if (targets.length === 0) {
       alert("Seules les commandes brouillons peuvent être supprimées.");
       return;
@@ -412,7 +393,7 @@ export default function SalesPage() {
           }`}
         >
           <FileText className="h-4 w-4" />
-          Devis ({quotes.length})
+          Devis ({quotesTotal})
         </button>
         <button
           onClick={() => switchTab("orders")}
@@ -423,7 +404,7 @@ export default function SalesPage() {
           }`}
         >
           <ShoppingCart className="h-4 w-4" />
-          Commandes ({orders.length})
+          Commandes ({ordersTotal})
         </button>
       </div>
 
@@ -433,19 +414,13 @@ export default function SalesPage() {
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-faint" />
           <input
             value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
+            onChange={(e) => setSearch(e.target.value)}
             placeholder="Rechercher : référence, client, téléphone…"
             className="h-9 w-full rounded-control border border-line bg-surface pl-9 pr-8 text-body focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
           />
           {search && (
             <button
-              onClick={() => {
-                setSearch("");
-                setPage(1);
-              }}
+              onClick={() => setSearch("")}
               aria-label="Effacer la recherche"
               className="absolute right-2 top-1/2 -translate-y-1/2 text-faint hover:text-muted"
             >
@@ -478,9 +453,7 @@ export default function SalesPage() {
           ))}
         </div>
         <span className="ml-auto text-small text-muted">
-          {docs.length === 0
-            ? "0 résultat"
-            : `${(safePage - 1) * PAGE_SIZE + 1}–${Math.min(safePage * PAGE_SIZE, docs.length)} / ${docs.length}`}
+          {total === 0 ? "0 résultat" : `${from}–${to} / ${total}`}
         </span>
       </div>
 
@@ -535,7 +508,7 @@ export default function SalesPage() {
         <Card className="overflow-hidden p-0">
           {loadingQuotes ? (
             <RowsSkeleton />
-          ) : quotes.length === 0 ? (
+          ) : quotesTotal === 0 && !isFiltered ? (
             <div className="p-10 text-center">
               <FileText className="mx-auto mb-3 h-10 w-10 text-faint" />
               <p className="text-body text-muted">Aucun devis pour le moment.</p>
@@ -543,7 +516,7 @@ export default function SalesPage() {
                 <Button size="sm">Créer le premier devis</Button>
               </Link>
             </div>
-          ) : filteredQuotes.length === 0 ? (
+          ) : quotesPage.length === 0 ? (
             <div className="p-10 text-center">
               <p className="text-body text-muted">
                 Aucun devis ne correspond à la recherche ou au filtre.
@@ -609,11 +582,11 @@ export default function SalesPage() {
                     </td>
                     <td className="px-4 py-3">
                       <p className="font-medium text-ink">
-                        {partnerName(q.partner_id)}
+                        {q.partner_name ?? `Partenaire #${q.partner_id}`}
                       </p>
-                      {partnerPhone(q.partner_id) && (
+                      {q.partner_phone && (
                         <p className="text-small text-muted">
-                          {partnerPhone(q.partner_id)}
+                          {q.partner_phone}
                         </p>
                       )}
                     </td>
@@ -732,10 +705,10 @@ export default function SalesPage() {
               </tbody>
             </table>
             <ListPager
-              from={(safePage - 1) * PAGE_SIZE + 1}
-              to={Math.min(safePage * PAGE_SIZE, docs.length)}
-              total={docs.length}
-              page={safePage}
+              from={from}
+              to={to}
+              total={total}
+              page={page}
               totalPages={totalPages}
               onPage={setPage}
             />
@@ -749,14 +722,14 @@ export default function SalesPage() {
         <Card className="overflow-hidden p-0">
           {loadingOrders ? (
             <RowsSkeleton />
-          ) : orders.length === 0 ? (
+          ) : ordersTotal === 0 && !isFiltered ? (
             <div className="p-10 text-center">
               <ShoppingCart className="mx-auto mb-3 h-10 w-10 text-faint" />
               <p className="text-body text-muted">
                 Aucune commande. Confirmez un devis pour en générer une.
               </p>
             </div>
-          ) : filteredOrders.length === 0 ? (
+          ) : ordersPage.length === 0 ? (
             <div className="p-10 text-center">
               <p className="text-body text-muted">
                 Aucune commande ne correspond à la recherche ou au filtre.
@@ -824,11 +797,11 @@ export default function SalesPage() {
                     </td>
                     <td className="px-4 py-3">
                       <p className="font-medium text-ink">
-                        {partnerName(o.partner_id)}
+                        {o.partner_name ?? `Partenaire #${o.partner_id}`}
                       </p>
-                      {partnerPhone(o.partner_id) && (
+                      {o.partner_phone && (
                         <p className="text-small text-muted">
-                          {partnerPhone(o.partner_id)}
+                          {o.partner_phone}
                         </p>
                       )}
                     </td>
@@ -951,16 +924,16 @@ export default function SalesPage() {
                               <IconAction
                                 title={
                                   canInvoice
-                                    ? remainingFor(o.id, o.amount_total) > 0
+                                    ? remainingFor(o) > 0
                                       ? `Créer une facture pour ${o.reference}`
                                       : `${o.reference} déjà entièrement facturée`
                                     : "Commande annulée : facturation impossible"
                                 }
                                 disabled={
-                                  !canInvoice || remainingFor(o.id, o.amount_total) <= 0
+                                  !canInvoice || remainingFor(o) <= 0
                                 }
                                 className={
-                                  canInvoice && remainingFor(o.id, o.amount_total) > 0
+                                  canInvoice && remainingFor(o) > 0
                                     ? "text-success hover:bg-success-soft"
                                     : "text-faint"
                                 }
@@ -991,10 +964,10 @@ export default function SalesPage() {
               </tbody>
             </table>
             <ListPager
-              from={(safePage - 1) * PAGE_SIZE + 1}
-              to={Math.min(safePage * PAGE_SIZE, docs.length)}
-              total={docs.length}
-              page={safePage}
+              from={from}
+              to={to}
+              total={total}
+              page={page}
               totalPages={totalPages}
               onPage={setPage}
             />
@@ -1007,8 +980,8 @@ export default function SalesPage() {
       {invoiceFor && (
         <CreateInvoiceDialog
           order={invoiceFor}
-          remaining={remainingFor(invoiceFor.id, invoiceFor.amount_total)}
-          existing={invoices.filter((i) => i.order_id === invoiceFor.id)}
+          remaining={remainingFor(invoiceFor)}
+          existing={existingInvoices}
           onClose={() => setInvoiceFor(null)}
           onCreate={handleCreateInvoice}
           pending={createInvoice.isPending}

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.services.sequence_service import SequenceService
 from app.modules.finance.models.expense import Expense
 from app.modules.finance.schemas import ExpenseCreate
+from app.shared.query import count_query
 
 
 class ExpenseService:
@@ -69,3 +70,15 @@ class ExpenseService:
             select(Expense).order_by(Expense.id.desc()).offset(skip).limit(limit)
         )
         return list(result.scalars().all())
+
+    async def get_expense(self, expense_id: int) -> Expense | None:
+        """Dépense visible depuis l'établissement actif, ou ``None``."""
+        return (
+            await self.session.execute(
+                select(Expense).where(Expense.id == expense_id)
+            )
+        ).scalar_one_or_none()
+
+    async def count_expenses(self) -> int:
+        """Nombre total de dépenses visibles."""
+        return int(await self.session.scalar(count_query(select(Expense.id))) or 0)

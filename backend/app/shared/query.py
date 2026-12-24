@@ -63,7 +63,14 @@ def apply_sort(
         column = default_column
     if column is None:
         return stmt
-    return stmt.order_by(asc(column) if order == "asc" else desc(column))
+    direction = asc if order == "asc" else desc
+    stmt = stmt.order_by(direction(column))
+    # À valeur égale, l'ordre serait libre d'une page à l'autre : une ligne
+    # apparaîtrait deux fois et une autre jamais. L'identifiant départage.
+    identifier = getattr(getattr(column, "class_", None), "id", None)
+    if identifier is not None and identifier is not column:
+        stmt = stmt.order_by(direction(identifier))
+    return stmt
 
 
 def count_query(stmt: Select) -> Select:

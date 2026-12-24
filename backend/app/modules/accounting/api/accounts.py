@@ -41,6 +41,7 @@ from app.modules.accounting.services.account_service import (
     ChartChangeBlocked,
 )
 from app.modules.accounting.services.journal_service import LedgerService
+from app.shared.pagination import Limit, Skip
 
 router = APIRouter()
 
@@ -50,8 +51,8 @@ async def list_accounts(
     session: SessionDep,
     company_id: int = Depends(get_current_company_id),
     account_class: str | None = None,
-    skip: int = 0,
-    limit: int = 500,
+    skip: Skip = 0,
+    limit: Limit = 500,
     _: User = Depends(require_permission("account", "view")),
 ):
     """Liste des comptes du plan (filtrable par classe 1-9)."""
@@ -194,8 +195,8 @@ async def list_entries(
     session: SessionDep,
     company_id: int = Depends(get_current_company_id),
     account_code: str | None = None,
-    skip: int = 0,
-    limit: int = 100,
+    skip: Skip = 0,
+    limit: Limit = 100,
     _: User = Depends(require_permission("account", "view")),
 ):
     """Écritures comptables (filtrées par compte éventuellement)."""

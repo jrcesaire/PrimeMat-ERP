@@ -5,6 +5,7 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
+import { fetchAll } from "@/lib/api/fetch-all";
 import { Partner, Site, PartnerCreate } from "@/lib/types";
 
 export const CRM_KEYS = {
@@ -15,12 +16,7 @@ export const CRM_KEYS = {
 export function usePartners(role?: string) {
   return useQuery({
     queryKey: [CRM_KEYS.partners, role],
-    queryFn: async (): Promise<Partner[]> => {
-      const params = new URLSearchParams();
-      if (role) params.append("role", role);
-      const res = await apiClient.get(`/crm/partners?${params.toString()}`);
-      return res.data;
-    },
+    queryFn: () => fetchAll<Partner>("/crm/partners", { role }),
   });
 }
 

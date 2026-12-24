@@ -9,7 +9,7 @@
  */
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { apiClient } from "@/lib/api/client";
 
@@ -79,5 +79,7 @@ export function usePagedList<T>({
       return { items, total: Number.isFinite(raw) ? raw : items.length };
     },
     enabled,
+    // La page précédente reste affichée pendant le chargement de la suivante.
+    placeholderData: keepPreviousData,
   });
 }
