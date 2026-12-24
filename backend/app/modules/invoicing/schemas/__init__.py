@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class DunningEventRead(BaseModel):
@@ -95,9 +95,9 @@ class InvoiceLineRead(BaseModel):
 class InvoiceCutCreate(BaseModel):
     """Sous-ligne de coupe d'une facture (quantité × longueur)."""
 
-    quantity: float = 1
-    length: float
-    unit_price: float | None = None
+    quantity: float = Field(default=1, gt=0)
+    length: float = Field(gt=0)
+    unit_price: float | None = Field(default=None, ge=0)
 
 
 class InvoiceLineCreate(BaseModel):
@@ -112,11 +112,11 @@ class InvoiceLineCreate(BaseModel):
     #: Valeurs d'attributs cochées (une par axe) — résolues côté serveur.
     variant_value_ids: list[int] = []
     description: str | None = None
-    quantity: float = 1
+    quantity: float = Field(default=1, gt=0)
     unit: str | None = None
     sell_by_length: bool = False
-    unit_price: float = 0
-    discount_percent: float = 0
+    unit_price: float = Field(default=0, ge=0)
+    discount_percent: float = Field(default=0, ge=0, le=100)
     cuts: list[InvoiceCutCreate] = []
 
 

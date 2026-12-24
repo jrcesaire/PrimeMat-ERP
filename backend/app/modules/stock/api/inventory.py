@@ -167,4 +167,8 @@ async def create_movement(
 ):
     """Enregistre un mouvement de stock (entrée, sortie, transfert...)."""
     service = StockService(session)
-    return await service.record_movement(**body.model_dump())
+    try:
+        return await service.record_movement(**body.model_dump())
+    except ValueError as exc:
+        await session.rollback()
+        raise HTTPException(status_code=400, detail=str(exc))

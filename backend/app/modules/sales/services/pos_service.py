@@ -121,7 +121,10 @@ class PosService:
             change = max(0.0, received - total) if received > 0 else 0.0
 
             # 2) Sortie de stock immédiate, dans la même transaction.
-            from app.modules.stock.services.stock_service import StockService
+            from app.modules.stock.services.stock_service import (
+                StockService,
+                stock_quantity,
+            )
 
             stock_service = StockService(self.session)
             from app.modules.stock.models.inventory import Warehouse
@@ -130,22 +133,33 @@ class PosService:
             warehouse_id = data.warehouse_id
             if not warehouse_id:
                 result = await self.session.execute(
-                    select(Warehouse).order_by(Warehouse.id).limit(1)
+                    select(Warehouse)
+                    .where(
+                        Warehouse.company_id == order.company_id,
+                        Warehouse.is_active.is_(True),
+                    )
+                    .order_by(Warehouse.id)
+                    .limit(1)
                 )
                 wh = result.scalar_one_or_none()
                 warehouse_id = wh.id if wh else None
 
             if warehouse_id:
+                from app.modules.catalogue.models.product import Product
+
+                await stock_service.lock_products(
+                    [line.product_id for line in order.lines]
+                )
                 for line in order.lines:
                     if not line.product_id:
                         continue
+                    product = await self.session.get(Product, line.product_id)
+                    # Un article fabriqué à la demande n'est jamais en stock.
+                    if str(getattr(product, "storage_type", "") or "") == "on_demand":
+                        continue
                     # Une ligne vendue au mètre sort la longueur totale, pas
                     # le nombre de pièces.
-                    quantity = (
-                        float(line.total_length or 0)
-                        if line.sell_by_length
-                        else float(line.quantity_ordered or 0)
-                    )
+                    quantity = stock_quantity(line)
                     if quantity <= 0:
                         continue
                     await stock_service.record_movement(
@@ -196,7 +210,7 @@ class PosService:
             "payment_id": payment.id if payment else None,
             "payment_reference": payment.reference if payment else None,
             "total": total,
-            "amount_received": received if received > 0 else total,
+            "amount_received": received,
             "change_amount": change,
             "method": data.method or "cash",
         }

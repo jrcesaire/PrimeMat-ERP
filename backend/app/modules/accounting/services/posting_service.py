@@ -16,7 +16,8 @@ SYCEBNL —, puisque le SYSCOHADA Révisé a lui-même renuméroté les classes 
 6 et 7.
 
 Chaque écriture porte ``source_type``/``source_id`` pour l'**idempotence** :
-une source déjà comptabilisée n'est jamais comptabilisée deux fois.
+une source déjà comptabilisée n'est jamais comptabilisée deux fois. Revenir sur
+un document **contre-passe** son écriture ; elle n'est jamais supprimée.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.modules.accounting.data import (
     expense_key,
@@ -95,15 +97,48 @@ class PostingService:
     async def find_by_source(
         self, company_id: int, source_type: str, source_id: int
     ) -> JournalEntry | None:
-        """Retourne l'écriture déjà générée pour cette source, si présente."""
+        """Écriture **active** de cette source, si présente.
+
+        Une écriture contre-passée et sa contre-passation sont ignorées : le
+        document peut alors être comptabilisé de nouveau.
+        """
+        reversal = aliased(JournalEntry)
         result = await self.session.execute(
             select(JournalEntry).where(
                 JournalEntry.company_id == company_id,
                 JournalEntry.source_type == source_type,
                 JournalEntry.source_id == source_id,
+                JournalEntry.reversal_of_id.is_(None),
+                ~select(reversal.id)
+                .where(reversal.reversal_of_id == JournalEntry.id)
+                .exists(),
             )
         )
         return result.scalar_one_or_none()
+
+    async def was_posted(
+        self, company_id: int, source_type: str, source_id: int
+    ) -> bool:
+        """La source a-t-elle déjà été comptabilisée, même contre-passée depuis ?"""
+        result = await self.session.execute(
+            select(JournalEntry.id)
+            .where(
+                JournalEntry.company_id == company_id,
+                JournalEntry.source_type == source_type,
+                JournalEntry.source_id == source_id,
+            )
+            .limit(1)
+        )
+        return result.first() is not None
+
+    async def reverse_source(
+        self, company_id: int, source_type: str, source_id: int
+    ) -> JournalEntry | None:
+        """Contre-passe l'écriture active d'une source (sans commit)."""
+        entry = await self.find_by_source(company_id, source_type, source_id)
+        if entry is None:
+            return None
+        return await self.ledger.reverse_entry(entry)
 
     async def _post(
         self,

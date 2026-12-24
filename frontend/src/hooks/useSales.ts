@@ -56,16 +56,28 @@ export function useCreateQuote() {
   });
 }
 
+/** Valide un devis : la commande est confirmée et le stock réservé. */
 export function useConfirmQuote() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (quoteId: number): Promise<SalesOrder> => {
-      const res = await apiClient.post(`/sales/quotes/${quoteId}/confirm`);
+    mutationFn: async ({
+      quoteId,
+      creditOverride = false,
+    }: {
+      quoteId: number;
+      creditOverride?: boolean;
+    }): Promise<SalesOrder> => {
+      const res = await apiClient.post(
+        `/sales/quotes/${quoteId}/confirm`,
+        null,
+        { params: creditOverride ? { credit_override: true } : undefined },
+      );
       return res.data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [SALES_KEYS.quotes] });
       queryClient.invalidateQueries({ queryKey: [SALES_KEYS.orders] });
+      queryClient.invalidateQueries({ queryKey: [STOCK_KEYS.levels] });
     },
   });
 }
@@ -101,7 +113,7 @@ export function useDeleteQuote() {
   });
 }
 
-/** Remet un devis confirmé au brouillon (annule la commande liée). */
+/** Remet un devis au brouillon (annule la commande, libère le stock réservé). */
 export function useQuoteBackToDraft() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -110,6 +122,7 @@ export function useQuoteBackToDraft() {
       return res.data;
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [STOCK_KEYS.levels] });
       queryClient.invalidateQueries({ queryKey: [SALES_KEYS.quotes] });
       queryClient.invalidateQueries({ queryKey: [SALES_KEYS.orders] });
     },

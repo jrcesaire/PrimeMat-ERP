@@ -86,7 +86,7 @@ async def _insufficient_payment_scenario() -> None:
                     sync, tables=list(Base.metadata.sorted_tables)
                 )
             )
-        factory = async_sessionmaker(engine, expire_on_commit=False)
+        factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
         async with factory() as session:
             company, partner, warehouse, product = await _make_context(session)
             data = PosSaleCreate(
@@ -133,7 +133,7 @@ async def _success_scenario() -> None:
                     sync, tables=list(Base.metadata.sorted_tables)
                 )
             )
-        factory = async_sessionmaker(engine, expire_on_commit=False)
+        factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
         async with factory() as session:
             company, partner, warehouse, product = await _make_context(session)
             data = PosSaleCreate(
@@ -181,7 +181,7 @@ async def _negative_stock_scenario() -> None:
                     sync, tables=list(Base.metadata.sorted_tables)
                 )
             )
-        factory = async_sessionmaker(engine, expire_on_commit=False)
+        factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
         async with factory() as session:
             _company, _partner, warehouse, product = await _make_context(session)
             try:
@@ -223,7 +223,7 @@ async def _length_scenario() -> None:
                     sync, tables=list(Base.metadata.sorted_tables)
                 )
             )
-        factory = async_sessionmaker(engine, expire_on_commit=False)
+        factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
         async with factory() as session:
             company, partner, warehouse, _product = await _make_context(session)
             bac = Product(

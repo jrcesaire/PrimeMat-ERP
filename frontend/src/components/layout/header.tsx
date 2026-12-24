@@ -11,6 +11,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useCurrentUser, useLogout } from "@/hooks/useAuth";
+import { AGENCY_SWITCH_PATH } from "@/lib/agency-selection";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -214,7 +215,7 @@ export function Header({
             </DropdownMenuItem>
             {/* Changement de site : réservé aux comptes multi-établissements. */}
             {canSwitch && (
-              <DropdownMenuItem onClick={() => router.push("/select-agency")}>
+              <DropdownMenuItem onClick={() => router.push(AGENCY_SWITCH_PATH)}>
                 <Store className="mr-2 h-4 w-4" />
                 Changer d&apos;établissement
               </DropdownMenuItem>

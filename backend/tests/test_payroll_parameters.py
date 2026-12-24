@@ -40,7 +40,7 @@ async def _scenario() -> None:
                     sync, tables=list(Base.metadata.sorted_tables)
                 )
             )
-        factory = async_sessionmaker(engine, expire_on_commit=False)
+        factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
         async with factory() as session:
             company = Company(name="GEA", code="GEA", currency_code="XOF")
             session.add(company)

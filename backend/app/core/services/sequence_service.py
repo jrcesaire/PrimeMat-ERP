@@ -252,7 +252,11 @@ class SequenceService:
             Sequence.is_active.is_(True),
         )
         if for_update:
-            stmt = stmt.with_for_update()
+            # Le compteur est souvent déjà en mémoire (chargé avec
+            # l'entreprise) : sans relecture, une vente qui attendait le verrou
+            # reprenait l'ancien numéro et échouait sur un doublon.
+            await self.session.flush()
+            stmt = stmt.with_for_update().execution_options(populate_existing=True)
         result = await self.session.execute(stmt)
         return result.scalars().first()
 

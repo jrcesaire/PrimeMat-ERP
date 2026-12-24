@@ -309,7 +309,33 @@ class OrderService:
                 "Seule une commande confirmée peut être remise au brouillon."
             )
 
-        # Refus si des documents sont déjà liés
+        await self.assert_no_linked_document(order)
+
+        # Libère les réservations de stock
+        from app.modules.stock.services.stock_service import StockService
+
+        await StockService(self.session).release_order(order.id)
+        for line in order.lines:
+            line.quantity_reserved = 0
+            line.quantity_available = 0
+            line.quantity_to_purchase = 0
+
+        order.status = "draft"
+        await self.session.commit()
+
+        await event_bus.emit("sales.order.back_to_draft", {"order_id": order.id})
+
+        result = await self.session.execute(
+            select(SalesOrder)
+            .options(
+                selectinload(SalesOrder.lines).selectinload(SalesOrderLine.cuts)
+            )
+            .where(SalesOrder.id == order.id)
+        )
+        return result.scalar_one()
+
+    async def assert_no_linked_document(self, order: SalesOrder) -> None:
+        """Refuse la reprise d'une commande déjà facturée ou livrée."""
         from app.modules.invoicing.models.invoice import Invoice
         from app.modules.delivery.models.delivery import DeliveryNote
 
@@ -330,32 +356,6 @@ class OrderService:
                 "Annulez d'abord le bon de livraison."
             )
 
-        # Libère les réservations de stock
-        from app.modules.stock.services.stock_service import StockService
-
-        stock_service = StockService(self.session)
-        for line in order.lines:
-            reserved = float(line.quantity_reserved or 0)
-            if reserved > 0 and line.product_id:
-                await stock_service.release(line.product_id, reserved, order_id=order.id)
-            line.quantity_reserved = 0
-            line.quantity_available = 0
-            line.quantity_to_purchase = 0
-
-        order.status = "draft"
-        await self.session.commit()
-
-        await event_bus.emit("sales.order.back_to_draft", {"order_id": order.id})
-
-        result = await self.session.execute(
-            select(SalesOrder)
-            .options(
-                selectinload(SalesOrder.lines).selectinload(SalesOrderLine.cuts)
-            )
-            .where(SalesOrder.id == order.id)
-        )
-        return result.scalar_one()
-
     async def close_order(self, order_id: int) -> SalesOrder:
         """Clôture la vente — dernière étape du parcours de vente.
 
@@ -364,9 +364,10 @@ class OrderService:
         éventuel au statut ``delivered`` ou ``completed`` (la vente peut se
         clôturer dès la livraison physique).  La commande passe à ``delivered``.
 
-        La commande peut encore être au brouillon : dans le parcours de vente
-        elle sert de conteneur technique (le devis confirmé la crée), et sa
-        confirmation (réservation de stock) n'est pas une condition de vente.
+        Les commandes antérieures à la confirmation automatique peuvent encore
+        être au brouillon : elles restent clôturables. Un reliquat de
+        réservation (vente réglée sans bon de livraison) est libéré pour ne pas
+        immobiliser du stock sans raison.
         """
         from app.modules.delivery.models.delivery import DeliveryNote
         from app.modules.invoicing.models.invoice import Invoice
@@ -417,6 +418,9 @@ class OrderService:
                 + ", ".join(d.reference for d in unfinished)
             )
 
+        from app.modules.stock.services.stock_service import StockService
+
+        await StockService(self.session).release_order(order.id)
         order.status = "delivered"
         await self.session.commit()
         logger.info("Vente %s clôturée (commande livrée)", order.reference)
@@ -428,25 +432,75 @@ class OrderService:
         )
         return result.scalar_one()
 
-    async def confirm_order(self, order_id: int) -> dict:
+    async def _locked_order(self, order_id: int) -> SalesOrder | None:
+        """Commande verrouillée et relue en base (lignes et produits compris)."""
+        await self.session.flush()
+        result = await self.session.execute(
+            select(SalesOrder)
+            .where(SalesOrder.id == order_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return result.scalar_one_or_none()
+
+    async def confirm_order(
+        self,
+        order_id: int,
+        *,
+        credit_override: bool = False,
+        user_id: int | None = None,
+        commit: bool = True,
+    ) -> dict:
         """
-        Confirme une commande et lance l'analyse de fulfillment.
+        Confirme une commande **brouillon** et lance l'analyse de fulfillment.
 
-        - réserve le stock disponible
-        - crée les besoins d'achat pour le solde
-        Émet ``sales.order.confirmed``.
+        - contrôle le plafond de crédit (``credit_override`` : dérogation d'un
+          responsable, tracée dans le journal d'audit) ;
+        - réserve le stock disponible ;
+        - calcule les besoins d'achat pour le solde.
+
+        Le tout dans une seule transaction : un échec ne laisse aucune
+        réservation. Émet ``sales.order.confirmed``.
         """
-        order = await self.get_order(order_id)
-        if order is None:
-            raise ValueError(f"Commande {order_id} introuvable")
+        try:
+            order = await self._locked_order(order_id)
+            if order is None:
+                raise ValueError(f"Commande {order_id} introuvable")
+            if order.status != "draft":
+                raise ValueError(
+                    "Seule une commande au statut « brouillon » peut être "
+                    f"confirmée (statut actuel : {order.status})."
+                )
 
-        from app.modules.crm.services.credit_service import CreditService
+            from app.modules.crm.services.credit_service import (
+                CreditLimitError,
+                CreditService,
+            )
 
-        await CreditService(self.session).assert_order_allowed(order)
+            try:
+                await CreditService(self.session).assert_order_allowed(order)
+            except CreditLimitError as exc:
+                if not credit_override:
+                    raise
+                from app.core.services.audit_service import AuditService
 
-        analysis = await self.analyze_fulfillment(order_id)
-        order.status = "confirmed"
-        await self.session.commit()
+                await AuditService(self.session).log(
+                    "order.credit_override",
+                    "sales_order",
+                    order.id,
+                    company_id=order.company_id,
+                    user_id=user_id,
+                    new_values={"reference": order.reference, "reason": str(exc)},
+                )
+
+            analysis = await self.analyze_fulfillment(order_id, commit=False)
+            order.status = "confirmed"
+            await self.session.flush()
+            if commit:
+                await self.session.commit()
+        except Exception:
+            await self.session.rollback()
+            raise
 
         await event_bus.emit(
             "sales.order.confirmed",
@@ -454,7 +508,9 @@ class OrderService:
         )
         return analysis
 
-    async def analyze_fulfillment(self, order_id: int) -> dict:
+    async def analyze_fulfillment(
+        self, order_id: int, *, commit: bool = True
+    ) -> dict:
         """
         Analyse hybride : répartit stock disponible vs besoin d'achat.
 
@@ -469,9 +525,17 @@ class OrderService:
         if order is None:
             raise ValueError(f"Commande {order_id} introuvable")
 
-        from app.modules.stock.services.stock_service import StockService
+        from app.modules.stock.services.stock_service import (
+            StockService,
+            stock_quantity,
+        )
 
         stock_service = StockService(self.session)
+        # Livraison directe : la marchandise ne passe jamais par notre stock.
+        direct = (order.fulfillment_mode or "stock") == "direct"
+        await stock_service.lock_products(
+            [] if direct else [line.product_id for line in order.lines]
+        )
         needs: list[dict] = []
         reservations: list[dict] = []
 
@@ -482,10 +546,14 @@ class OrderService:
             if line.product_id and line.product is not None:
                 stype = str(getattr(line.product, "storage_type", "") or "stockable")
             on_demand = stype == "on_demand"
-            if line.product_id and not line.sell_by_length and not on_demand:
-                available = await stock_service.get_available_stock(line.product_id)
+            # Au mètre, le stock se compte en longueur et non en pièces.
+            required = stock_quantity(line)
+            if line.product_id and not on_demand and not direct:
+                available = max(
+                    await stock_service.get_available_stock(line.product_id), 0.0
+                )
 
-            to_purchase = max(float(line.quantity_ordered) - available, 0.0)
+            to_purchase = max(required - available, 0.0)
 
             line.quantity_available = available
             line.quantity_to_purchase = to_purchase
@@ -494,8 +562,9 @@ class OrderService:
             if available > 0 and line.product_id:
                 reserved = await stock_service.reserve_across_warehouses(
                     line.product_id,
-                    min(float(line.quantity_ordered), available),
+                    min(required, available),
                     order_id=order.id,
+                    commit=False,
                 )
                 line.quantity_reserved = reserved
                 if reserved > 0:
@@ -515,7 +584,9 @@ class OrderService:
                     "sell_by_length": line.sell_by_length,
                 })
 
-        await self.session.commit()
+        await self.session.flush()
+        if commit:
+            await self.session.commit()
 
         result = {
             "order_id": order.id,

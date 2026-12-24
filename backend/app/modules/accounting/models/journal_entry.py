@@ -34,6 +34,17 @@ class JournalEntry(Base, TenantMixin, AgencyMixin):
     #: Identifiant du document source (facture, paiement, dépense…)
     source_id: Mapped[int | None] = MappedColumn(Integer)
 
+    #: Écriture annulée par celle-ci (contre-passation). Une écriture validée
+    #: n'est jamais supprimée : elle est neutralisée par son miroir.
+    reversal_of_id: Mapped[int | None] = MappedColumn(
+        ForeignKey(
+            "journal_entries.id",
+            name="fk_journal_entries_reversal_of_id",
+        ),
+        nullable=True,
+        unique=True,
+    )
+
     description: Mapped[str | None] = MappedColumn(String(500))
 
     total_debit: Mapped[float] = MappedColumn(Numeric(16, 2), default=0)

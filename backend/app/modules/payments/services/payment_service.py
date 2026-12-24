@@ -8,6 +8,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.services.sequence_service import SequenceService
+from app.modules.invoicing.receivables import AMOUNT_EPSILON
 from app.modules.payments.models.payment import Payment
 from app.modules.payments.schemas import PaymentCreate
 from app.shared.enums import InvoiceStatus, PaymentMethod, PaymentStatus
@@ -213,7 +214,7 @@ class PaymentService:
             invoice = await self.session.get(Invoice, data.invoice_id)
             if invoice:
                 invoice.paid_amount = float(invoice.paid_amount or 0) + float(data.amount)
-                if float(invoice.amount_due) <= 0:
+                if float(invoice.amount_due) <= AMOUNT_EPSILON:
                     invoice.status = InvoiceStatus.PAID.value
                 else:
                     invoice.status = InvoiceStatus.PARTIALLY_PAID.value
@@ -281,7 +282,7 @@ class PaymentService:
     async def _assert_posting_reversible(self, payment: Payment) -> None:
         """Refuse la révocation si l'écriture appartient à un exercice clôturé.
 
-        Supprimer l'écriture d'un exercice clôturé fausserait les soldes
+        Revenir sur l'écriture d'un exercice clôturé fausserait les soldes
         OHADA : le refus est bloquant (400) et laisse le paiement intact.
         """
         from app.modules.accounting.services.posting_service import PostingService
@@ -313,23 +314,14 @@ class PaymentService:
                 "à un exercice clôturé."
             )
 
-    async def _drop_posting(self, payment: Payment) -> None:
-        """Supprime l'écriture comptable du paiement (après vérification)."""
+    async def _reverse_posting(self, payment: Payment) -> None:
+        """Contre-passe l'écriture comptable du paiement (après vérification)."""
         from app.modules.accounting.services.posting_service import PostingService
 
         if payment.company_id is None:
             return
-        entry = await PostingService(self.session).find_by_source(
+        await PostingService(self.session).reverse_source(
             payment.company_id, "payment", payment.id
-        )
-        if entry is None:
-            return
-        reference = entry.reference
-        await self.session.delete(entry)  # lignes en cascade
-        logger.info(
-            "Écriture %s supprimée — paiement %s remis en brouillon",
-            reference,
-            payment.reference,
         )
 
     async def back_to_draft(
@@ -338,7 +330,7 @@ class PaymentService:
         """Remet un paiement au brouillon — étape préalable à sa suppression.
 
         Révoque les effets du paiement dans l'ordre :
-        1. retrait de l'écriture comptable (refusé si exercice clôturé) ;
+        1. contre-passation de l'écriture (refusée si exercice clôturé) ;
         2. recalcul de ``invoice.paid_amount`` et du statut de la facture
            liée (symétrique de ``create_payment``) ;
         3. statut ``draft`` — seule condition de suppression autorisée.
@@ -352,9 +344,9 @@ class PaymentService:
         if payment.status == PaymentStatus.DRAFT.value:
             raise ValueError("Ce paiement est déjà en brouillon.")
 
-        # 1. Vérification puis retrait de l'écriture (gardiens AVANT mutation)
+        # 1. Vérification puis contre-passation (gardiens AVANT mutation)
         await self._assert_posting_reversible(payment)
-        await self._drop_posting(payment)
+        await self._reverse_posting(payment)
 
         # 2. Recalcul de la facture liée
         if payment.invoice_id:
@@ -460,7 +452,7 @@ class PaymentService:
         payment.status = PaymentStatus.PAID.value
         if invoice is not None:
             invoice.paid_amount = float(invoice.paid_amount or 0) + amount
-            if float(invoice.amount_due) <= 0:
+            if float(invoice.amount_due) <= AMOUNT_EPSILON:
                 invoice.status = InvoiceStatus.PAID.value
             else:
                 invoice.status = InvoiceStatus.PARTIALLY_PAID.value
@@ -507,7 +499,8 @@ class PaymentService:
         """Supprime un paiement — brouillon uniquement.
 
         Garde-fous (cascade) : statut ``draft`` obligatoire (donc remise au
-        brouillon préalable) et plus aucune écriture comptable rattachée.
+        brouillon préalable) et plus aucune écriture comptable active. Les
+        écritures contre-passées restent au grand livre.
         """
         result = await self.session.execute(
             select(Payment).where(Payment.id == payment_id).with_for_update()
@@ -522,7 +515,7 @@ class PaymentService:
                 f"(statut actuel : {payment.status})."
             )
 
-        # Défense en profondeur : l'écriture a été retirée à la remise au brouillon
+        # Défense en profondeur : l'écriture a été contre-passée à la remise au brouillon
         from app.modules.accounting.services.posting_service import PostingService
 
         if payment.company_id is not None:

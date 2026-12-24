@@ -3,7 +3,7 @@
  *
  * Reprend la carte de la maquette : une liste de points d'attention avec
  * pastille colorée, détail chiffré et lien d'action. Alimentée par
- * `useReportingKpis()` et `useInvoiceStatus()` — aucune donnée fictive.
+ * `useReportingKpis()` — aucune donnée fictive.
  */
 "use client";
 
@@ -11,7 +11,7 @@ import Link from "next/link";
 import { AlertTriangle, ClipboardList, Truck } from "lucide-react";
 import type { ElementType } from "react";
 import { Card } from "@/components/ui/card";
-import { useInvoiceStatus, useReportingKpis } from "@/hooks/useReporting";
+import { useReportingKpis } from "@/hooks/useReporting";
 import { cn, formatCurrency, formatNumber, TONE_CLASSES, type Tone } from "@/lib/utils";
 
 interface Alert {
@@ -51,17 +51,12 @@ function AlertRow({ alert }: { alert: Alert }) {
 
 export function TodayAlerts() {
   const { data: kpis } = useReportingKpis();
-  const { data: invoiceStatus = [] } = useInvoiceStatus();
-
-  const openInvoices = invoiceStatus
-    .filter((item) => item.status !== "paid" && item.status !== "cancelled")
-    .reduce(
-      (acc, item) => ({
-        count: acc.count + item.count,
-        amount: acc.amount + item.amount,
-      }),
-      { count: 0, amount: 0 },
-    );
+  // Même montant que l'indicateur « Reste à encaisser » et la Facturation :
+  // reste dû des factures validées, brouillons et avoirs exclus.
+  const openInvoices = {
+    count: kpis?.outstanding_count ?? 0,
+    amount: kpis?.outstanding ?? 0,
+  };
 
   const alerts: Alert[] = [];
 

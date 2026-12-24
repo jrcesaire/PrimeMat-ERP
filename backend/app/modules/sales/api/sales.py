@@ -13,12 +13,16 @@ from app.api.deps import SessionDep
 from app.core.config import settings
 from app.core.dependencies.auth import get_current_active_user
 from app.core.dependencies.company import require_company_profile
-from app.core.dependencies.permissions import require_permission
+from app.core.dependencies.permissions import (
+    get_user_permissions,
+    require_permission,
+)
 from app.core.models.company import Company
 from app.core.models.document_delivery import DocumentDelivery
 from app.core.models.user import User
 from app.core.notifications.dispatcher import DocumentDispatcher
 from app.core.notifications.queue import enqueue_delivery
+from app.modules.crm.services.credit_service import CreditLimitError
 from app.modules.sales.schemas import (
     PosSaleCreate,
     QuoteCreate,
@@ -39,6 +43,28 @@ from app.shared.file_export import export_response
 from app.shared.file_import import read_rows_from_bytes
 
 router = APIRouter()
+
+
+def _sales_error(exc: ValueError) -> HTTPException:
+    """Refus métier en 400, ou 409 codé si un responsable peut y déroger."""
+    if isinstance(exc, CreditLimitError):
+        return HTTPException(
+            status_code=409,
+            detail={"code": "credit_limit", "message": str(exc)},
+        )
+    return HTTPException(status_code=400, detail=str(exc))
+
+
+async def _check_credit_override(user: User, session, requested: bool) -> None:  # noqa: ANN001
+    """La dérogation au plafond de crédit est réservée aux responsables."""
+    if not requested or user.is_superuser:
+        return
+    permissions = await get_user_permissions(user, session)
+    if "*" not in permissions and "order:credit_override" not in permissions:
+        raise HTTPException(
+            status_code=403,
+            detail="Seul un responsable peut dépasser le plafond de crédit.",
+        )
 
 
 # ------------------------------------------------------------------ #
@@ -135,14 +161,23 @@ async def delete_quote(
 async def confirm_quote(
     quote_id: int,
     session: SessionDep,
-    _: User = Depends(require_permission("quote", "confirm")),
+    credit_override: bool = False,
+    user: User = Depends(require_permission("quote", "confirm")),
 ):
-    """Confirme un devis → génère la commande (coupes BAC préservées)."""
+    """Confirme un devis → commande confirmée, stock réservé.
+
+    ``credit_override`` : dérogation au plafond de crédit (responsable).
+    """
+    await _check_credit_override(user, session, credit_override)
     service = QuoteService(session)
+    if await service.get_quote(quote_id) is None:
+        raise HTTPException(status_code=404, detail="Devis introuvable")
     try:
-        return await service.confirm_quote(quote_id)
+        return await service.confirm_quote(
+            quote_id, credit_override=credit_override, user_id=user.id
+        )
     except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
+        raise _sales_error(exc)
 
 
 @router.post("/quotes/{quote_id}/back-to-draft", response_model=QuoteRead)
@@ -164,7 +199,7 @@ async def create_quote_invoice(
     quote_id: int,
     body: QuoteInvoiceCreate,
     session: SessionDep,
-    _: User = Depends(require_permission("invoice", "create")),
+    user: User = Depends(require_permission("invoice", "create")),
     _company: Company = Depends(require_company_profile),
 ):
     """Parcours de vente — « Créer facture » depuis un devis confirmé.
@@ -183,11 +218,16 @@ async def create_quote_invoice(
     from app.modules.invoicing.models.invoice import Invoice
     from app.modules.invoicing.services.invoice_service import InvoiceService
 
+    await _check_credit_override(user, session, body.credit_override)
     quote_service = QuoteService(session)
+    if await quote_service.get_quote(quote_id) is None:
+        raise HTTPException(status_code=404, detail="Devis introuvable")
     try:
-        order = await quote_service.confirm_quote(quote_id)
+        order = await quote_service.confirm_quote(
+            quote_id, credit_override=body.credit_override, user_id=user.id
+        )
     except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
+        raise _sales_error(exc)
 
     invoice_service = InvoiceService(session)
     created = True
@@ -279,7 +319,10 @@ async def create_order(
     _company: Company = Depends(require_company_profile),
 ):
     service = OrderService(session)
-    return await service.create_order(body)
+    try:
+        return await service.create_order(body)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.get("/orders/{order_id}", response_model=SalesOrderRead)
@@ -392,14 +435,20 @@ async def print_order(
 async def confirm_order(
     order_id: int,
     session: SessionDep,
-    _: User = Depends(require_permission("order", "confirm")),
+    credit_override: bool = False,
+    user: User = Depends(require_permission("order", "confirm")),
 ):
-    """Confirme une commande : réserve le stock et crée les besoins d'achat."""
+    """Confirme une commande : réserve le stock et calcule les besoins d'achat."""
+    await _check_credit_override(user, session, credit_override)
     service = OrderService(session)
+    if await service.get_order(order_id) is None:
+        raise HTTPException(status_code=404, detail="Commande introuvable")
     try:
-        return await service.confirm_order(order_id)
+        return await service.confirm_order(
+            order_id, credit_override=credit_override, user_id=user.id
+        )
     except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
+        raise _sales_error(exc)
 
 
 @router.post("/orders/{order_id}/close", response_model=SalesOrderRead)

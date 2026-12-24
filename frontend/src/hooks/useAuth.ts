@@ -94,12 +94,11 @@ export function useAgencies() {
  * Choisit (ou change) l'établissement actif.
  *
  * Le serveur réémet une paire de jetons portant l'établissement : on remplace
- * les jetons locaux puis on invalide les caches liés au périmètre.
+ * les jetons locaux puis on **recharge** l'application. Toutes les données en
+ * mémoire appartiennent à l'ancien site ; en invalider une partie laissait des
+ * ventes ou du stock de l'autre établissement à l'écran.
  */
 export function useSelectAgency() {
-  const router = useRouter();
-  const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: async (agencyId: number): Promise<Token> => {
       const response = await apiClient.post("/core/auth/select-agency", {
@@ -109,10 +108,7 @@ export function useSelectAgency() {
     },
     onSuccess: (token) => {
       setTokens(token);
-      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.user] });
-      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.agencies] });
-      router.push("/");
-      router.refresh();
+      window.location.assign("/");
     },
   });
 }

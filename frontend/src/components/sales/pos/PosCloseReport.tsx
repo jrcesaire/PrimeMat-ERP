@@ -123,6 +123,7 @@ export function PosCloseReport({ sessionId, onBack }: Props) {
             <div class="kv">
               <div><span class="k">Solde initial</span><span class="v">${formatCurrency(report.initial_balance)}</span></div>
               <div><span class="k">Total des ventes</span><span class="v">${formatCurrency(report.sales_total)}</span></div>
+              <div><span class="k">Dont espèces</span><span class="v">${formatCurrency(report.cash_sales_total)}</span></div>
               <div><span class="k">Nombre de ventes</span><span class="v">${report.sales_count}</span></div>
               <div><span class="k">Solde théorique</span><span class="v">${formatCurrency(report.theoretical_balance)}</span></div>
             </div>
@@ -219,6 +220,10 @@ export function PosCloseReport({ sessionId, onBack }: Props) {
           <div className="space-y-1">
             <div className="text-micro uppercase tracking-[0.06em] text-muted">Total des ventes</div>
             <div className="text-title font-medium">{formatCurrency(report.sales_total)}</div>
+          </div>
+          <div className="space-y-1">
+            <div className="text-micro uppercase tracking-[0.06em] text-muted">Dont espèces</div>
+            <div className="text-title font-medium">{formatCurrency(report.cash_sales_total)}</div>
           </div>
           <div className="space-y-1">
             <div className="text-micro uppercase tracking-[0.06em] text-muted">Mouvements de fonds</div>

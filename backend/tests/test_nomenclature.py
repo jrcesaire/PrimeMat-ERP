@@ -62,7 +62,7 @@ async def _check_nomenclature(raw: str, expected_prefix: str) -> None:
         async with engine.begin() as connection:
             await connection.run_sync(lambda sync: Base.metadata.create_all(sync, tables=tables))
 
-        session_factory = async_sessionmaker(engine, expire_on_commit=False)
+        session_factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
         async with session_factory() as session:
             session.add(
                 Setting(
@@ -136,7 +136,7 @@ def test_registre_synchronise_payroll_sans_reactiver_un_module_desactive(
         try:
             async with engine.begin() as connection:
                 await connection.run_sync(ModuleInfo.__table__.create)
-            session_factory = async_sessionmaker(engine, expire_on_commit=False)
+            session_factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
             async with session_factory() as session:
                 session.add(
                     ModuleInfo(

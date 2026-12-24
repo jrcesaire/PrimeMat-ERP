@@ -22,8 +22,10 @@ from app.modules.catalogue.models.product import Product, ProductCategory
 from app.modules.crm.models.partner import Partner
 from app.modules.finance.models.expense import Expense
 from app.modules.invoicing.models.invoice import Invoice, InvoiceLine
+from app.modules.invoicing.receivables import RECEIVABLE_STATUSES
 from app.modules.payments.models.payment import Payment
 from app.modules.sales.models.order import SalesOrder
+from app.shared.enums import PaymentStatus
 
 # Statuts comptabilisés dans le chiffre d'affaires facturé
 _REVENUE_STATUSES = ("posted", "paid", "partially_paid")
@@ -87,8 +89,15 @@ class AnalyticsService:
         return list(result.scalars().all())
 
     async def _payments_in(self) -> list[Payment]:
+        """Encaissements effectifs — un paiement en brouillon n'est pas reçu."""
         result = await self.session.execute(
-            self._scoped(select(Payment).where(Payment.direction == "in"), Payment)
+            self._scoped(
+                select(Payment).where(
+                    Payment.direction == "in",
+                    Payment.status == PaymentStatus.PAID.value,
+                ),
+                Payment,
+            )
         )
         return list(result.scalars().all())
 
@@ -114,7 +123,10 @@ class AnalyticsService:
         total_invoiced = sum(float(i.amount_total or 0) for i in invoices)
         total_collected = sum(float(p.amount or 0) for p in payments)
         total_expenses = sum(float(e.amount or 0) for e in expenses)
-        outstanding = max(total_invoiced - total_collected, 0.0)
+        # Facture par facture : un acompte libre ou un avoir ne masque pas une
+        # créance. Même définition que la Facturation et la balance âgée.
+        receivables = [i for i in invoices if i.status in RECEIVABLE_STATUSES]
+        outstanding = round(sum(i.amount_due for i in receivables), 2)
 
         confirmed_orders = [o for o in orders if o.status == "confirmed"]
         draft_orders = [o for o in orders if o.status == "draft"]
@@ -135,6 +147,7 @@ class AnalyticsService:
             "total_expenses": total_expenses,
             "cash_flow": total_collected - total_expenses,
             "outstanding": outstanding,
+            "outstanding_count": sum(1 for i in receivables if i.amount_due > 0.005),
             "invoice_count": len(invoices),
             "orders_total": len(orders),
             "orders_confirmed": len(confirmed_orders),

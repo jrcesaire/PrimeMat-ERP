@@ -1,7 +1,7 @@
 """API Finance — dépenses."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.deps import SessionDep
 from app.core.dependencies.auth import get_current_active_user
@@ -31,4 +31,7 @@ async def create_expense(
     _: User = Depends(require_permission("expense", "create")),
 ):
     service = ExpenseService(session)
-    return await service.create_expense(body)
+    try:
+        return await service.create_expense(body)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))

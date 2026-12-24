@@ -95,6 +95,7 @@ class ReceptionService:
                 selectinload(PurchaseReception.warehouse),
             )
             .where(PurchaseReception.id == reception_id)
+            .execution_options(populate_existing=True)
         )
         result = await self.session.execute(stmt)
         return result.scalars().first()
@@ -168,7 +169,25 @@ class ReceptionService:
 
 
     async def validate(self, reception_id: int) -> PurchaseReception | None:
-        """Validation → mouvements de stock + mise à jour de la BC."""
+        """Validation → mouvements de stock + mise à jour de la BC.
+
+        Tout se joue dans **une seule transaction** : une panne en cours de
+        route ne laisse ni stock partiel ni bon à moitié validé. Le bon et sa
+        commande sont verrouillés, et le reste à recevoir est recontrôlé — deux
+        brouillons créés pour la même livraison n'entrent qu'une fois en stock.
+        """
+        try:
+            return await self._validate(reception_id)
+        except Exception:
+            await self.session.rollback()
+            raise
+
+    async def _validate(self, reception_id: int) -> PurchaseReception | None:
+        await self.session.execute(
+            select(PurchaseReception.id)
+            .where(PurchaseReception.id == reception_id)
+            .with_for_update()
+        )
         reception = await self.get_reception(reception_id)
         if reception is None:
             return None
@@ -177,11 +196,35 @@ class ReceptionService:
         if not reception.lines:
             raise ValueError("Le bon de réception est vide.")
 
-        order = await self.session.get(PurchaseOrder, reception.order_id)
+        order = (
+            await self.session.execute(
+                select(PurchaseOrder)
+                .where(PurchaseOrder.id == reception.order_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one_or_none()
         if order is None:
             raise ValueError("Bon de commande introuvable.")
 
+        received: dict[int, float] = {}
+        for line in reception.lines:
+            if line.order_line_id is not None:
+                received[line.order_line_id] = received.get(
+                    line.order_line_id, 0.0
+                ) + float(line.quantity)
+        for po_line in order.lines:
+            quantity = received.get(po_line.id, 0.0)
+            if quantity > po_line.quantity_remaining + 1e-9:
+                raise ValueError(
+                    f"Réception refusée pour « {po_line.description or po_line.id} » : "
+                    f"{quantity:g} à recevoir, mais il ne reste que "
+                    f"{po_line.quantity_remaining:g} sur {order.number}. "
+                    "Cette livraison a peut-être déjà été enregistrée."
+                )
+
         stock = StockService(self.session)
+        await stock.lock_products([line.product_id for line in reception.lines])
 
         for line in reception.lines:
             # 1. Mouvement de stock entrant
@@ -195,6 +238,7 @@ class ReceptionService:
                     reference_document="purchase_reception",
                     reference_id=reception.id,
                     notes=f"Réception {reception.number} — BC {order.number}",
+                    commit=False,
                 )
             # 2. Mise à jour de la ligne de BC
             if line.order_line_id is not None:
@@ -208,12 +252,13 @@ class ReceptionService:
 
         reception.status = PurchaseReceptionStatus.VALIDATED.value
         reception.validated_at = datetime.utcnow()
-        await self.session.commit()
+        await self.session.flush()
 
-        # 3. Recalcul du statut de la commande
+        # 3. Recalcul du statut de la commande, puis validation de l'ensemble
         from app.modules.purchases.services.order_service import OrderService
 
         await OrderService(self.session).refresh_receipt_status(order.id)
+        await self.session.commit()
         await self.session.refresh(reception)
         logger.info("BR %s validée — stock incrémenté", reception.number)
         return reception

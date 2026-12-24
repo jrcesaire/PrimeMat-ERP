@@ -35,6 +35,7 @@ import {
 } from "@/hooks/useAuth";
 import {
   canOpenGroupSettings,
+  isAgencySwitch,
   shouldLeaveAgencySelection,
 } from "@/lib/agency-selection";
 import { handleApiError } from "@/lib/api/client";
@@ -47,9 +48,14 @@ export default function SelectAgencyPage() {
   // Paramètres du groupe : panneau modal, sans quitter le choix du site.
   const [showSettings, setShowSettings] = useState(false);
 
+  // Changement volontaire de site (menu du compte) : l'écran reste ouvert.
+  const [switching, setSwitching] = useState(false);
+
   // Accès direct alors qu'un établissement est déjà actif : rien à choisir.
   useEffect(() => {
-    if (shouldLeaveAgencySelection(user)) {
+    const wantsSwitch = isAgencySwitch(window.location.search);
+    setSwitching(wantsSwitch);
+    if (shouldLeaveAgencySelection(user, wantsSwitch)) {
       router.replace("/");
     }
   }, [user, router]);
@@ -86,6 +92,15 @@ export default function SelectAgencyPage() {
             Bonjour {userName}. Choisissez l&apos;établissement sur lequel vous
             souhaitez travailler.
           </p>
+          {switching && user?.agency && (
+            <button
+              type="button"
+              onClick={() => router.back()}
+              className="mt-3 text-body font-medium text-primary hover:underline"
+            >
+              Rester sur {user.agency.name}
+            </button>
+          )}
         </header>
 
         {errorMessage && (

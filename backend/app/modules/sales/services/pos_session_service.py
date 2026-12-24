@@ -13,6 +13,7 @@ from typing import Sequence
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.services.setting_service import SettingService
 from app.modules.sales.models.order import SalesOrder
@@ -22,7 +23,7 @@ from app.modules.sales.schemas import (
     PosSessionClose,
     PosSessionCloseReport,
     PosSessionCreate,
-    PosSessionRead,
+    PosSessionSaleLine,
     PosSessionUpdate,
 )
 from app.shared.enums import PosFundMovementType, PosSessionStatus
@@ -233,15 +234,19 @@ class PosSessionService:
         """Génère l'état récapitulatif de clôture d'une session.
 
         Agrège les ventes rattachées à la session et calcule le solde
-        théorique (initial + ventes) ainsi que l'écart avec le solde
-        constaté à la clôture.
+        théorique ainsi que l'écart avec le solde constaté à la clôture. Seules
+        les **espèces** entrent dans le tiroir : un règlement Mobile Money ou
+        une vente à crédit compte dans le chiffre, pas dans le solde.
         """
         session_ = await self.get_session(session_id)
         if session_ is None:
             return None
 
-        stmt = select(SalesOrder).where(
-            SalesOrder.pos_session_id == session_id,
+        stmt = (
+            select(SalesOrder)
+            .options(selectinload(SalesOrder.partner))
+            .where(SalesOrder.pos_session_id == session_id)
+            .order_by(SalesOrder.id)
         )
         result = await self.session.execute(stmt)
         orders = result.scalars().all()
@@ -268,7 +273,8 @@ class PosSessionService:
         # ignorer afficherait un « écart de caisse » égal au net des
         # mouvements alors qu'aucun écart réel n'existe.
         fund_movements_total = await self._fund_movements_total(session_id)
-        theoretical_balance = initial_balance + sales_total + fund_movements_total
+        cash_sales_total = await self._sales_total(session_id)
+        theoretical_balance = initial_balance + cash_sales_total + fund_movements_total
         closing_balance = float(session_.closing_balance) if session_.closing_balance is not None else None
         variance = (
             (closing_balance - theoretical_balance) if closing_balance is not None else None
@@ -284,6 +290,7 @@ class PosSessionService:
             closing_balance=closing_balance,
             sales_count=len(sales_lines),
             sales_total=sales_total,
+            cash_sales_total=cash_sales_total,
             fund_movements_total=fund_movements_total,
             theoretical_balance=theoretical_balance,
             variance=variance,

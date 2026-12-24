@@ -578,10 +578,10 @@ class QuoteService:
     async def back_to_draft(self, quote_id: int) -> Quote:
         """Remet un devis confirmé au statut brouillon.
 
-        - annule la commande générée à la confirmation si elle est encore
-          au brouillon (aucune réservation de stock à cette étape)
-        - refuse si la commande liée est elle-même confirmée, ou si une
-          facture / un bon de livraison y est déjà rattaché
+        - annule la commande générée à la confirmation et libère le stock
+          qu'elle réservait
+        - refuse si une facture / un bon de livraison y est déjà rattaché, ou
+          si la commande a dépassé le stade « confirmée »
         """
         quote = await self.session.get(Quote, quote_id)
         if quote is None:
@@ -601,10 +601,10 @@ class QuoteService:
         orders = list(result.scalars().all())
 
         for order in orders:
-            if order.status != "draft":
+            if order.status not in ("draft", "confirmed"):
                 raise ValueError(
-                    "Impossible : la commande liée à ce devis est confirmée. "
-                    "Remettez d'abord la commande au brouillon."
+                    "Impossible : la commande liée à ce devis est déjà "
+                    f"avancée (statut : {order.status})."
                 )
             inv = await self.session.execute(
                 select(Invoice).where(Invoice.order_id == order.id).limit(1)
@@ -623,10 +623,13 @@ class QuoteService:
                     "Annulez d'abord le bon de livraison."
                 )
 
-        # Supprime la (ou les) commande(s) encore au brouillon (cascade lines+cuts)
+        # Libère le stock réservé puis supprime la commande (cascade lines+cuts)
+        from app.modules.stock.services.stock_service import StockService
+
+        stock_service = StockService(self.session)
         for order in orders:
-            if order.status == "draft":
-                await self.session.delete(order)
+            await stock_service.release_order(order.id)
+            await self.session.delete(order)
 
         quote.status = "draft"
         await self.session.commit()
@@ -663,21 +666,64 @@ class QuoteService:
         )
         return result.scalar_one_or_none()
 
-    async def confirm_quote(self, quote_id: int) -> SalesOrder:
-        """Convertit un devis confirmé en commande client.
+    async def _confirm_pending_order(
+        self, order: SalesOrder, *, credit_override: bool, user_id: int | None
+    ) -> SalesOrder:
+        """Confirme la commande d'un devis restée au brouillon.
+
+        Cas d'une commande remise au brouillon pour correction. Une commande
+        déjà facturée ou livrée (parcours antérieur) n'est pas touchée : sa
+        marchandise a pu sortir, la réserver maintenant fausserait le stock.
+        """
+        from app.modules.sales.services.order_service import OrderService
+
+        orders = OrderService(self.session)
+        try:
+            await orders.assert_no_linked_document(order)
+        except ValueError:
+            return order
+        await orders.confirm_order(
+            order.id, credit_override=credit_override, user_id=user_id
+        )
+        return order
+
+    async def confirm_quote(
+        self,
+        quote_id: int,
+        *,
+        credit_override: bool = False,
+        user_id: int | None = None,
+    ) -> SalesOrder:
+        """Convertit un devis en commande client **confirmée**.
+
+        La validation du devis est l'engagement du client : la commande est
+        confirmée dans la même transaction (plafond de crédit, réservation du
+        stock, besoins d'achat). Si le plafond est dépassé, rien n'est créé et
+        le devis reste au brouillon.
 
         **Idempotent** : un devis déjà confirmé conserve sa commande — un
         second appel renvoie la commande existante au lieu d'en créer une
         nouvelle.  Le bouton « Confirmer » peut donc être recliqué sans risque
         et le parcours « Créer facture » réutilise toujours la même commande.
         """
-        quote = await self.session.get(Quote, quote_id)
+        quote = (
+            await self.session.execute(
+                select(Quote)
+                .where(Quote.id == quote_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one_or_none()
         if quote is None:
             raise ValueError(f"Devis {quote_id} introuvable")
 
         if quote.status != "draft":
             existing = await self._find_order_for_quote(quote.id)
             if existing is not None:
+                if existing.status == "draft":
+                    return await self._confirm_pending_order(
+                        existing, credit_override=credit_override, user_id=user_id
+                    )
                 return existing
 
         order = SalesOrder(
@@ -709,7 +755,13 @@ class QuoteService:
 
         quote.status = "confirmed"
         self.session.add(order)
-        await self.session.commit()
+        await self.session.flush()
+
+        from app.modules.sales.services.order_service import OrderService
+
+        await OrderService(self.session).confirm_order(
+            order.id, credit_override=credit_override, user_id=user_id
+        )
 
         # Recharge la commande avec lignes + coupes
         result = await self.session.execute(

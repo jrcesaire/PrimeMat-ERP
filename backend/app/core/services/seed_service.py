@@ -80,7 +80,8 @@ SYSTEM_PERMISSIONS: dict[str, list[str]] = {
     "partner": ["view", "create", "edit", "delete"],
     "site": ["view", "create", "edit"],
     "quote": ["view", "create", "edit", "confirm", "delete", "send"],
-    "order": ["view", "create", "edit", "confirm", "delete"],
+    # ``credit_override`` : dépasser le plafond de crédit d'un client.
+    "order": ["view", "create", "edit", "confirm", "delete", "credit_override"],
     "warehouse": ["view", "create", "edit"],
     "stock_level": ["view", "edit"],
     "stock_movement": ["view", "create"],
@@ -195,7 +196,7 @@ ROLES: list[dict] = [
             "product": ["view", "create", "edit"],
             "partner": ["view", "create", "edit"],
             "quote": ["view", "create", "edit", "confirm", "delete", "send"],
-            "order": ["view", "create", "edit", "confirm"],
+            "order": ["view", "create", "edit", "confirm", "credit_override"],
             "stock_level": ["view"],
             "stock_movement": ["view", "create"],
             "invoice": ["view", "create", "delete", "send"],

@@ -24,6 +24,8 @@ export interface ReportingKpis {
   total_expenses: number;
   cash_flow: number;
   outstanding: number;
+  /** Nombre de factures restant (en partie) à encaisser. */
+  outstanding_count: number;
   invoice_count: number;
   orders_total: number;
   orders_confirmed: number;

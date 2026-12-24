@@ -25,7 +25,10 @@ from app.modules.accounting.models.journal_entry import (
     JournalEntry,
     JournalEntryLine,
 )
-from app.modules.accounting.schemas import JournalEntryCreate
+from app.modules.accounting.schemas import (
+    JournalEntryCreate,
+    JournalEntryLineCreate,
+)
 from app.modules.accounting.services.account_service import AccountService
 
 logger = logging.getLogger(__name__)
@@ -136,6 +139,8 @@ class LedgerService:
         *,
         post: bool = True,
         user_id: int | None = None,
+        reversal_of_id: int | None = None,
+        agency_id: int | None = None,
     ) -> JournalEntry:
         """Crée une écriture. Lève ``ValueError`` si non équilibrée ou verrouillée."""
         total_debit = sum(Decimal(str(l.debit)) for l in data.lines)
@@ -171,6 +176,8 @@ class LedgerService:
             fiscal_year_id=fiscal_year_id,
             source_type=data.source_type,
             source_id=data.source_id,
+            reversal_of_id=reversal_of_id,
+            agency_id=agency_id,
             description=data.description,
             total_debit=total_debit,
             total_credit=total_credit,
@@ -196,6 +203,46 @@ class LedgerService:
         if post:
             await self.post_entry(entry.id, company_id, user_id=user_id)
         return entry
+
+    async def reverse_entry(
+        self, entry: JournalEntry, *, user_id: int | None = None
+    ) -> JournalEntry:
+        """Contre-passe une écriture : mêmes comptes, débit et crédit inversés.
+
+        La contre-passation porte la date d'origine tant que l'exercice est
+        ouvert, pour que chaque période reste juste ; sinon la date du jour.
+        """
+        year = await self.resolve_fiscal_year(entry.company_id, entry.entry_date)
+        closed = year is not None and year.status == "closed"
+        data = JournalEntryCreate(
+            entry_date=date.today() if closed else entry.entry_date,
+            journal_code=entry.journal_code,
+            source_type=entry.source_type,
+            source_id=entry.source_id,
+            description=f"Contre-passation {entry.reference} — {entry.description or ''}"[:500],
+            lines=[
+                JournalEntryLineCreate(
+                    account_code=line.account_code,
+                    label=f"Contre-passation — {line.label or ''}"[:250],
+                    debit=float(line.credit or 0),
+                    credit=float(line.debit or 0),
+                    partner_id=line.partner_id,
+                )
+                for line in entry.lines
+            ],
+        )
+        reversal = await self.create_entry(
+            entry.company_id,
+            data,
+            post=True,
+            user_id=user_id,
+            reversal_of_id=entry.id,
+            agency_id=entry.agency_id,
+        )
+        logger.info(
+            "Écriture %s contre-passée par %s", entry.reference, reversal.reference
+        )
+        return reversal
 
     async def post_entry(
         self, entry_id: int, company_id: int, *, user_id: int | None = None

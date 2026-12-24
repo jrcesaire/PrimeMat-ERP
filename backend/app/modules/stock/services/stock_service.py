@@ -22,11 +22,83 @@ from app.modules.stock.models.inventory import (
 logger = logging.getLogger(__name__)
 
 
+#: Tolérance d'arrondi sur les quantités.
+_EPSILON = 1e-9
+
+
+def stock_quantity(line, quantity: float | None = None) -> float:  # noqa: ANN001
+    """Quantité de stock représentée par une ligne de document.
+
+    Un produit vendu au mètre est stocké en mètres : ``2 pièces × 5 m`` sortent
+    10 du stock, pas 2. ``quantity`` convertit une partie seulement de la ligne
+    (retour partiel) ; à défaut, toute la ligne est convertie.
+    """
+    base = getattr(line, "quantity", None)
+    if base is None:
+        base = getattr(line, "quantity_ordered", 0)
+    base = float(base or 0)
+    wanted = base if quantity is None else float(quantity)
+    length = float(getattr(line, "total_length", 0) or 0)
+    if getattr(line, "sell_by_length", False) and length > 0 and base > 0:
+        return wanted * length / base
+    return wanted
+
+
 class StockService:
     """Service du module Stock."""
 
     def __init__(self, session: AsyncSession):
         self.session = session
+
+    # ------------------------------------------------------------------ #
+    # Verrouillage
+    # ------------------------------------------------------------------ #
+    async def _locked_levels(self, *criteria) -> list[StockLevel]:  # noqa: ANN002
+        """Niveaux verrouillés jusqu'à la fin de la transaction.
+
+        Les valeurs sont relues en base (``populate_existing``) : deux ventes
+        simultanées ne peuvent plus calculer à partir du même ancien stock. Le
+        ``flush`` préalable évite de perdre une modification en attente.
+        """
+        await self.session.flush()
+        result = await self.session.execute(
+            select(StockLevel)
+            .where(*criteria)
+            .order_by(StockLevel.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return list(result.scalars().all())
+
+    async def lock_products(self, product_ids) -> None:  # noqa: ANN001
+        """Verrouille d'un coup les niveaux d'un document à plusieurs produits.
+
+        Un ordre unique (identifiant de niveau) évite les interblocages entre
+        deux documents qui portent les mêmes produits dans un ordre différent.
+        """
+        ids = {product_id for product_id in product_ids if product_id}
+        if ids:
+            await self._locked_levels(StockLevel.product_id.in_(ids))
+
+    async def _product_label(self, product_id: int) -> str:
+        from app.modules.catalogue.models.product import Product
+
+        product = await self.session.get(Product, product_id)
+        return f"« {product.name} »" if product else f"produit {product_id}"
+
+    async def _assert_available(
+        self, level: StockLevel, quantity: float, action: str
+    ) -> None:
+        """Refuse une sortie qui entamerait le stock réservé à d'autres."""
+        if quantity <= level.available + _EPSILON:
+            return
+        raise ValueError(
+            f"Stock insuffisant pour {await self._product_label(level.product_id)} : "
+            f"{max(level.available, 0):.2f} disponible(s) "
+            f"({float(level.quantity_on_hand):.2f} en stock dont "
+            f"{float(level.quantity_reserved):.2f} réservé(s)), "
+            f"{quantity:.2f} demandé(s) pour {action}."
+        )
 
     # ------------------------------------------------------------------ #
     # Lecture
@@ -46,13 +118,11 @@ class StockService:
         self, warehouse_id: int, product_id: int
     ) -> StockLevel:
         """Récupère ou crée la ligne de niveau de stock (tenant hérité)."""
-        result = await self.session.execute(
-            select(StockLevel).where(
-                StockLevel.warehouse_id == warehouse_id,
-                StockLevel.product_id == product_id,
-            )
+        levels = await self._locked_levels(
+            StockLevel.warehouse_id == warehouse_id,
+            StockLevel.product_id == product_id,
         )
-        level = result.scalars().first()
+        level = levels[0] if levels else None
         if level is None:
             from app.modules.stock.models.inventory import Warehouse
 
@@ -63,6 +133,8 @@ class StockService:
                 warehouse_id=warehouse_id,
                 product_id=product_id,
                 company_id=warehouse.company_id,
+                quantity_on_hand=0,
+                quantity_reserved=0,
             )
             self.session.add(level)
             await self.session.flush()
@@ -119,9 +191,16 @@ class StockService:
         commit: bool = True,
     ) -> float:
         """Libère une réservation. Émet ``inventory.stock.released``."""
-        stmt = select(StockReservation).where(
-            StockReservation.status == "active",
-            StockReservation.order_id == order_id,
+        await self.lock_products([product_id])
+        stmt = (
+            select(StockReservation)
+            .join(StockLevel, StockLevel.id == StockReservation.level_id)
+            .where(
+                StockReservation.status == "active",
+                StockReservation.order_id == order_id,
+                StockLevel.product_id == product_id,
+            )
+            .order_by(StockReservation.id)
         )
         result = await self.session.execute(stmt)
         remaining = quantity
@@ -134,7 +213,7 @@ class StockService:
             if float(res.quantity) <= 0:
                 res.status = "released"
             level = await self.session.get(StockLevel, res.level_id)
-            if level and level.product_id == product_id:
+            if level:
                 level.quantity_reserved = max(
                     float(level.quantity_reserved) - take, 0.0
                 )
@@ -151,6 +230,35 @@ class StockService:
             })
         return released
 
+    async def release_order(self, order_id: int) -> float:
+        """Libère toutes les réservations actives d'une commande (sans commit)."""
+        await self.session.flush()
+        rows = (
+            await self.session.execute(
+                select(StockReservation, StockLevel.product_id)
+                .join(StockLevel, StockLevel.id == StockReservation.level_id)
+                .where(
+                    StockReservation.status == "active",
+                    StockReservation.order_id == order_id,
+                )
+                .order_by(StockReservation.id)
+            )
+        ).all()
+        await self.lock_products([product_id for _, product_id in rows])
+        released = 0.0
+        for reservation, _product_id in rows:
+            quantity = float(reservation.quantity)
+            level = await self.session.get(StockLevel, reservation.level_id)
+            if level is not None:
+                level.quantity_reserved = max(
+                    float(level.quantity_reserved) - quantity, 0.0
+                )
+            reservation.quantity = 0
+            reservation.status = "released"
+            released += quantity
+        await self.session.flush()
+        return released
+
     async def reserve_across_warehouses(
         self,
         product_id: int,
@@ -164,15 +272,9 @@ class StockService:
 
         Retourne la quantité effectivement réservée.
         """
-        stmt = (
-            select(StockLevel)
-            .where(StockLevel.product_id == product_id)
-            .order_by(StockLevel.id)
-        )
-        result = await self.session.execute(stmt)
         remaining = quantity
         reserved_total = 0.0
-        for level in result.scalars().all():
+        for level in await self._locked_levels(StockLevel.product_id == product_id):
             if remaining <= 0:
                 break
             take = min(level.available, remaining)
@@ -250,11 +352,12 @@ class StockService:
                 continue
             if str(getattr(product, "storage_type", "") or "") == "on_demand":
                 continue
-            quantity = float(line.quantity or 0)
+            quantity = stock_quantity(line)
             if quantity <= 0:
                 continue
             quantities[line.product_id] = quantities.get(line.product_id, 0.0) + quantity
 
+        await self.lock_products(quantities)
         consumed = 0.0
         for product_id, quantity in quantities.items():
             remaining = quantity
@@ -462,27 +565,24 @@ class StockService:
     async def _consume_remaining_stock(
         self, delivery, product_id: int, remaining: float, consumed: float
     ) -> float:
-        """Prélève le reliquat non réservé et bloque si le stock manque."""
+        """Prélève le reliquat sur le stock libre et bloque s'il manque.
+
+        Le stock réservé aux autres commandes n'est jamais entamé.
+        """
         from app.shared.enums import StockMovementType
 
         if remaining <= 1e-9:
             return consumed
 
-        levels = (
-            await self.session.execute(
-                select(StockLevel)
-                .where(
-                    StockLevel.product_id == product_id,
-                    StockLevel.company_id == delivery.company_id,
-                    StockLevel.quantity_on_hand > 0,
-                )
-                .order_by(StockLevel.id)
-            )
-        ).scalars().all()
+        levels = await self._locked_levels(
+            StockLevel.product_id == product_id,
+            StockLevel.company_id == delivery.company_id,
+            StockLevel.quantity_on_hand > 0,
+        )
         for level in levels:
             if remaining <= 1e-9:
                 break
-            take = min(float(level.quantity_on_hand), remaining)
+            take = min(level.available, remaining)
             if take <= 1e-9:
                 continue
             level.quantity_on_hand = float(level.quantity_on_hand) - take
@@ -506,8 +606,9 @@ class StockService:
         if remaining > 1e-9:
             raise ValueError(
                 "Stock insuffisant pour livrer le bon "
-                f"{delivery.reference} : produit {product_id}, "
-                f"{remaining:.2f} unité(s) manquante(s). Réceptionnez ou "
+                f"{delivery.reference} : {await self._product_label(product_id)}, "
+                f"{remaining:.2f} unité(s) manquante(s) hors stock réservé à "
+                "d'autres commandes. Réceptionnez ou "
                 "ajustez le stock avant de valider la livraison."
             )
         return consumed
@@ -544,6 +645,14 @@ class StockService:
 
         if movement_type != StockMovementType.ADJUSTMENT.value and quantity <= 0:
             raise ValueError("La quantité du mouvement doit être strictement positive.")
+        if quantity < 0:
+            raise ValueError("Le stock compté ne peut pas être négatif.")
+        if movement_type not in {item.value for item in StockMovementType}:
+            raise ValueError(f"Type de mouvement inconnu : {movement_type}.")
+        if movement_type == StockMovementType.TRANSFER.value and (
+            not target_warehouse_id or target_warehouse_id == warehouse_id
+        ):
+            raise ValueError("Un transfert exige un entrepôt de destination différent.")
 
         # Le mouvement hérite du tenant de l'entrepôt
         warehouse = await self.session.get(Warehouse, warehouse_id)
@@ -572,27 +681,18 @@ class StockService:
                 level.unit_cost = unit_cost
         elif movement_type == StockMovementType.OUTBOUND.value:
             level = await self._get_level(warehouse_id, product_id, company_id)
-            new_qty = float(level.quantity_on_hand) - quantity
-            if new_qty < -1e-9 and not allow_negative:
-                raise ValueError(
-                    f"Stock insuffisant pour le produit {product_id} : "
-                    f"disponible {float(level.quantity_on_hand):.2f}, "
-                    f"sortie demandée {quantity:.2f}."
-                )
-            level.quantity_on_hand = new_qty
-        elif (
-            movement_type == StockMovementType.TRANSFER.value
-            and target_warehouse_id
-        ):
+            if not allow_negative:
+                await self._assert_available(level, quantity, "cette sortie")
+            level.quantity_on_hand = float(level.quantity_on_hand) - quantity
+        elif movement_type == StockMovementType.TRANSFER.value:
+            await self._locked_levels(
+                StockLevel.product_id == product_id,
+                StockLevel.warehouse_id.in_([warehouse_id, target_warehouse_id]),
+            )
             src = await self._get_level(warehouse_id, product_id, company_id)
-            new_qty = float(src.quantity_on_hand) - quantity
-            if new_qty < -1e-9 and not allow_negative:
-                raise ValueError(
-                    f"Stock insuffisant pour le transfert du produit {product_id} : "
-                    f"disponible {float(src.quantity_on_hand):.2f}, "
-                    f"quantité demandée {quantity:.2f}."
-                )
-            src.quantity_on_hand = new_qty
+            if not allow_negative:
+                await self._assert_available(src, quantity, "ce transfert")
+            src.quantity_on_hand = float(src.quantity_on_hand) - quantity
             dst = await self._get_level(target_warehouse_id, product_id, company_id)
             dst.quantity_on_hand = float(dst.quantity_on_hand) + quantity
         elif movement_type == StockMovementType.ADJUSTMENT.value:
@@ -617,6 +717,10 @@ class StockService:
 
         if commit:
             await self.session.commit()
+        else:
+            # La session de production n'a pas d'autoflush : sans cette ligne,
+            # ``refresh`` échouait sur un mouvement encore jamais écrit.
+            await self.session.flush()
         await self.session.refresh(movement)
         return movement
 

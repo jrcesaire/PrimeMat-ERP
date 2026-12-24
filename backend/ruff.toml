@@ -3,7 +3,8 @@
 # Le code historique n'est pas encore conforme à l'ensemble des règles Ruff
 # (188 diagnostics : imports non triés, variables inutilisées, réimports
 # locaux…). Tant que cette dette n'est pas résorbée, la CI ne fait échouer que
-# les erreurs de **syntaxe / runtime** (E9), qui sont bloquantes à juste titre.
+# les erreurs de **syntaxe / runtime** (E9) et les **noms non définis** (F821),
+# qui plantent à l'exécution (ex. rapport de clôture de caisse).
 #
 # Pour durcir progressivement, remplacer `select` par une sélection plus large :
 #     select = ["E", "F", "I", "UP", "B"]
@@ -13,7 +14,11 @@ line-length = 100
 target-version = "py311"
 
 [lint]
-select = ["E9"]
+select = ["E9", "F821"]
+
+[lint.per-file-ignores]
+# Les relations SQLAlchemy citent les autres modèles par leur nom ("Partner").
+"app/**/models/*.py" = ["F821"]
 
 [format]
 quote-style = "double"

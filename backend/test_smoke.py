@@ -44,7 +44,7 @@ async def main() -> int:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
-    SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
+    SessionLocal = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
 
     async with SessionLocal() as session:
         await run_business_tests(session, check)

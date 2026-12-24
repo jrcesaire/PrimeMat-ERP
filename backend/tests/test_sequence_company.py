@@ -40,7 +40,7 @@ async def _scenario() -> None:
                 lambda sync: Base.metadata.create_all(sync)
             )
 
-        factory = async_sessionmaker(engine, expire_on_commit=False)
+        factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
         async with factory() as session:
             company_a = Company(name="Entreprise A", code="A")
             company_b = Company(name="Entreprise B", code="B")

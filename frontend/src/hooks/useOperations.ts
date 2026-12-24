@@ -324,18 +324,21 @@ export function useCreateInvoiceFromQuote() {
       value = null,
       dueDays = 0,
       post = false,
+      creditOverride = false,
     }: {
       quoteId: number;
       mode?: "full" | "down_payment_percent" | "down_payment_fixed";
       value?: number | null;
       dueDays?: number;
       post?: boolean;
+      creditOverride?: boolean;
     }): Promise<QuoteInvoiceResult> => {
       const res = await apiClient.post(`/sales/quotes/${quoteId}/invoice`, {
         mode,
         value,
         due_days: dueDays,
         post,
+        credit_override: creditOverride,
       });
       return res.data;
     },

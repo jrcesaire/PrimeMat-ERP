@@ -1296,8 +1296,9 @@ export interface PosSessionCloseReport {
   closing_balance: number | null;
   sales_count: number;
   sales_total: number;
+  cash_sales_total: number; // part des ventes encaissée en espèces
   fund_movements_total: number; // net des dépôts/retraits manuels
-  theoretical_balance: number; // initial_balance + sales_total + fund_movements_total
+  theoretical_balance: number; // initial_balance + cash_sales_total + fund_movements_total
   variance: number | null; // closing_balance - theoretical_balance
   sales: PosSessionSaleLine[];
 }

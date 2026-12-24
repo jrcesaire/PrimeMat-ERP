@@ -17,6 +17,7 @@ from app.modules.delivery.models.delivery import (
     DeliveryReturn,
     DeliveryReturnLine,
 )
+from app.modules.invoicing.services.invoice_service import FOOTER_POSITION
 from app.shared.enums import DeliveryStatus, SalesOrderStatus
 
 logger = logging.getLogger(__name__)
@@ -185,6 +186,26 @@ class DeliveryService:
         if invoice is None:
             return None
 
+        # Une vente comptoir a déjà remis la marchandise : la régler plus tard
+        # ne doit pas programmer une seconde sortie de stock.
+        order = None
+        if invoice.order_id is not None:
+            from app.modules.sales.models.order import SalesOrder, SalesOrderLine
+
+            order = (
+                await self.session.execute(
+                    select(SalesOrder)
+                    .options(
+                        selectinload(SalesOrder.lines).selectinload(
+                            SalesOrderLine.cuts
+                        )
+                    )
+                    .where(SalesOrder.id == invoice.order_id)
+                )
+            ).scalar_one_or_none()
+            if order is not None and order.fulfillment_mode == "pos":
+                return None
+
         delay_hours = await self._planning_delay_hours()
         paid_at = paid_at or datetime.utcnow()
         expected = (paid_at + timedelta(hours=delay_hours)).date()
@@ -239,27 +260,6 @@ class DeliveryService:
                 )
                 return existing_order
 
-        # Rattache chaque ligne de facture à sa ligne de commande d'origine,
-        # lorsqu'une commande est disponible. Le rapprochement se fait par
-        # produit, dans l'ordre des lignes (les doublons restent distincts).
-        order_lines_by_product: dict[int, list] = {}
-        if invoice.order_id is not None:
-            from app.modules.sales.models.order import SalesOrder
-
-            order = (
-                await self.session.execute(
-                    select(SalesOrder)
-                    .options(selectinload(SalesOrder.lines))
-                    .where(SalesOrder.id == invoice.order_id)
-                )
-            ).scalar_one_or_none()
-            if order is not None:
-                for oline in order.lines:
-                    if oline.product_id is not None:
-                        order_lines_by_product.setdefault(oline.product_id, []).append(
-                            oline
-                        )
-
         partner = (
             await self.session.execute(
                 select(Partner)
@@ -288,15 +288,21 @@ class DeliveryService:
             source_invoice_reference=invoice.reference,
             company_id=invoice.company_id,
         )
-        for iline in invoice.lines:
-            candidates = (
-                order_lines_by_product.get(iline.product_id, [])
-                if iline.product_id is not None
-                else []
-            )
-            order_line = candidates.pop(0) if candidates else None
+        # On livre ce qui a été **commandé** : une facture d'acompte ou de solde
+        # ne porte qu'un forfait, sans produit ni quantité. Sans commande, la
+        # facture reste la seule source ; ses forfaits de pied sont ignorés.
+        if order is not None and order.lines:
+            for oline in order.lines:
+                delivery.lines.append(self._line_from_order(oline))
+            source_lines = []
+        else:
+            source_lines = [
+                line
+                for line in invoice.lines
+                if (line.position or 0) < FOOTER_POSITION
+            ]
+        for iline in source_lines:
             line = DeliveryLine(
-                order_line_id=order_line.id if order_line is not None else None,
                 product_id=iline.product_id,
                 variant_id=iline.variant_id,
                 variant_name=iline.variant_name,
@@ -677,6 +683,7 @@ class DeliveryService:
             return {}
         from app.modules.catalogue.models.product import Product
         from app.modules.sales.models.order import SalesOrder
+        from app.modules.stock.services.stock_service import stock_quantity
 
         if delivery.order_id:
             order = await self.session.get(SalesOrder, delivery.order_id)
@@ -692,9 +699,9 @@ class DeliveryService:
                 continue
             if str(getattr(product, "storage_type", "") or "") == "on_demand":
                 continue
-            quantities[line.product_id] = (
-                quantities.get(line.product_id, 0.0) + quantity
-            )
+            quantities[line.product_id] = quantities.get(
+                line.product_id, 0.0
+            ) + stock_quantity(line, quantity)
         return quantities
 
     @staticmethod
@@ -921,6 +928,31 @@ class DeliveryService:
         return credit_note
 
 
+    @staticmethod
+    def _line_from_order(oline) -> DeliveryLine:  # noqa: ANN001
+        """Ligne de BL reprise d'une ligne de commande (coupes comprises)."""
+        line = DeliveryLine(
+            order_line_id=oline.id,
+            product_id=oline.product_id,
+            variant_id=oline.variant_id,
+            variant_name=oline.variant_name,
+            description=oline.description,
+            quantity=float(oline.quantity_ordered or 0),
+            quantity_ordered=float(oline.quantity_ordered or 0),
+            unit=oline.unit,
+            sell_by_length=bool(oline.sell_by_length),
+            total_length=float(oline.total_length or 0),
+            company_id=oline.company_id,
+        )
+        for cut in oline.cuts or []:
+            line.cuts.append(
+                DeliveryLineCut(
+                    quantity=float(cut.quantity),
+                    length=float(cut.length),
+                )
+            )
+        return line
+
     async def create_from_order(
         self, order_id: int, expected_date=None, notes: str | None = None
     ) -> DeliveryNote:
@@ -978,28 +1010,7 @@ class DeliveryService:
         )
 
         for oline in order.lines:
-            line = DeliveryLine(
-                order_line_id=oline.id,
-                product_id=oline.product_id,
-                variant_id=oline.variant_id,
-                variant_name=oline.variant_name,
-                description=oline.description,
-                quantity=float(oline.quantity_ordered or 0),
-                quantity_ordered=float(oline.quantity_ordered or 0),
-                unit=oline.unit,
-                sell_by_length=oline.sell_by_length,
-                total_length=float(oline.total_length or 0),
-                company_id=order.company_id,
-            )
-            if oline.cuts:
-                for cut in oline.cuts:
-                    line.cuts.append(
-                        DeliveryLineCut(
-                            quantity=float(cut.quantity),
-                            length=float(cut.length),
-                        )
-                    )
-            delivery.lines.append(line)
+            delivery.lines.append(self._line_from_order(oline))
 
         self.session.add(delivery)
         await self.session.commit()

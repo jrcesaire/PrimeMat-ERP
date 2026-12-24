@@ -16,6 +16,7 @@ from app.modules.invoicing.models.invoice import (
     InvoiceLine,
     InvoiceLineCut,
 )
+from app.modules.invoicing.receivables import AMOUNT_EPSILON, RECEIVABLE_STATUSES
 from app.modules.invoicing.schemas import InvoiceLineCreate, InvoiceUpdate
 from app.modules.sales.models.order import SalesOrder, SalesOrderLine
 from app.shared.enums import InvoiceStatus, SalesOrderStatus
@@ -109,18 +110,94 @@ class InvoiceService:
     # ------------------------------------------------------------------ #
     # Helpers — reste à facturer
     # ------------------------------------------------------------------ #
-    async def get_order_invoiced_total(self, order_id: int) -> float:
+    async def _assert_within_order(self, invoice: Invoice) -> None:
+        """Refuse de valider une facture qui dépasserait le reste à facturer.
+
+        Plusieurs brouillons peuvent coexister pour une même commande : c'est
+        donc à la **validation** que la double facturation doit être arrêtée.
+        La commande est verrouillée pour que deux validations simultanées ne
+        voient pas le même reste. Une facture unique, ajustée à la main, reste
+        libre de s'écarter du montant commandé.
+        """
+        if invoice.order_id is None:
+            return
+        order = (
+            await self.session.execute(
+                select(SalesOrder.reference, SalesOrder.amount_total)
+                .where(SalesOrder.id == invoice.order_id)
+                .with_for_update()
+            )
+        ).one_or_none()
+        if order is None:
+            return
+        reference, order_total = order
+        others = await self.get_order_invoiced_total(
+            invoice.order_id, exclude_invoice_id=invoice.id
+        )
+        remaining = max(float(order_total or 0) - others, 0.0)
+        if others > AMOUNT_EPSILON and float(invoice.amount_total or 0) > remaining + 0.01:
+            raise ValueError(
+                f"Validation refusée : le reste à facturer de {reference} est de "
+                f"{remaining:,.2f} et cette facture s'élève à "
+                f"{float(invoice.amount_total or 0):,.2f}. Une autre facture "
+                "couvre déjà cette commande."
+            )
+
+    @staticmethod
+    def _partial_lines(
+        order: SalesOrder, amount: float, description: str, tax_percent: float
+    ) -> list[InvoiceLine]:
+        """Ventile un acompte ou un solde **TTC** en lignes hors taxe.
+
+        ``amount`` est un montant TTC : l'inscrire tel quel sur une ligne lui
+        appliquait la TVA une seconde fois. La part d'expédition, non taxée,
+        est isolée au prorata de la commande.
+        """
+        total = float(order.amount_total or 0)
+        shipping = float(getattr(order, "shipping_amount", 0) or 0)
+        untaxed_shipping = round(amount * shipping / total, 2) if total > 0 else 0.0
+        goods = round(
+            (amount - untaxed_shipping) / (1 + float(tax_percent or 0) / 100), 4
+        )
+        lines = [
+            InvoiceLine(
+                description=description,
+                quantity=1,
+                unit="forfait",
+                unit_price=goods,
+                subtotal=goods,
+                company_id=order.company_id,
+            )
+        ]
+        if untaxed_shipping > 0:
+            lines.append(
+                InvoiceLine(
+                    description=f"Expédition (part) — {description}",
+                    quantity=1,
+                    unit="forfait",
+                    unit_price=untaxed_shipping,
+                    subtotal=untaxed_shipping,
+                    position=FOOTER_SHIPPING_POSITION,
+                    company_id=order.company_id,
+                )
+            )
+        return lines
+
+    async def get_order_invoiced_total(
+        self, order_id: int, *, exclude_invoice_id: int | None = None
+    ) -> float:
         """Total déjà facturé pour une commande (hors brouillons/avoirs/annulées).
 
         Un brouillon n'est pas une facture émise : il ne doit jamais consommer
         le droit de facturer la commande. Sans cette exclusion, abandonner un
         brouillon bloquait définitivement la vente.
         """
-        result = await self.session.execute(
-            select(Invoice.status, Invoice.amount_total).where(
-                Invoice.order_id == order_id
-            )
+        stmt = select(Invoice.status, Invoice.amount_total).where(
+            Invoice.order_id == order_id
         )
+        if exclude_invoice_id is not None:
+            stmt = stmt.where(Invoice.id != exclude_invoice_id)
+        result = await self.session.execute(stmt)
         excluded = {
             InvoiceStatus.DRAFT.value,
             InvoiceStatus.PROFORMA.value,
@@ -265,13 +342,8 @@ class InvoiceService:
         # de la liste affichait 1 facture échue quand la file de relances en
         # montrait 2 (lot L5).
         open_filter = [
-            Invoice.status.in_(
-                (
-                    InvoiceStatus.POSTED.value,
-                    InvoiceStatus.PARTIALLY_PAID.value,
-                )
-            ),
-            Invoice.amount_total > Invoice.paid_amount,
+            Invoice.status.in_(RECEIVABLE_STATUSES),
+            Invoice.amount_total - Invoice.paid_amount > AMOUNT_EPSILON,
         ]
         overdue_filter = [
             *open_filter,
@@ -289,10 +361,12 @@ class InvoiceService:
                 | (SalesOrder.fulfillment_mode != "pos")
             )
 
-        total_due = await self.session.scalar(scoped(select(due_expr).where(*open_filter)))
+        # Une vente comptoir à crédit est une créance comme une autre : l'encours
+        # ne dépend pas de ``include_pos``, qui ne règle que la liste affichée.
+        total_due = await self.session.scalar(select(due_expr).where(*open_filter))
         overdue_row = (
             await self.session.execute(
-                scoped(select(due_expr, func.count()).where(*overdue_filter))
+                select(due_expr, func.count(Invoice.id)).where(*overdue_filter)
             )
         ).one()
 
@@ -357,6 +431,7 @@ class InvoiceService:
                 selectinload(SalesOrder.lines).selectinload(SalesOrderLine.cuts),
             )
             .where(SalesOrder.id == order_id)
+            .with_for_update()
         )
         order = result.scalar_one_or_none()
         if order is None:
@@ -421,6 +496,11 @@ class InvoiceService:
             invoice.billing_address = invoice.billing_address or fallback
             invoice.delivery_address = invoice.delivery_address or fallback
 
+        # Montant TTC d'un acompte ou d'un solde (``None`` : facture complète).
+        partial_amount: float | None = None
+        if float(order.tax_amount or 0) <= 0:
+            invoice.tax_percent = 0.0
+
         # Lignes de pied de facture (forfaits) — exclues de l'assiette de TVA.
         shipping_line: InvoiceLine | None = None
         discount_line: InvoiceLine | None = None
@@ -431,14 +511,13 @@ class InvoiceService:
             amount = round(min(order_total * value / 100, remaining), 2)
             if amount <= 0:
                 raise ValueError("Le montant de l'acompte serait nul")
-            invoice.lines.append(
-                InvoiceLine(
-                    description=f"Acompte {value:g} % — {order_ref}",
-                    quantity=1,
-                    unit="forfait",
-                    unit_price=amount,
-                    subtotal=amount,
-                    company_id=order.company_id,
+            partial_amount = amount
+            invoice.lines.extend(
+                self._partial_lines(
+                    order,
+                    amount,
+                    f"Acompte {value:g} % — {order_ref}",
+                    invoice.tax_percent,
                 )
             )
         elif mode == "down_payment_fixed":
@@ -450,26 +529,18 @@ class InvoiceService:
                     f"à facturer ({remaining:,.2f})"
                 )
             amount = round(value, 2)
-            invoice.lines.append(
-                InvoiceLine(
-                    description=f"Acompte fixe — {order_ref}",
-                    quantity=1,
-                    unit="forfait",
-                    unit_price=amount,
-                    subtotal=amount,
-                    company_id=order.company_id,
+            partial_amount = amount
+            invoice.lines.extend(
+                self._partial_lines(
+                    order, amount, f"Acompte fixe — {order_ref}", invoice.tax_percent
                 )
             )
         elif invoiced > 0.005:
             # mode="full" avec acomptes existants → facture de solde
-            invoice.lines.append(
-                InvoiceLine(
-                    description=f"Solde — {order_ref}",
-                    quantity=1,
-                    unit="forfait",
-                    unit_price=remaining,
-                    subtotal=remaining,
-                    company_id=order.company_id,
+            partial_amount = remaining
+            invoice.lines.extend(
+                self._partial_lines(
+                    order, remaining, f"Solde — {order_ref}", invoice.tax_percent
                 )
             )
 
@@ -552,6 +623,13 @@ class InvoiceService:
         # Totaux — lignes HT + TVA proportionnelle (source de vérité : lignes).
         # Expédition et remise globale restent hors de l'assiette de TVA.
         self._recompute_totals(invoice)
+        if partial_amount is not None:
+            # Le client doit exactement le montant demandé : l'arrondi de la
+            # ventilation (au plus 0,0001) est porté par la TVA.
+            invoice.amount_total = partial_amount
+            invoice.tax_amount = round(
+                partial_amount - float(invoice.amount_untaxed), 4
+            )
 
         self.session.add(invoice)
         await self.session.flush()
@@ -564,6 +642,7 @@ class InvoiceService:
 
             invoice.status = InvoiceStatus.POSTED.value
             try:
+                await self._assert_within_order(invoice)
                 await PostingService(self.session).post_invoice(invoice)
             except Exception:
                 await self.session.rollback()
@@ -721,7 +800,7 @@ class InvoiceService:
         """Édite une facture **brouillon** (lignes, remise, expédition, adresses).
 
         Une facture confirmée est figée : il faut d'abord la remettre en
-        brouillon (``reset_to_draft``), qui supprime son écriture comptable.
+        brouillon (``reset_to_draft``), qui contre-passe son écriture comptable.
         Refusé dès qu'un paiement est rattaché.
         """
         invoice = await self.get_invoice(invoice_id)
@@ -782,17 +861,16 @@ class InvoiceService:
         d'échec comptable, la facture reste en brouillon (aucun document
         confirmé sans écriture).
         """
-        invoice = await self.get_invoice(invoice_id)
-        if invoice is None:
-            raise ValueError(f"Facture {invoice_id} introuvable")
+        invoice = await self._locked_invoice(invoice_id)
         if invoice.status != InvoiceStatus.DRAFT.value:
             raise ValueError(
                 "Seule une facture en brouillon peut être confirmée "
                 f"(statut actuel : {invoice.status})"
             )
-        invoice.status = InvoiceStatus.POSTED.value
-        await self.session.flush()
         try:
+            await self._assert_within_order(invoice)
+            invoice.status = InvoiceStatus.POSTED.value
+            await self.session.flush()
             from app.modules.accounting.services.posting_service import PostingService
 
             await PostingService(self.session).post_invoice(invoice)
@@ -801,6 +879,20 @@ class InvoiceService:
             raise
         await self.session.commit()
         return await self._reload_invoice(invoice_id)
+
+    async def _locked_invoice(self, invoice_id: int) -> Invoice:
+        """Facture verrouillée et relue : deux clics ne la traitent qu'une fois."""
+        invoice = (
+            await self.session.execute(
+                select(Invoice)
+                .where(Invoice.id == invoice_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one_or_none()
+        if invoice is None:
+            raise ValueError(f"Facture {invoice_id} introuvable")
+        return invoice
 
     async def _reload_invoice(self, invoice_id: int) -> Invoice:
         result = await self.session.execute(
@@ -815,38 +907,22 @@ class InvoiceService:
     # ------------------------------------------------------------------ #
     # Reprise du document — retour en brouillon / annulation
     # ------------------------------------------------------------------ #
-    async def _drop_posting(self, invoice: Invoice) -> bool:
-        """Supprime l'écriture comptable générée pour cette facture.
+    async def _reverse_posting(self, invoice: Invoice) -> None:
+        """Contre-passe l'écriture de la facture (elle reste au grand livre).
 
-        ``post_invoice`` comptabilise en une passe (écriture créée d'emblée au
-        statut ``posted``). La remise en brouillon / l'annulation étant une
-        reprise du document avant tout paiement, l'écriture est retirée pour
-        qu'une confirmation ultérieure comptabilise à nouveau sans doublon
-        (``PostingService`` est idempotent par ``source_type``/``source_id``).
-
-        Un échec de suppression est **propagé** : mieux vaut refuser la reprise
-        qu'annuler un document en laissant son écriture au grand livre.
+        Aucun commit ici : le changement de statut et la contre-passation sont
+        validés ensemble. Un échec est **propagé** — mieux vaut refuser la
+        reprise que d'annuler un document encore comptabilisé.
         """
         from app.modules.accounting.services.posting_service import PostingService
 
-        entry = await PostingService(self.session).find_by_source(
-            invoice.company_id, "invoice", invoice.id
-        )
-        if entry is None:
-            return False
-        reference = entry.reference
         try:
-            await self.session.delete(entry)  # lignes en cascade
-            await self.session.commit()
+            await PostingService(self.session).reverse_source(
+                invoice.company_id, "invoice", invoice.id
+            )
         except Exception:
             await self.session.rollback()
             raise
-        logger.info(
-            "Écriture %s supprimée — facture %s reprise en amont",
-            reference,
-            invoice.reference,
-        )
-        return True
 
     async def _assert_not_paid(self, invoice: Invoice) -> None:
         """Refuse la reprise d'une facture déjà encaissée (même partiellement)."""
@@ -870,9 +946,7 @@ class InvoiceService:
         Débloque le parcours de vente : une facture confirmée par erreur peut
         être corrigée puis re-confirmée.  Refusé dès qu'un encaissement existe.
         """
-        invoice = await self.get_invoice(invoice_id)
-        if invoice is None:
-            raise ValueError(f"Facture {invoice_id} introuvable")
+        invoice = await self._locked_invoice(invoice_id)
         if invoice.status == InvoiceStatus.DRAFT.value:
             raise ValueError("Cette facture est déjà en brouillon.")
         if invoice.status not in (
@@ -884,7 +958,7 @@ class InvoiceService:
                 f"brouillon (statut actuel : {invoice.status})."
             )
         await self._assert_not_paid(invoice)
-        await self._drop_posting(invoice)
+        await self._reverse_posting(invoice)
         invoice.status = InvoiceStatus.DRAFT.value
         await self.session.commit()
         logger.info("Facture %s remise en brouillon", invoice.reference)
@@ -897,9 +971,7 @@ class InvoiceService:
         déjà facturé (``get_order_invoiced_total``), un devis bloqué par une
         facture peut donc être repris.
         """
-        invoice = await self.get_invoice(invoice_id)
-        if invoice is None:
-            raise ValueError(f"Facture {invoice_id} introuvable")
+        invoice = await self._locked_invoice(invoice_id)
         if invoice.status == InvoiceStatus.CANCELLED.value:
             raise ValueError("Cette facture est déjà annulée.")
         if invoice.status not in (
@@ -911,7 +983,7 @@ class InvoiceService:
                 f"(statut actuel : {invoice.status})."
             )
         await self._assert_not_paid(invoice)
-        await self._drop_posting(invoice)
+        await self._reverse_posting(invoice)
         invoice.status = InvoiceStatus.CANCELLED.value
         # Détachement de la commande : la facture annulée ne doit plus
         # bloquer la remise en brouillon / la suppression de la commande
@@ -925,10 +997,11 @@ class InvoiceService:
     async def delete_invoice(
         self, invoice_id: int, user_id: int | None = None
     ) -> None:
-        """Supprime une facture — brouillon uniquement (cascade).
+        """Supprime une facture — brouillon **jamais validé** uniquement.
 
-        Garde-fous : statut ``draft`` (donc remise en brouillon préalable)
-        et aucun paiement rattaché (``_assert_not_paid``).
+        Garde-fous : statut ``draft``, aucun paiement rattaché et aucune
+        écriture comptable, même contre-passée. Une facture qui a été validée
+        s'annule, elle ne disparaît pas.
         """
         result = await self.session.execute(
             select(Invoice).where(Invoice.id == invoice_id).with_for_update()
@@ -938,24 +1011,21 @@ class InvoiceService:
             raise ValueError(f"Facture {invoice_id} introuvable")
         if invoice.status != InvoiceStatus.DRAFT.value:
             raise ValueError(
-                "Seule une facture en brouillon peut être supprimée — "
-                "remettez-la d'abord en brouillon "
-                f"(statut actuel : {invoice.status})."
+                f"La facture {invoice.reference} n'est plus un brouillon : elle "
+                "ne peut pas être supprimée. Annulez-la."
             )
         await self._assert_not_paid(invoice)
 
-        # Défense : une facture brouillon ne doit plus avoir d'écriture,
-        # mais si subsiste, elle doit pouvoir être retirée (sinon refus).
         from app.modules.accounting.services.posting_service import PostingService
 
         if invoice.company_id is not None:
-            entry = await PostingService(self.session).find_by_source(
+            if await PostingService(self.session).was_posted(
                 invoice.company_id, "invoice", invoice.id
-            )
-            if entry is not None and not await self._drop_posting(invoice):
+            ):
                 raise ValueError(
-                    "Impossible : l'écriture comptable de cette facture "
-                    "n'a pas pu être retirée."
+                    f"La facture {invoice.reference} a déjà été validée : elle "
+                    "fait partie de la comptabilité et ne peut plus être "
+                    "supprimée. Annulez-la."
                 )
 
         from app.core.services.audit_service import AuditService

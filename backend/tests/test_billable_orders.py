@@ -51,7 +51,7 @@ def test_commandes_facturables_filtrees_et_triees_avant_la_limite() -> None:
                     lambda sync: Base.metadata.create_all(sync, tables=tables)
                 )
 
-            session_factory = async_sessionmaker(engine, expire_on_commit=False)
+            session_factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
             async with session_factory() as session:
                 orders = [
                     SalesOrder(

@@ -7,6 +7,7 @@ import {
   COMPANY_SETUP_PATH,
   isAgencyPending,
   resolvePostLoginRoute,
+  isAgencySwitch,
   shouldLeaveAgencySelection,
 } from "./agency-selection";
 
@@ -59,6 +60,12 @@ describe("shouldLeaveAgencySelection", () => {
     expect(
       shouldLeaveAgencySelection({ requires_agency_selection: true, agency_id: null }),
     ).toBe(false);
+  });
+
+  it("garde l'écran ouvert quand l'utilisateur change de site", () => {
+    const user = { requires_agency_selection: false, agency_id: 2 };
+    expect(shouldLeaveAgencySelection(user, isAgencySwitch("?switch=1"))).toBe(false);
+    expect(shouldLeaveAgencySelection(user, isAgencySwitch(""))).toBe(true);
   });
 
   it("ne redirige pas sans profil chargé", () => {

@@ -570,7 +570,7 @@ class PayslipService:
     async def back_to_draft(
         self, payslip_id: int, user_id: int | None = None
     ) -> Payslip:
-        """Remet un bulletin en brouillon et annule l'écriture comptable."""
+        """Remet un bulletin en brouillon et contre-passe son écriture."""
         payslip = await self.get(payslip_id)
         if payslip is None:
             raise ValueError(f"Bulletin {payslip_id} introuvable")
@@ -579,12 +579,10 @@ class PayslipService:
 
         from app.modules.accounting.services.posting_service import PostingService
 
-        entry = await PostingService(self.session).find_by_source(
+        await PostingService(self.session).reverse_source(
             payslip.company_id, "payslip", payslip.id
         )
-        if entry is not None:
-            await self.session.delete(entry)
-            payslip.entry_id = None
+        payslip.entry_id = None
 
         payslip.state = PayslipState.DRAFT.value
         await self.session.commit()

@@ -7,6 +7,7 @@
  * - les réponses d'erreur
  */
 import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
+import { readableDetail } from "./errors";
 
 export const apiClient = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1",
@@ -38,6 +39,23 @@ let failedQueue: Array<{
   reject: (error: unknown) => void;
 }> = [];
 
+const LOGIN_PATH = "/login";
+
+/** Un 401 sur ces routes est une réponse normale, pas une session expirée. */
+const CREDENTIAL_ROUTES = ["/core/auth/login", "/core/auth/refresh"];
+
+/**
+ * Fin de session : retour à la connexion par un rechargement complet, qui vide
+ * aussi les données en mémoire de l'utilisateur précédent.
+ */
+function endSession(): void {
+  localStorage.removeItem("accessToken");
+  localStorage.removeItem("refreshToken");
+  if (!window.location.pathname.startsWith(LOGIN_PATH)) {
+    window.location.assign(LOGIN_PATH);
+  }
+}
+
 function processQueue(error: unknown) {
   failedQueue.forEach((prom) => {
     if (error) prom.reject(error);
@@ -53,7 +71,18 @@ apiClient.interceptors.response.use(
       _retry?: boolean;
     };
 
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    const isCredentialRoute = CREDENTIAL_ROUTES.some((route) =>
+      originalRequest?.url?.includes(route),
+    );
+    if (
+      error.response?.status === 401 &&
+      originalRequest &&
+      !originalRequest._retry &&
+      !isCredentialRoute &&
+      typeof window !== "undefined"
+    ) {
+      // Une requête n'est rejouée qu'une fois, qu'elle ait attendu ou non.
+      originalRequest._retry = true;
       if (isRefreshing) {
         // Attend le rafraîchissement en cours
         return new Promise((resolve, reject) => {
@@ -61,30 +90,36 @@ apiClient.interceptors.response.use(
         }).then(() => apiClient(originalRequest));
       }
 
-      originalRequest._retry = true;
       isRefreshing = true;
 
       try {
         const refreshToken = localStorage.getItem("refreshToken");
-        if (refreshToken) {
-          const res = await apiClient.post("/core/auth/refresh", {
-            refresh_token: refreshToken,
-          });
-          const { access_token, refresh_token: newRefresh } = res.data;
-          localStorage.setItem("accessToken", access_token);
-          if (newRefresh) localStorage.setItem("refreshToken", newRefresh);
-          processQueue(null);
-          originalRequest.headers.Authorization = `Bearer ${access_token}`;
-          return apiClient(originalRequest);
-        }
+        if (!refreshToken) throw error;
+        // `axios` nu, hors intercepteur : passer par `apiClient` mettait le
+        // rafraîchissement refusé en attente de lui-même, écran figé.
+        const res = await axios.post(
+          "/core/auth/refresh",
+          { refresh_token: refreshToken },
+          { baseURL: apiClient.defaults.baseURL, timeout: 15000 },
+        );
+        const { access_token, refresh_token: newRefresh } = res.data;
+        localStorage.setItem("accessToken", access_token);
+        if (newRefresh) localStorage.setItem("refreshToken", newRefresh);
+        processQueue(null);
       } catch (refreshError) {
         processQueue(refreshError);
-        localStorage.removeItem("accessToken");
-        localStorage.removeItem("refreshToken");
-        window.location.href = "/login";
+        // Une panne réseau n'est pas une session expirée : on la signale sans
+        // déconnecter l'utilisateur.
+        const refused =
+          refreshError === error ||
+          (refreshError instanceof AxiosError &&
+            (refreshError.response?.status ?? 500) < 500);
+        if (refused) endSession();
+        return Promise.reject(refreshError);
       } finally {
         isRefreshing = false;
       }
+      return apiClient(originalRequest);
     }
 
     // 409 « profil incomplet » : le serveur refuse la création d'un document
@@ -117,6 +152,13 @@ apiClient.interceptors.response.use(
       !window.location.pathname.startsWith("/change-password")
     ) {
       window.location.href = "/change-password";
+    }
+
+    // Les écrans affichent `detail` tel quel : il devient toujours un texte.
+    // Le code machine éventuel reste disponible à côté.
+    if (failure && detail !== null && typeof detail === "object") {
+      const { message, code } = readableDetail(detail);
+      Object.assign(failure, { detail: message ?? error.message, code });
     }
 
     return Promise.reject(error);

@@ -48,14 +48,23 @@ export function resolvePostLoginRoute(options: {
   return "/";
 }
 
+/** Écran de sélection ouvert volontairement, pour changer de site. */
+export const AGENCY_SWITCH_PATH = `${AGENCY_SELECTION_PATH}?switch=1`;
+
+/** L'écran a-t-il été ouvert par « Changer d'établissement » ? */
+export function isAgencySwitch(search: string): boolean {
+  return new URLSearchParams(search).get("switch") === "1";
+}
+
 /**
  * Un utilisateur déjà « posé » sur un établissement ne doit pas revoir
- * l'écran de sélection (accès direct par URL).
+ * l'écran de sélection (accès direct par URL) — sauf s'il demande à changer.
  */
 export function shouldLeaveAgencySelection(
   user: TokenScope | null | undefined,
+  switching = false,
 ): boolean {
-  if (!user) return false;
+  if (!user || switching) return false;
   if (user.requires_agency_selection) return false;
   return typeof user.agency_id === "number";
 }

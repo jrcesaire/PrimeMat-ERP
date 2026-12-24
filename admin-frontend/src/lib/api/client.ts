@@ -55,7 +55,10 @@ apiClient.interceptors.response.use(
     const status = error.response?.status;
 
     // ---- Rafraîchissement sur 401 (une seule fois par requête) ---------- //
-    if (status === 401 && !original._retry) {
+    const isCredentialRoute = ["/core/auth/login", "/core/auth/refresh"].some(
+      (route) => original?.url?.includes(route),
+    );
+    if (status === 401 && original && !original._retry && !isCredentialRoute) {
       if (isRefreshing) {
         return new Promise((resolve, reject) => {
           failedQueue.push({ resolve, reject });
@@ -69,9 +72,13 @@ apiClient.interceptors.response.use(
         const refreshToken = getRefreshToken();
         if (!refreshToken) throw new Error("no_refresh_token");
 
-        const res = await apiClient.post("/core/auth/refresh", {
-          refresh_token: refreshToken,
-        });
+        // `axios` nu : via `apiClient`, un refus se mettait en attente de
+        // lui-même et l'écran restait figé.
+        const res = await axios.post(
+          "/core/auth/refresh",
+          { refresh_token: refreshToken },
+          { baseURL: apiClient.defaults.baseURL, timeout: 15000 },
+        );
         setTokens(res.data);
         processQueue(null);
         original.headers.Authorization = `Bearer ${res.data.access_token}`;

@@ -26,9 +26,10 @@ from sqlalchemy.orm import (
     Mapped,
     MappedColumn,
     declared_attr,
-    sessionmaker,
+    with_loader_criteria,
 )
 from sqlalchemy import event
+from sqlalchemy.sql import visitors
 
 from app.core.config import settings
 from app.core.tenant import (
@@ -241,6 +242,42 @@ def _apply_tenant_filter(orm_exec_state):  # noqa: ANN001
         orm_exec_state.statement = orm_exec_state.statement.where(
             and_(*predicates)
         )
+    elif not seen:
+        # ``select(func.count()).select_from(Model)`` et les comptages sur
+        # sous-requête (``count_query``) n'exposent aucune entité : sans ce
+        # repli, leurs totaux additionnaient toutes les entreprises.
+        orm_exec_state.statement = _scope_entityless_select(
+            orm_exec_state.statement, company_id, agency_id
+        )
+
+
+def _scope_entityless_select(statement, company_id, agency_id):  # noqa: ANN001, ANN202
+    """Cloisonne un SELECT sans entité, d'après les tables qu'il parcourt."""
+    models = {mapper.local_table: mapper.class_ for mapper in Base.registry.mappers}
+    found: set[type] = set()
+    for element in visitors.iterate(statement):
+        cls = models.get(getattr(element, "_deannotate", lambda: element)())
+        if cls is not None:
+            found.add(cls)
+
+    for cls in found:
+        if cls.__name__ in TENANT_EXCLUDED_MODELS:
+            continue
+        columns = cls.__table__.c
+        clauses = []
+        if company_id is not None and "company_id" in columns:
+            clauses.append(cls.company_id == company_id)
+        if (
+            agency_id is not None
+            and "agency_id" in columns
+            and cls.__name__ not in AGENCY_EXCLUDED_MODELS
+        ):
+            clauses.append(or_(cls.agency_id.is_(None), cls.agency_id == agency_id))
+        if clauses:
+            statement = statement.options(
+                with_loader_criteria(cls, and_(*clauses), include_aliases=True)
+            )
+    return statement
 
 
 @event.listens_for(AsyncSession.sync_session_class, "before_flush")

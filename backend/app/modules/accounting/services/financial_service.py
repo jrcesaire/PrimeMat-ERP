@@ -29,6 +29,7 @@ from app.modules.accounting.services.account_service import AccountService
 from app.modules.accounting.services.journal_service import LedgerService
 from app.modules.crm.models.partner import Partner
 from app.modules.invoicing.models.invoice import Invoice
+from app.modules.invoicing.receivables import RECEIVABLE_STATUSES
 from app.modules.purchases.models import SupplierInvoice
 
 logger = logging.getLogger(__name__)
@@ -442,7 +443,7 @@ class FinancialService:
                 .join(Partner, Partner.id == Invoice.partner_id)
                 .where(
                     Invoice.company_id == company_id,
-                    ~Invoice.status.in_(excluded),
+                    Invoice.status.in_(RECEIVABLE_STATUSES),
                     residual > 0.005,
                     Invoice.invoice_date <= as_of,
                 )
@@ -638,7 +639,7 @@ class FinancialService:
                 .join(Partner, Partner.id == Invoice.partner_id)
                 .where(
                     Invoice.company_id == company_id,
-                    ~Invoice.status.in_(excluded),
+                    Invoice.status.in_(RECEIVABLE_STATUSES),
                     residual > 0.005,
                     func.coalesce(Invoice.due_date, Invoice.invoice_date)
                     <= horizon,

@@ -49,7 +49,7 @@ async def main() -> int:
         os.remove(db_path)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-    SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
+    SessionLocal = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
 
     async with SessionLocal() as session:
         from app.modules.crm.models.partner import Partner

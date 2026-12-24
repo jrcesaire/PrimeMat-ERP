@@ -35,7 +35,7 @@ async def _new_session():
                 sync, tables=list(Base.metadata.sorted_tables)
             )
         )
-    factory = async_sessionmaker(engine, expire_on_commit=False)
+    factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
     return engine, factory
 
 

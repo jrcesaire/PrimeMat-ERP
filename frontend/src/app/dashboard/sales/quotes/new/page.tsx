@@ -57,6 +57,10 @@ import type { AttributeSelection } from "@/components/sales/variant-picker";
 import { ProductConfigDialog } from "@/components/sales/product-config-dialog";
 import { ShippingDialog } from "@/components/sales/shipping-dialog";
 import { printOrder, printQuote } from "@/lib/api/pdf";
+import {
+  CreditOverrideDeclined,
+  useCreditOverride,
+} from "@/hooks/useCreditOverride";
 import { handleApiError } from "@/lib/api/client";
 import { partnerBillingAddress } from "@/lib/crm-address";
 import { resolveShipping, shippingSummary } from "@/lib/quote-shipping";
@@ -148,6 +152,7 @@ function NewQuotePageInner() {
   const updateQuote = useUpdateQuote();
   const updateOrder = useUpdateOrder();
   const confirmQuote = useConfirmQuote();
+  const withCreditOverride = useCreditOverride();
   const { data: existingQuote } = useQuote(editId ?? 0);
   const { data: existingOrder } = useOrder(editOrderId ?? 0);
   const { data: currentUser } = useCurrentUser();
@@ -688,9 +693,12 @@ function NewQuotePageInner() {
     if (!editId) return;
     setError(null);
     try {
-      const order = await confirmQuote.mutateAsync(editId);
-      setJustSaved(`Devis confirmé — commande ${order.reference} créée`);
+      const order = await withCreditOverride((creditOverride) =>
+        confirmQuote.mutateAsync({ quoteId: editId, creditOverride }),
+      );
+      setJustSaved(`Devis confirmé — commande ${order.reference}, stock réservé`);
     } catch (err: unknown) {
+      if (err instanceof CreditOverrideDeclined) return;
       setError(
         describeError(err, "Erreur lors de la confirmation du devis.")
       );
@@ -701,9 +709,12 @@ function NewQuotePageInner() {
     if (!editId) return;
     setError(null);
     try {
-      const res = await createInvoice.mutateAsync({ quoteId: editId });
+      const res = await withCreditOverride((creditOverride) =>
+        createInvoice.mutateAsync({ quoteId: editId, creditOverride }),
+      );
       router.push(`/dashboard/invoicing/${res.invoice_id}`);
     } catch (err: unknown) {
+      if (err instanceof CreditOverrideDeclined) return;
       setError(
         describeError(err, "Erreur lors de la création de la facture.")
       );

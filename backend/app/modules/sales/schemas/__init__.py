@@ -10,16 +10,20 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class CutBase(BaseModel):
-    """Sous-ligne de coupe BAC (quantité × longueur)."""
+    """Sous-ligne de coupe BAC (quantité × longueur) saisie."""
 
-    quantity: float = 1
-    length: float
-    unit_price: float | None = None
+    quantity: float = Field(default=1, gt=0)
+    length: float = Field(gt=0)
+    unit_price: float | None = Field(default=None, ge=0)
 
 
-class CutRead(CutBase):
+class CutRead(BaseModel):
+    # Sans contrainte : une ancienne donnée hors bornes doit rester lisible.
     model_config = ConfigDict(from_attributes=True)
     id: int
+    quantity: float
+    length: float
+    unit_price: float | None = None
 
 
 class QuoteLineCreate(BaseModel):
@@ -33,11 +37,11 @@ class QuoteLineCreate(BaseModel):
     #: puis applique le prix (base + écarts, sauf prix absolu sur variante).
     variant_value_ids: list[int] = Field(default_factory=list)
     description: str | None = None
-    quantity: float = 1
+    quantity: float = Field(default=1, gt=0)
     unit: str | None = None
     sell_by_length: bool = False
-    unit_price: float = 0
-    discount_percent: float = 0
+    unit_price: float = Field(default=0, ge=0)
+    discount_percent: float = Field(default=0, ge=0, le=100)
     cuts: list[CutBase] = Field(default_factory=list)
 
 
@@ -74,10 +78,10 @@ class QuoteCreate(BaseModel):
     notes: str | None = None
     terms: str | None = None
     # Remise globale (montant) et TVA (%)
-    discount_amount: float = 0
-    tax_percent: float = 0
+    discount_amount: float = Field(default=0, ge=0)
+    tax_percent: float = Field(default=0, ge=0, le=100)
     # Frais d'expédition forfaitaires — s'ajoutent après la remise globale.
-    shipping_amount: float = 0
+    shipping_amount: float = Field(default=0, ge=0)
     # Expédition incluse (port offert) : le montant ci-dessus est alors forcé à 0.
     shipping_included: bool = False
     # Infos commerciales (stockées dans metadata_json)
@@ -98,9 +102,9 @@ class QuoteUpdate(BaseModel):
     currency_code: str | None = None
     notes: str | None = None
     terms: str | None = None
-    discount_amount: float | None = None
-    tax_percent: float | None = None
-    shipping_amount: float | None = None
+    discount_amount: float | None = Field(default=None, ge=0)
+    tax_percent: float | None = Field(default=None, ge=0, le=100)
+    shipping_amount: float | None = Field(default=None, ge=0)
     shipping_included: bool | None = None
     payment_term: str | None = None
     customer_reference: str | None = None
@@ -145,8 +149,10 @@ class QuoteInvoiceCreate(BaseModel):
 
     mode: Literal["full", "down_payment_percent", "down_payment_fixed"] = "full"
     value: float | None = None
-    due_days: int = 0
+    due_days: int = Field(default=0, ge=0)
     post: bool = False
+    #: Dérogation au plafond de crédit (permission ``order:credit_override``).
+    credit_override: bool = False
 
 
 class QuoteInvoiceRead(BaseModel):
@@ -171,12 +177,12 @@ class OrderLineCreate(BaseModel):
     #: résolue — ou créée — côté serveur, comme sur une ligne de devis.
     variant_value_ids: list[int] = Field(default_factory=list)
     description: str | None = None
-    quantity_ordered: float = 1
+    quantity_ordered: float = Field(default=1, gt=0)
     unit: str | None = None
     sell_by_length: bool = False
-    unit_price: float = 0
-    purchase_price: float | None = None
-    discount_percent: float = 0
+    unit_price: float = Field(default=0, ge=0)
+    purchase_price: float | None = Field(default=None, ge=0)
+    discount_percent: float = Field(default=0, ge=0, le=100)
     cuts: list[CutBase] = Field(default_factory=list)
 
 
@@ -262,7 +268,7 @@ class PosSaleCreate(BaseModel):
     currency_code: str = "XOF"
     warehouse_id: int | None = None
     method: str = "cash"       # cash | mobile_money | ...
-    amount: float = 0          # montant encaissé (pour la vente comptoir)
+    amount: float = Field(default=0, ge=0)  # montant encaissé
     notes: str | None = None
     lines: list[OrderLineCreate] = Field(default_factory=list)
 
@@ -347,8 +353,9 @@ class PosSessionCloseReport(BaseModel):
     closing_balance: float | None
     sales_count: int
     sales_total: float
+    cash_sales_total: float  # part encaissée en espèces
     fund_movements_total: float  # net des dépôts/retraits manuels
-    theoretical_balance: float  # initial_balance + sales_total + fund_movements_total
+    theoretical_balance: float  # initial_balance + cash_sales_total + fund_movements_total
     variance: float | None  # closing_balance - theoretical_balance
     sales: list[PosSessionSaleLine]
 

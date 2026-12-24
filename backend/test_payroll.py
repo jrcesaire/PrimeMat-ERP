@@ -88,7 +88,7 @@ async def main() -> None:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
-    sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
+    sessionmaker = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
 
     async with sessionmaker() as session:
         await run_payroll_tests(session)
