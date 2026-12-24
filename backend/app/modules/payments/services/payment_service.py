@@ -315,7 +315,7 @@ class PaymentService:
             )
 
     async def _reverse_posting(self, payment: Payment) -> None:
-        """Contre-passe l'écriture comptable du paiement (après vérification)."""
+        """Annule en négatif l'écriture comptable du paiement (après vérification)."""
         from app.modules.accounting.services.posting_service import PostingService
 
         if payment.company_id is None:
@@ -330,7 +330,7 @@ class PaymentService:
         """Remet un paiement au brouillon — étape préalable à sa suppression.
 
         Révoque les effets du paiement dans l'ordre :
-        1. contre-passation de l'écriture (refusée si exercice clôturé) ;
+        1. annulation en négatif de l'écriture (refusée si exercice clôturé) ;
         2. recalcul de ``invoice.paid_amount`` et du statut de la facture
            liée (symétrique de ``create_payment``) ;
         3. statut ``draft`` — seule condition de suppression autorisée.
@@ -344,7 +344,7 @@ class PaymentService:
         if payment.status == PaymentStatus.DRAFT.value:
             raise ValueError("Ce paiement est déjà en brouillon.")
 
-        # 1. Vérification puis contre-passation (gardiens AVANT mutation)
+        # 1. Vérification puis annulation (gardiens AVANT mutation)
         await self._assert_posting_reversible(payment)
         await self._reverse_posting(payment)
 
@@ -500,7 +500,7 @@ class PaymentService:
 
         Garde-fous (cascade) : statut ``draft`` obligatoire (donc remise au
         brouillon préalable) et plus aucune écriture comptable active. Les
-        écritures contre-passées restent au grand livre.
+        écritures annulées restent au grand livre.
         """
         result = await self.session.execute(
             select(Payment).where(Payment.id == payment_id).with_for_update()
@@ -515,7 +515,7 @@ class PaymentService:
                 f"(statut actuel : {payment.status})."
             )
 
-        # Défense en profondeur : l'écriture a été contre-passée à la remise au brouillon
+        # Défense en profondeur : l'écriture a été annulée à la remise au brouillon
         from app.modules.accounting.services.posting_service import PostingService
 
         if payment.company_id is not None:

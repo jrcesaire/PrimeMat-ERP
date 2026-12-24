@@ -646,3 +646,102 @@ def test_plafond_pose_sur_la_fiche_locale_du_client() -> None:
                 set_current_agency(before)
 
     _run(scenario())
+
+
+# ------------------------------------------------------------------ #
+# AUDCIF, articles 16, 20 et 22 — correction des écritures
+# ------------------------------------------------------------------ #
+async def _posted_invoice(c, invoice_date):
+    quote = await _quote(c)
+    order = await QuoteService(c.s).confirm_quote(quote.id)
+    service = InvoiceService(c.s)
+    invoice = await service.create_from_order(order.id)
+    invoice.invoice_date = invoice_date
+    await c.s.commit()
+    await service.post_invoice(invoice.id)
+    return service, invoice.id
+
+
+async def _entries(c) -> list[JournalEntry]:
+    return list((await c.s.execute(
+        select(JournalEntry).order_by(JournalEntry.id))).scalars())
+
+
+def test_correction_par_inscription_en_negatif() -> None:
+    """Art. 20 : mêmes comptes, mêmes colonnes, montants négatifs."""
+    async def scenario():
+        from datetime import date, timedelta
+
+        async with _ctx() as c:
+            past = date.today() - timedelta(days=40)
+            service, invoice_id = await _posted_invoice(c, past)
+            await service.reset_to_draft(invoice_id)
+            origin, negative = await _entries(c)
+            assert [(l.account_code, -l.debit, -l.credit) for l in origin.lines] == [
+                (l.account_code, l.debit, l.credit) for l in negative.lines]
+            assert negative.total_debit == -origin.total_debit
+            # Art. 16 et 22-3° : date de la correction, pas d'insertion dans le passé ;
+            # la date d'origine reste mentionnée.
+            assert negative.entry_date == date.today()
+            assert origin.reference in negative.description
+            assert past.strftime("%d/%m/%Y") in negative.description
+
+            # L'enregistrement exact suit la correction : le mois d'origine
+            # ne compte pas la vente deux fois.
+            await service.post_invoice(invoice_id)
+            exact = (await _entries(c))[-1]
+            assert exact.entry_date == date.today()
+            assert past.strftime("%d/%m/%Y") in exact.description
+            assert max((await _balances(c)).values()) == 118000
+    _run(scenario())
+
+
+def test_correction_datee_dans_une_periode_ouverte() -> None:
+    """Art. 22-4° : période close → premier jour de la période non close."""
+    async def scenario():
+        from datetime import date, timedelta
+
+        from app.modules.accounting.models.fiscal_year import FiscalYear
+
+        async with _ctx() as c:
+            service, invoice_id = await _posted_invoice(c, date.today())
+            end = date.today() + timedelta(days=5)
+            c.s.add(FiscalYear(
+                company_id=c.company_id, name="Clos", status="closed",
+                start_date=date.today() - timedelta(days=300), end_date=end))
+            await c.s.commit()
+            await service.cancel(invoice_id)
+            assert (await _entries(c))[-1].entry_date == end + timedelta(days=1)
+    _run(scenario())
+
+
+def test_reouverture_d_exercice_sans_suppression() -> None:
+    """Art. 22-2° : les écritures de clôture sont annulées, jamais supprimées."""
+    async def scenario():
+        from datetime import date
+
+        from app.modules.accounting.models.fiscal_year import FiscalYear
+        from app.modules.accounting.services.ohada import OHADAService
+
+        async with _ctx() as c:
+            today = date.today()
+            await _posted_invoice(c, today)
+            year = FiscalYear(
+                company_id=c.company_id, name="N", status="open",
+                start_date=date(today.year, 1, 1), end_date=date(today.year, 12, 31))
+            c.s.add(year)
+            await c.s.commit()
+            year_id = year.id
+            before = await _balances(c)
+            ohada = OHADAService(c.s)
+            await ohada.close_fiscal_year(c.company_id, year_id)
+            closed = {e.id for e in await _entries(c)}
+            assert len(closed) > 1
+            await ohada.reopen_fiscal_year(c.company_id, year_id)
+            assert closed <= {e.id for e in await _entries(c)}
+            after = {k: v for k, v in (await _balances(c)).items() if v}
+            assert after == {k: v for k, v in before.items() if v}
+            # Une nouvelle clôture reste possible.
+            await ohada.close_fiscal_year(c.company_id, year_id)
+            assert len(await _entries(c)) > len(closed)
+    _run(scenario())

@@ -13,7 +13,7 @@ Vérifie de bout en bout, sur une base SQLite temporaire :
    besoin ;
 5. l'**équilibre** conservé : la somme des soldes de tous les comptes reste
    nulle et le bilan reste équilibré ;
-6. la **réouverture** : les écritures générées sont retirées, puis une
+6. la **réouverture** : les écritures générées sont annulées, puis une
    nouvelle clôture les régénère sans doublon.
 
 Usage : ``python backend/test_fiscal_closing.py``
@@ -324,10 +324,17 @@ async def main() -> int:
 
         from app.modules.accounting.models.journal_entry import JournalEntry
 
+        # Les écritures annulées restent au journal (AUDCIF, art. 22-2°) :
+        # seules les écritures actives sont comptées.
+        cancelled = select(JournalEntry.reversal_of_id).where(
+            JournalEntry.reversal_of_id.is_not(None)
+        )
         dupes = (
             await session.execute(
                 select(func.count(JournalEntry.id)).where(
                     JournalEntry.company_id == company_id,
+                    JournalEntry.reversal_of_id.is_(None),
+                    JournalEntry.id.not_in(cancelled),
                     JournalEntry.source_type.in_(
                         ["fiscal_year_closing", "fiscal_year_opening"]
                     ),
@@ -335,7 +342,7 @@ async def main() -> int:
             )
         ).scalar_one()
         check(
-            "aucun doublon d'écriture de clôture (2 écritures au total)",
+            "aucun doublon d'écriture de clôture (2 écritures actives)",
             dupes == 2,
             f"(obtenu {dupes})",
         )

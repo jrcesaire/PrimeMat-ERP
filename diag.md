@@ -286,7 +286,7 @@ Les 14 actions des lots 1 et 2 sont faites. Rien n'est encore enregistré dans G
 
 | Contrôle | Résultat |
 |---|---|
-| Tests backend | 240 réussis, dont 29 nouveaux qui échouaient avant correction |
+| Tests backend | 243 réussis, dont 32 nouveaux qui échouaient avant correction |
 | Tests frontend et console | 310 et 141 réussis |
 | Accès simultanés, sur PostgreSQL | Pas de survente, de double facture ni de double réception |
 | Migration | Aller, retour, aller : sans perte de lignes sur une copie de la base SQLite ; sans erreur sur une base PostgreSQL vide |
@@ -304,7 +304,7 @@ Quatre scripts isolés échouaient déjà avant ces travaux et échouent toujour
 
 - Valider un devis confirme la commande et réserve le stock disponible.
 - Un dépassement de plafond bloque la vente. Les rôles administrateur et manager peuvent l'autoriser ; la dérogation est tracée.
-- Une facture déjà validée ne se supprime plus, même remise en brouillon : elle s'annule, et l'écriture est contre-passée.
+- Une facture déjà validée ne se supprime plus, même remise en brouillon : elle s'annule, et son écriture est corrigée en négatif (section 11).
 - Le rapport de clôture distingue la part des ventes en espèces.
 
 ### Limites connues
@@ -318,14 +318,41 @@ Quatre scripts isolés échouaient déjà avant ces travaux et échouent toujour
 
 Commande, en lecture seule : `python backend/scripts/check_business_anomalies.py`. Sur la base de développement, elle signale 39 cas : 35 devis validés dont la commande est restée en brouillon, 3 stocks négatifs et 1 facture supérieure de 750 F à sa commande. Aucun acompte surfacturé, aucune double facture, aucune double réception.
 
-### À confirmer avec le comptable
+### Réponses comptables
 
-1. L'annulation d'une facture validée par contre-passation (décision D).
-2. La ventilation de l'acompte en HT et TVA (décision E).
-3. La date de la contre-passation : celle de l'écriture d'origine si l'exercice est ouvert, sinon la date du jour.
+Voir la section 11 : l'AUDCIF tranche l'annulation et sa date. Seul le traitement de l'acompte reste à confirmer.
 
 ### Mise en production
 
 1. Sauvegarder la base.
 2. Lancer le contrôle ci-dessus et traiter les cas signalés.
 3. Appliquer la migration (`alembic upgrade head`), puis redémarrer les serveurs.
+
+## 11. Conformité à l'AUDCIF
+
+Source : Acte uniforme relatif au droit comptable et à l'information financière (26/01/2017), lu en entier. Cette lecture ne remplace pas l'avis de l'expert-comptable.
+
+### Réponse aux trois questions
+
+| Question | Réponse | Base | Dans l'ERP |
+|---|---|---|---|
+| Comment annuler une facture validée ? | Par inscription **en négatif** des montants, dans les mêmes colonnes. Ni suppression, ni inversion débit/crédit | Art. 20 al. 2, art. 22-2° | Corrigé : la première version inversait débit et crédit |
+| À quelle date ? | À la date de la correction. Si la période est clôturée, au premier jour de la période ouverte, en mentionnant la date d'origine | Art. 16, 22-3° et 22-4° | Corrigé : la date d'origine figure dans le libellé, et l'écriture exacte suit la correction |
+| Comment traiter l'acompte et sa TVA ? | L'AUDCIF ne le dit pas. La TVA relève du Code général des impôts, absent du dossier | – | **À confirmer**, voir ci-dessous |
+
+### Acompte : point à trancher avec le comptable
+
+L'ERP enregistre l'acompte facturé directement en ventes (compte 701). Le plan de comptes prévoit pourtant le compte **4191 « Clients, avances et acomptes reçus »**, et l'article 59 demande de rattacher chaque produit à son exercice. Un acompte encaissé en décembre pour une livraison en janvier gonfle donc le résultat de décembre.
+
+Ma recommandation : enregistrer l'acompte en 4191, puis le solder à la facture finale. Je ne l'ai pas modifié, car cela change la présentation des comptes.
+
+### Autres écarts relevés
+
+| Article | Exigence | État de l'ERP |
+|---|---|---|
+| 20 al. 3 | Une erreur significative sur un exercice antérieur se corrige par le report à nouveau, avec mention dans les Notes annexes | L'ERP l'inscrit par nature dans l'exercice en cours (logique de l'art. 61). Le comptable doit reclasser si l'erreur est significative |
+| 22-2° | Aucune suppression après validation | Conforme. La réouverture d'un exercice supprimait des écritures : corrigé |
+| 22-2° et 22-3° | Validation au moins mensuelle et clôture informatique au moins trimestrielle | **Absent** : seul l'exercice entier se clôture |
+| 44 | Stocks évalués au coût moyen pondéré ou en premier entré, premier sorti | **Absent** : prévu au lot 5 |
+| 19 et 66 | Livre-journal, grand-livre, balance et livre d'inventaire | Livre d'inventaire **non produit** |
+| 24 | Pièces conservées dix ans | À garantir par la politique de sauvegarde |

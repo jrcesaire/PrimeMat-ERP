@@ -570,7 +570,7 @@ class PayslipService:
     async def back_to_draft(
         self, payslip_id: int, user_id: int | None = None
     ) -> Payslip:
-        """Remet un bulletin en brouillon et contre-passe son écriture."""
+        """Remet un bulletin en brouillon et annule son écriture en négatif."""
         payslip = await self.get(payslip_id)
         if payslip is None:
             raise ValueError(f"Bulletin {payslip_id} introuvable")

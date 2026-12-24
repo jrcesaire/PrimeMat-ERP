@@ -800,7 +800,7 @@ class InvoiceService:
         """Édite une facture **brouillon** (lignes, remise, expédition, adresses).
 
         Une facture confirmée est figée : il faut d'abord la remettre en
-        brouillon (``reset_to_draft``), qui contre-passe son écriture comptable.
+        brouillon (``reset_to_draft``), qui annule son écriture comptable en négatif.
         Refusé dès qu'un paiement est rattaché.
         """
         invoice = await self.get_invoice(invoice_id)
@@ -908,9 +908,9 @@ class InvoiceService:
     # Reprise du document — retour en brouillon / annulation
     # ------------------------------------------------------------------ #
     async def _reverse_posting(self, invoice: Invoice) -> None:
-        """Contre-passe l'écriture de la facture (elle reste au grand livre).
+        """Annule en négatif l'écriture de la facture (elle reste au grand livre).
 
-        Aucun commit ici : le changement de statut et la contre-passation sont
+        Aucun commit ici : le changement de statut et l'annulation sont
         validés ensemble. Un échec est **propagé** — mieux vaut refuser la
         reprise que d'annuler un document encore comptabilisé.
         """
@@ -1000,7 +1000,7 @@ class InvoiceService:
         """Supprime une facture — brouillon **jamais validé** uniquement.
 
         Garde-fous : statut ``draft``, aucun paiement rattaché et aucune
-        écriture comptable, même contre-passée. Une facture qui a été validée
+        écriture comptable, même annulée. Une facture qui a été validée
         s'annule, elle ne disparaît pas.
         """
         result = await self.session.execute(

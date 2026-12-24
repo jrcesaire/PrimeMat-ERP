@@ -17,7 +17,7 @@ SYCEBNL —, puisque le SYSCOHADA Révisé a lui-même renuméroté les classes 
 
 Chaque écriture porte ``source_type``/``source_id`` pour l'**idempotence** :
 une source déjà comptabilisée n'est jamais comptabilisée deux fois. Revenir sur
-un document **contre-passe** son écriture ; elle n'est jamais supprimée.
+un document **annule en négatif** son écriture (AUDCIF, art. 20) ; elle n'est jamais supprimée.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ import logging
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -99,7 +99,7 @@ class PostingService:
     ) -> JournalEntry | None:
         """Écriture **active** de cette source, si présente.
 
-        Une écriture contre-passée et sa contre-passation sont ignorées : le
+        Une écriture annulée et son annulation sont ignorées : le
         document peut alors être comptabilisé de nouveau.
         """
         reversal = aliased(JournalEntry)
@@ -119,7 +119,7 @@ class PostingService:
     async def was_posted(
         self, company_id: int, source_type: str, source_id: int
     ) -> bool:
-        """La source a-t-elle déjà été comptabilisée, même contre-passée depuis ?"""
+        """La source a-t-elle déjà été comptabilisée, même annulée depuis ?"""
         result = await self.session.execute(
             select(JournalEntry.id)
             .where(
@@ -134,7 +134,7 @@ class PostingService:
     async def reverse_source(
         self, company_id: int, source_type: str, source_id: int
     ) -> JournalEntry | None:
-        """Contre-passe l'écriture active d'une source (sans commit)."""
+        """Annule en négatif l'écriture active d'une source (sans commit)."""
         entry = await self.find_by_source(company_id, source_type, source_id)
         if entry is None:
             return None
@@ -162,6 +162,25 @@ class PostingService:
         # Le plan du référentiel doit exister avant toute écriture : c'est ici
         # que le seed est garanti, une fois pour toutes les sources.
         await AccountService(self.session).ensure_seeded(company_id)
+        # Pièce déjà corrigée : l'enregistrement exact suit la correction
+        # (AUDCIF, art. 20). À sa date d'origine, il compterait deux fois dans
+        # la période d'origine et créerait une insertion dans le passé.
+        corrected_on = await self.session.scalar(
+            select(func.max(JournalEntry.entry_date)).where(
+                JournalEntry.company_id == company_id,
+                JournalEntry.source_type == source_type,
+                JournalEntry.source_id == source_id,
+                JournalEntry.reversal_of_id.is_not(None),
+            )
+        )
+        if corrected_on is not None and corrected_on > data.entry_date:
+            data = data.model_copy(update={
+                "entry_date": corrected_on,
+                "description": (
+                    f"{data.description or ''} "
+                    f"(pièce du {data.entry_date:%d/%m/%Y})"
+                ).strip()[:500],
+            })
         entry = await self.ledger.create_entry(company_id, data, post=True)
         logger.info(
             "Écriture %s générée pour %s#%s (%.2f)",

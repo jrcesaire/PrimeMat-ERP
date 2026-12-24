@@ -11,7 +11,7 @@ Responsabilités :
 from __future__ import annotations
 
 import logging
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -143,6 +143,9 @@ class LedgerService:
         agency_id: int | None = None,
     ) -> JournalEntry:
         """Crée une écriture. Lève ``ValueError`` si non équilibrée ou verrouillée."""
+        # ``data`` porte toujours des montants positifs ; une écriture de
+        # correction les inscrit en négatif dans les mêmes colonnes.
+        sign = -1 if reversal_of_id is not None else 1
         total_debit = sum(Decimal(str(l.debit)) for l in data.lines)
         total_credit = sum(Decimal(str(l.credit)) for l in data.lines)
         if total_debit != total_credit:
@@ -179,8 +182,8 @@ class LedgerService:
             reversal_of_id=reversal_of_id,
             agency_id=agency_id,
             description=data.description,
-            total_debit=total_debit,
-            total_credit=total_credit,
+            total_debit=sign * total_debit,
+            total_credit=sign * total_credit,
             status="draft",
             company_id=company_id,
         )
@@ -189,8 +192,8 @@ class LedgerService:
                 JournalEntryLine(
                     account_code=l.account_code,
                     label=l.label,
-                    debit=l.debit,
-                    credit=l.credit,
+                    debit=(sign * l.debit) or 0,
+                    credit=(sign * l.credit) or 0,
                     partner_id=l.partner_id,
                     position=i,
                     company_id=company_id,
@@ -204,28 +207,48 @@ class LedgerService:
             await self.post_entry(entry.id, company_id, user_id=user_id)
         return entry
 
-    async def reverse_entry(
-        self, entry: JournalEntry, *, user_id: int | None = None
-    ) -> JournalEntry:
-        """Contre-passe une écriture : mêmes comptes, débit et crédit inversés.
+    async def _open_date(self, company_id: int, day: date) -> date:
+        """``day``, ou le premier jour de la période non encore clôturée."""
+        while True:
+            year = await self.resolve_fiscal_year(company_id, day)
+            if year is None or year.status != "closed":
+                return day
+            day = year.end_date + timedelta(days=1)
 
-        La contre-passation porte la date d'origine tant que l'exercice est
-        ouvert, pour que chaque période reste juste ; sinon la date du jour.
+    async def reverse_entry(
+        self,
+        entry: JournalEntry,
+        *,
+        user_id: int | None = None,
+        entry_date: date | None = None,
+    ) -> JournalEntry:
+        """Annule une écriture par inscription en négatif (AUDCIF, art. 20).
+
+        Mêmes comptes et mêmes colonnes, montants négatifs : les cumuls débit
+        et crédit ne sont pas gonflés, contrairement à une contre-passation.
+
+        La correction est datée du jour où elle est faite (art. 16 et 22-3° :
+        pas d'insertion dans une chronologie passée) ou, si la période est
+        clôturée, du premier jour de la période ouverte (art. 22-4°). La date
+        d'origine est rappelée dans le libellé. ``entry_date`` ne sert qu'aux
+        écritures d'inventaire, qui appartiennent à leur exercice.
         """
-        year = await self.resolve_fiscal_year(entry.company_id, entry.entry_date)
-        closed = year is not None and year.status == "closed"
+        day = entry_date or await self._open_date(
+            entry.company_id, max(date.today(), entry.entry_date)
+        )
+        origin = f"{entry.reference} du {entry.entry_date:%d/%m/%Y}"
         data = JournalEntryCreate(
-            entry_date=date.today() if closed else entry.entry_date,
+            entry_date=day,
             journal_code=entry.journal_code,
             source_type=entry.source_type,
             source_id=entry.source_id,
-            description=f"Contre-passation {entry.reference} — {entry.description or ''}"[:500],
+            description=f"Annulation de {origin} — {entry.description or ''}"[:500],
             lines=[
                 JournalEntryLineCreate(
                     account_code=line.account_code,
-                    label=f"Contre-passation — {line.label or ''}"[:250],
-                    debit=float(line.credit or 0),
-                    credit=float(line.debit or 0),
+                    label=f"Annulation — {line.label or ''}"[:250],
+                    debit=float(line.debit or 0),
+                    credit=float(line.credit or 0),
                     partner_id=line.partner_id,
                 )
                 for line in entry.lines
@@ -240,7 +263,7 @@ class LedgerService:
             agency_id=entry.agency_id,
         )
         logger.info(
-            "Écriture %s contre-passée par %s", entry.reference, reversal.reference
+            "Écriture %s annulée en négatif par %s", entry.reference, reversal.reference
         )
         return reversal
 

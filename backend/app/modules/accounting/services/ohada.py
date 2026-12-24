@@ -234,9 +234,9 @@ class OHADAService:
         """Réouvre un exercice clôturé pour permettre une correction.
 
         Les écritures générées par la clôture (soldage des charges/produits et
-        affectation du résultat) sont supprimées : une nouvelle clôture les
-        régénérera à partir des soldes à jour, sans doublon. Même logique que
-        la remise au brouillon d'un document métier, qui retire son écriture.
+        affectation du résultat) sont annulées en négatif, jamais supprimées
+        (AUDCIF, art. 20 et 22-2°) : une nouvelle clôture les régénérera à
+        partir des soldes à jour, sans doublon.
         """
         year = await self._get_fiscal_year(company_id, year_id)
         if year.status != "closed":
@@ -249,20 +249,25 @@ class OHADAService:
                 "réouvrez d'abord celui-ci."
             )
 
+        from app.modules.accounting.services.journal_service import LedgerService
+
+        ledger = LedgerService(self.session)
+        # Rouvert d'abord : l'annulation s'inscrit dans l'exercice concerné.
+        year.status = "open"
+        await self.session.flush()
         removed = 0
         for source_type in ("fiscal_year_closing", "fiscal_year_opening"):
             entry = await self._find_generated_entry(
                 company_id, source_type, year.id
             )
             if entry is not None:
-                await self.session.delete(entry)
+                await ledger.reverse_entry(entry, entry_date=entry.entry_date)
                 removed += 1
 
-        year.status = "open"
         await self.session.commit()
         await self.session.refresh(year)
         logger.info(
-            "Exercice %s réouvert (%d écriture(s) de clôture retirée(s))",
+            "Exercice %s réouvert (%d écriture(s) de clôture annulée(s))",
             year.name, removed,
         )
         return year
@@ -390,17 +395,12 @@ class OHADAService:
     async def _find_generated_entry(
         self, company_id: int, source_type: str, source_id: int
     ):
-        """Écriture déjà générée pour cette source (``None`` si absente)."""
-        from app.modules.accounting.models.journal_entry import JournalEntry
+        """Écriture **active** générée pour cette source (``None`` si absente)."""
+        from app.modules.accounting.services.posting_service import PostingService
 
-        result = await self.session.execute(
-            select(JournalEntry).where(
-                JournalEntry.company_id == company_id,
-                JournalEntry.source_type == source_type,
-                JournalEntry.source_id == source_id,
-            )
+        return await PostingService(self.session).find_by_source(
+            company_id, source_type, source_id
         )
-        return result.scalars().first()
 
     async def _ensure_generated_entry(
         self,
