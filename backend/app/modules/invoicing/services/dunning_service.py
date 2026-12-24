@@ -234,7 +234,13 @@ class DunningService:
         if existing:
             return None
 
+        # La relance appartient à l'entreprise de la facture : sans elle, la base
+        # refuse la ligne et l'erreur passerait pour une relance déjà faite.
+        company_id = await self.session.scalar(
+            select(Invoice.company_id).where(Invoice.id == invoice_id)
+        )
         event = DunningEvent(
+            company_id=company_id,
             invoice_id=invoice_id,
             level=level,
             sent_on=day,

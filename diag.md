@@ -518,3 +518,8 @@ Mesure sur une copie de la base, avec 6 salariés, 4 périodes et tous les état
 ### Notes internes
 
 - Les « Notes internes (non imprimées) » d'un devis étaient imprimées sur son PDF ; elles n'y figurent plus.
+
+### Défauts vus lors de la mise en production
+
+- Modules `reportlab` et `qrcode` absents de `requirements.txt` : PDF sans filigrane ni numéro de page, étiquette QR en erreur. Ajoutés, et un test compare désormais les imports aux dépendances déclarées.
+- **Relances clients inutilisables** : deux colonnes manquaient et la relance était enregistrée sans son entreprise. L'écran répondait à tort « Relance déjà enregistrée ». Un test vérifie désormais que les migrations créent toutes les colonnes attendues.
