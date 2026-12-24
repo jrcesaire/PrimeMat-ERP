@@ -1,8 +1,11 @@
 /**
  * Fenêtre modale accessible.
  *
- * Trois exigences, souvent oubliées :
- * - `Échap` ferme, et le clic sur le voile aussi ;
+ * Quatre exigences, souvent oubliées :
+ * - `Échap` ferme, et le clic sur le voile aussi, sauf pour un formulaire de
+ *   saisie (`dismissOnOverlay={false}`) où un clic à côté perdrait les données ;
+ * - la touche Tab reste dans la fenêtre : l'arrière-plan est flouté, y envoyer
+ *   le focus le rendrait invisible ;
  * - le focus entre dans la fenêtre à l'ouverture, puis revient à l'élément qui
  *   l'avait ouvert (sinon la navigation clavier repart du début de la page) ;
  * - le défilement de la page est gelé pendant l'affichage.
@@ -14,6 +17,15 @@ import { X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
+const SIZES = {
+  sm: "max-w-[480px]",
+  lg: "max-w-[800px]",
+  xl: "max-w-[1120px]",
+} as const;
+
+const FOCUSABLE =
+  'a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex="0"]';
+
 export function Modal({
   open,
   onClose,
@@ -22,6 +34,8 @@ export function Modal({
   children,
   footer,
   tone = "neutral",
+  size = "sm",
+  dismissOnOverlay = true,
 }: {
   open: boolean;
   onClose: () => void;
@@ -30,9 +44,19 @@ export function Modal({
   children?: React.ReactNode;
   footer?: React.ReactNode;
   tone?: "neutral" | "danger";
+  size?: keyof typeof SIZES;
+  dismissOnOverlay?: boolean;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
+
+  // `onClose` change à chaque rendu chez la plupart des appelants. En faire une
+  // dépendance relancerait l'effet, donc rendrait le focus au premier champ à
+  // chaque frappe.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -41,7 +65,24 @@ export function Modal({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.stopPropagation();
-        onClose();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== "Tab" || !panelRef.current) return;
+      const items = Array.from(
+        panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE),
+      ).filter((item) => item.offsetParent !== null);
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (!first || !last) return;
+      const active = document.activeElement;
+      const outside = !panelRef.current.contains(active);
+      if (event.shiftKey && (outside || active === first)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (outside || active === last)) {
+        event.preventDefault();
+        first.focus();
       }
     };
     document.addEventListener("keydown", onKeyDown);
@@ -60,7 +101,7 @@ export function Modal({
       document.body.style.overflow = overflow;
       previouslyFocused.current?.focus();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -68,7 +109,7 @@ export function Modal({
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-4 py-8 backdrop-blur-sm"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (dismissOnOverlay && event.target === event.currentTarget) onClose();
       }}
     >
       <div
@@ -78,8 +119,9 @@ export function Modal({
         aria-labelledby="modal-title"
         tabIndex={-1}
         className={cn(
-          "w-full max-w-[480px] rounded-card border border-line bg-surface p-5 shadow-pop outline-none",
+          "w-full rounded-card border border-line bg-surface p-5 shadow-pop outline-none",
           "max-h-full overflow-y-auto overscroll-contain",
+          SIZES[size],
         )}
       >
         <div className="flex items-start justify-between gap-3">

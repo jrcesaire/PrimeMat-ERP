@@ -66,6 +66,7 @@ const produitBac = {
 
 function ligne(patch: Partial<EditableInvoiceLine>): EditableInvoiceLine {
   return {
+    key: 1,
     product_id: 1,
     variant_id: null,
     variant_value_ids: [],

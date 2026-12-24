@@ -7,27 +7,30 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Card } from "@/components/ui/card";
+import { Notice } from "@/components/ui/notice";
+import { StatePill } from "@/components/payroll/state-pill";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Field } from "@/components/ui/field";
+import { NumberInput } from "@/components/ui/number-input";
 import { PageHeader } from "@/components/ui/page-header";
+import { BlockSkeleton } from "@/components/ui/skeleton";
 import {
   useApplyPayrollSettings,
   usePayrollSettings,
   useUpdatePayrollSettings,
 } from "@/hooks/usePayroll";
+import { handleApiError } from "@/lib/api/client";
+import { PARAMETER_STATES } from "@/lib/payroll";
 import type { PayrollItsBracket, PayrollSettings } from "@/lib/types";
+import { formatDate } from "@/lib/utils";
 
-const inputCls =
-  "w-full rounded-control border border-line px-3 py-2 text-body focus:border-line focus:outline-none";
-
-type Field = {
+type SettingField = {
   key: keyof PayrollSettings;
   label: string;
-  step?: string;
-  hint?: string;
 };
 
-const SECTIONS: { title: string; description: string; fields: Field[] }[] = [
+const SECTIONS: { title: string; description: string; fields: SettingField[] }[] = [
   {
     title: "Général",
     description: "SMIG, transport et plafond de parts fiscales.",
@@ -41,11 +44,11 @@ const SECTIONS: { title: string; description: string; fields: Field[] }[] = [
     title: "CNPS",
     description: "Taux et plafonds par branche. Les plafonds sont distincts.",
     fields: [
-      { key: "cnps_ret_sal_rate", label: "Retraite — salarié (%)", step: "0.01" },
-      { key: "cnps_ret_pat_rate", label: "Retraite — employeur (%)", step: "0.01" },
-      { key: "cnps_pf_rate", label: "Prestations familiales (%)", step: "0.01" },
-      { key: "cnps_maternity_rate", label: "Maternité (%)", step: "0.01" },
-      { key: "cnps_at_rate", label: "AT/MP (%)", step: "0.01" },
+      { key: "cnps_ret_sal_rate", label: "Retraite — salarié (%)" },
+      { key: "cnps_ret_pat_rate", label: "Retraite — employeur (%)" },
+      { key: "cnps_pf_rate", label: "Prestations familiales (%)" },
+      { key: "cnps_maternity_rate", label: "Maternité (%)" },
+      { key: "cnps_at_rate", label: "AT/MP (%)" },
       { key: "cnps_retirement_ceiling", label: "Plafond retraite (FCFA)" },
       { key: "cnps_other_ceiling", label: "Plafond PF/AM/AT (FCFA)" },
       { key: "cnps_floor", label: "Plancher CNPS (FCFA)" },
@@ -64,24 +67,22 @@ const SECTIONS: { title: string; description: string; fields: Field[] }[] = [
   {
     title: "ITS",
     description: "Réduction pour charges de famille et barème progressif.",
-    fields: [
-      { key: "ricf_per_half_part", label: "RICF par demi-part (FCFA)" },
-    ],
+    fields: [{ key: "ricf_per_half_part", label: "RICF par demi-part (FCFA)" }],
   },
   {
     title: "Taxes employeur",
     description: "Contribution nationale et taxes FDFP, à la charge de l'employeur.",
     fields: [
-      { key: "contribution_nationale_rate", label: "Contribution nationale (%)", step: "0.01" },
-      { key: "apprenticeship_tax_rate", label: "Taxe d'apprentissage (%)", step: "0.01" },
-      { key: "training_tax_rate", label: "Formation continue (%)", step: "0.01" },
-      { key: "employer_contribution_expat_rate", label: "CE expatrié (%)", step: "0.01" },
+      { key: "contribution_nationale_rate", label: "Contribution nationale (%)" },
+      { key: "apprenticeship_tax_rate", label: "Taxe d'apprentissage (%)" },
+      { key: "training_tax_rate", label: "Formation continue (%)" },
+      { key: "employer_contribution_expat_rate", label: "CE expatrié (%)" },
     ],
   },
 ];
 
 export default function PayrollSettingsPage() {
-  const { data: settings, isLoading } = usePayrollSettings();
+  const { data: settings, isLoading, error: loadError } = usePayrollSettings();
   const update = useUpdatePayrollSettings();
   const apply = useApplyPayrollSettings();
 
@@ -115,10 +116,7 @@ export default function PayrollSettingsPage() {
         "Nouvelle version enregistrée. Elle devient active à la date d'effet. Cliquez sur « Appliquer » pour mettre à jour la structure.",
       );
     } catch (err) {
-      setError(
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
-          "Échec de l'enregistrement.",
-      );
+      setError(handleApiError(err).message);
     }
   };
 
@@ -129,17 +127,11 @@ export default function PayrollSettingsPage() {
       await apply.mutateAsync();
       setNotice("Structure de paie mise à jour avec les paramètres actifs.");
     } catch (err) {
-      setError(
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
-          "Échec de l'application.",
-      );
+      setError(handleApiError(err).message);
     }
   };
 
-  const updateBracket = (
-    index: number,
-    patch: Partial<PayrollItsBracket>,
-  ) => {
+  const updateBracket = (index: number, patch: Partial<PayrollItsBracket>) => {
     setBrackets((current) =>
       current.map((bracket, i) => (i === index ? { ...bracket, ...patch } : bracket)),
     );
@@ -154,52 +146,47 @@ export default function PayrollSettingsPage() {
       {settings?._meta && (
         <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
           <div>
-            <p className="text-body font-semibold">
-              Version active {settings._meta.version ? `v${settings._meta.version}` : ""}
+            <p className="text-body font-semibold text-ink">
+              Version active{" "}
+              {settings._meta.version ? `v${settings._meta.version}` : ""}
             </p>
             <p className="text-small text-muted">
               {settings._meta.name || settings._meta.code} — effet du{" "}
-              {settings._meta.effective_from || "—"}
+              {formatDate(settings._meta.effective_from)}
             </p>
           </div>
-          <span className="rounded-full bg-success-soft px-3 py-1 text-small text-success">
-            {settings._meta.status || "active"}
-          </span>
+          <StatePill
+            states={PARAMETER_STATES}
+            state={settings._meta.status || "active"}
+          />
         </Card>
       )}
-      {error && (
-        <div className="rounded-control bg-danger-soft px-4 py-2 text-body text-danger">{error}</div>
-      )}
-      {notice && (
-        <div className="rounded-control bg-success-soft px-4 py-2 text-body text-success">
-          {notice}
-        </div>
-      )}
-
       {isLoading ? (
-        <div className="text-body text-muted">Chargement…</div>
+        <BlockSkeleton className="h-64" />
+      ) : loadError ? (
+        <Notice tone="danger">{handleApiError(loadError).message}</Notice>
       ) : (
         <>
           {SECTIONS.map((section) => (
             <Card key={section.title} className="p-5">
-              <h3 className="text-body font-semibold">{section.title}</h3>
+              <h2 className="text-body font-semibold text-ink">{section.title}</h2>
               <p className="mb-4 text-small text-muted">{section.description}</p>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {section.fields.map((field) => (
-                  <div key={String(field.key)}>
-                    <label className="mb-1 block text-small text-muted">
-                      {field.label}
-                    </label>
-                    <input aria-label={field.label}
-                      className={inputCls}
-                      type="number"
-                      step={field.step}
-                      value={form[String(field.key)] ?? 0}
-                      onChange={(e) =>
-                        setForm({ ...form, [String(field.key)]: Number(e.target.value) })
-                      }
-                    />
-                  </div>
+                  <Field key={String(field.key)} label={field.label}>
+                    {({ id }) => (
+                      <NumberInput
+                        id={id}
+                        value={form[String(field.key)] ?? 0}
+                        onChange={(value) =>
+                          setForm((current) => ({
+                            ...current,
+                            [String(field.key)]: value,
+                          }))
+                        }
+                      />
+                    )}
+                  </Field>
                 ))}
               </div>
             </Card>
@@ -208,9 +195,10 @@ export default function PayrollSettingsPage() {
           <Card className="p-5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-body font-semibold">Barème ITS</h3>
+                <h2 className="text-body font-semibold text-ink">Barème ITS</h2>
                 <p className="text-small text-muted">
-                  Tranches mensuelles. La dernière ligne doit laisser « Jusqu'à » vide.
+                  Tranches mensuelles. Laissez le plafond de la dernière tranche vide :
+                  elle couvre tout ce qui dépasse.
                 </p>
               </div>
               <Button
@@ -222,38 +210,36 @@ export default function PayrollSettingsPage() {
                 Ajouter une tranche
               </Button>
             </div>
-            <div className="space-y-2">
+            <div className="space-y-3">
               {brackets.map((bracket, index) => (
                 <div key={index} className="flex flex-wrap items-end gap-2">
-                  <div className="min-w-[180px] flex-1">
-                    <label className="mb-1 block text-small text-muted">
-                      Jusqu'à (FCFA, vide = au-delà)
-                    </label>
-                    <input aria-label="Jusqu'à (FCFA, vide = au-delà)"
-                      className={inputCls}
-                      type="number"
-                      value={bracket.up_to ?? ""}
-                      onChange={(e) =>
-                        updateBracket(index, {
-                          up_to: e.target.value === "" ? null : Number(e.target.value),
-                        })
-                      }
-                    />
-                  </div>
-                  <div className="w-[140px]">
-                    <label className="mb-1 block text-small text-muted">Taux (%)</label>
-                    <input aria-label="Taux (%)"
-                      className={inputCls}
-                      type="number"
-                      step="0.01"
-                      value={bracket.rate}
-                      onChange={(e) =>
-                        updateBracket(index, { rate: Number(e.target.value) })
-                      }
-                    />
-                  </div>
+                  <Field
+                    label={`Tranche ${index + 1} — jusqu'à (FCFA)`}
+                    className="min-w-[180px] flex-1"
+                  >
+                    {({ id }) => (
+                      <NumberInput
+                        id={id}
+                        placeholder="au-delà"
+                        value={bracket.up_to}
+                        onChange={(value, raw) =>
+                          updateBracket(index, { up_to: raw === "" ? null : value })
+                        }
+                      />
+                    )}
+                  </Field>
+                  <Field label={`Taux ${index + 1} (%)`} className="w-[140px]">
+                    {({ id }) => (
+                      <NumberInput
+                        id={id}
+                        value={bracket.rate}
+                        onChange={(rate) => updateBracket(index, { rate })}
+                      />
+                    )}
+                  </Field>
                   <Button
                     variant="outline"
+                    aria-label={`Supprimer la tranche ${index + 1}`}
                     onClick={() =>
                       setBrackets((current) => current.filter((_, i) => i !== index))
                     }
@@ -266,11 +252,14 @@ export default function PayrollSettingsPage() {
             </div>
           </Card>
 
+          {/* Le résultat s'affiche près des boutons, en bas d'une page longue. */}
+          {error && <Notice tone="danger">{error}</Notice>}
+          {notice && <Notice tone="success">{notice}</Notice>}
           <div className="flex flex-wrap gap-3">
-            <Button onClick={save} disabled={update.isPending}>
+            <Button onClick={save} loading={update.isPending}>
               Enregistrer une nouvelle version
             </Button>
-            <Button variant="outline" onClick={applyNow} disabled={apply.isPending}>
+            <Button variant="outline" onClick={applyNow} loading={apply.isPending}>
               Appliquer à la structure
             </Button>
           </div>

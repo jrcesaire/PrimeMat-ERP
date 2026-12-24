@@ -1299,11 +1299,10 @@ class DocumentEngine:
 
 
     @with_document_model
-    async def arender_purchase_order(self, order_id: int) -> str:
-        """Version async de render_purchase_order (routes FastAPI)."""
+    async def arender_purchase_order(self, context: dict[str, Any]) -> str:
+        """PDF d'un bon de commande depuis son contexte déjà construit."""
         import asyncio
 
-        context = await self.context_builder.build_purchase_order_context(order_id)
         return await asyncio.to_thread(
             self.render_to_pdf, "purchase_order.html", context
         )

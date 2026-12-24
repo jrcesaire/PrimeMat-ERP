@@ -1,11 +1,12 @@
 """Import en masse des partenaires (clients / fournisseurs).
 
 Colonnes attendues (en-têtes normalisés) ::
-    nom (obligatoire), code, role (client|fournisseur|both),
+    nom (obligatoire), code, role (client|fournisseur|both|autre),
     type_entite (particulier|entreprise|professionnel), telephone, email,
     site_web, numero_fiscal (ncc), numero_registre (rccm),
     limite_credit, delai_paiement (jours), adresse, ville,
-    compte_client (4111001), compte_fournisseur (4011001)
+    compte_client (4111001), compte_fournisseur (4011001),
+    type_tiers (associé, bailleur… si le rôle est « autre »), compte_autre (4711001)
 
 Comportement : upsert par nom (insensible à la casse) — si le partenaire
 existe, ses coordonnées sont mises à jour ; sinon il est créé.
@@ -22,6 +23,7 @@ from app.modules.crm.services.auxiliary_account_service import (
     FIELDS,
     AuxiliaryAccountService,
 )
+from app.modules.crm.services.crm_service import CrmService
 from app.shared.enums import EntityType
 from app.shared.file_import import clean_str, to_float, to_int
 
@@ -36,6 +38,9 @@ _ROLE_MAP = {
     "both": "both",
     "les_deux": "both",
     "client_fournisseur": "both",
+    "autre": "other",
+    "autre_tiers": "other",
+    "other": "other",
 }
 
 _ENTITY_MAP = {
@@ -68,6 +73,8 @@ def _map_row(row: dict[str, Any]) -> dict[str, Any]:
         "compte_client": "customer_account", "customer_account": "customer_account",
         "compte_fournisseur": "supplier_account",
         "supplier_account": "supplier_account",
+        "type_tiers": "other_type", "other_type": "other_type",
+        "compte_autre": "other_account", "other_account": "other_account",
         "contact_nom": "contact_name", "contact_prenom": "contact_first_name",
         "contact_tel": "contact_phone",
     }
@@ -150,6 +157,9 @@ class CrmImportService:
             partner.company_id = self.company_id
         partner.code = clean_str(data.get("code"), 30)
         partner.role = role
+        if clean_str(data.get("other_type"), 60):
+            partner.other_type = clean_str(data.get("other_type"), 60)
+        CrmService.check_other_type(partner)
         partner.entity_type = entity_type
         partner.phone = clean_str(data.get("phone"), 50)
         partner.email = clean_str(data.get("email"), 200)

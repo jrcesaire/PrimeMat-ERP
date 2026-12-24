@@ -3,15 +3,18 @@
  */
 "use client";
 
+import { useNewForm } from "@/hooks/useNewForm";
+import { Select } from "@/components/ui/select";
+import { Field } from "@/components/ui/field";
+import { FormDialog } from "@/components/ui/form-dialog";
 import { useEffect, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { CheckCircle2, Eye, Printer, Trash2, Wallet } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { EntityTable, type EntityColumn } from "@/components/ui/entity-table";
 import { RowActions } from "@/components/shared/row-actions";
 import { ExportButton } from "@/components/shared/export-button";
-import { ViewSwitcher } from "@/components/shared/view-switcher";
 import {
   useInvoicesPage,
   useInvoiceSummary,
@@ -30,19 +33,11 @@ import {
 import { printInvoice } from "@/lib/api/pdf";
 import { paymentLinkForInvoice } from "@/lib/payment-prefill";
 import { NO_SORT, pageCountOf, type SortState } from "@/lib/table";
-import { cn, formatCurrency, formatDate, lastRouteSegment, STATUS_LABELS, StatusBadge } from "@/lib/utils";
-
-/** Vue du module Facturation (sous-routes « Créer » / « Liste »). */
-export type InvoicingView = "new" | "list";
-
-/** Sous-route → vue : /dashboard/invoicing/new ouvre la création. */
-function viewFromPath(pathname: string | null): InvoicingView {
-  return lastRouteSegment(pathname) === "new" ? "new" : "list";
-}
+import { formatCurrency, formatDate, STATUS_LABELS, StatusBadge } from "@/lib/utils";
 
 export default function InvoicingPage() {
   const router = useRouter();
-  const pathname = usePathname();
+  const form = useNewForm("/dashboard/invoicing");
   const [page, setPage] = useState(1);
   const pageSize = 20;
   const [search, setSearch] = useState("");
@@ -88,7 +83,6 @@ export default function InvoicingPage() {
 
   const [orderId, setOrderId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<InvoicingView>(viewFromPath(pathname));
 
   const handleDeleteInvoice = async (reference: string, invoiceId: number) => {
     const { confirmed } = await confirm(
@@ -201,34 +195,40 @@ export default function InvoicingPage() {
           <h1 className="text-page font-semibold leading-tight text-ink">Facturation</h1>
           <p className="text-body text-muted">Factures clients</p>
         </div>
-        <ExportButton
-          endpoint="/invoicing/invoices/export"
-          fallbackName="factures"
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <ExportButton
+            endpoint="/invoicing/invoices/export"
+            fallbackName="factures"
+          />
+          {can("invoice:create") && (
+            <Button
+              onClick={() => {
+                setError(null);
+                form.onOpenChange(true);
+              }}
+            >
+              Nouvelle facture
+            </Button>
+          )}
+        </div>
       </div>
 
-      <ViewSwitcher
-        value={view}
-        onChange={setView}
-        options={[
-          { key: "new", label: "Créer une facture" },
-          { key: "list", label: "Liste des factures" },
-        ]}
-      />
-
       {/* Facturer une commande */}
-      <Card className={cn("space-y-3 p-4", view !== "new" && "hidden")}>
-        <div>
-          <h2 className="font-semibold text-ink">Facturer une commande</h2>
-          <p className="text-small text-muted">
-            Commandes restant à facturer — le statut est rappelé quand la commande
-            n&apos;est pas encore confirmée.
-          </p>
-        </div>
-        {error && <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>}
-        <div className="flex flex-wrap items-center gap-2">
-          <select aria-label="Commande à facturer"
-            className="min-w-64 rounded-control border border-line px-3 py-2 text-body"
+      <FormDialog
+        open={form.open}
+        onOpenChange={form.onOpenChange}
+        title="Facturer une commande"
+        description="Commandes restant à facturer. Le statut est rappelé quand la commande n'est pas encore confirmée."
+        error={error}
+        pending={createInvoice.isPending}
+        submitDisabled={!orderId || loadingBillable}
+        submitLabel="Créer la facture"
+        onSubmit={handleCreate}
+      >
+        <Field label="Commande à facturer" required>
+          {({ id }) => (
+          <Select
+            id={id}
             value={orderId ?? ""}
             disabled={loadingBillable}
             onChange={(e) => setOrderId(e.target.value ? Number(e.target.value) : null)}
@@ -244,13 +244,9 @@ export default function InvoicingPage() {
                   : ` (${(STATUS_LABELS[o.status]?.label ?? o.status).toLowerCase()})`}
               </option>
             ))}
-          </select>
-          <Button
-            onClick={handleCreate}
-            disabled={!orderId || createInvoice.isPending || loadingBillable}
-          >
-            {createInvoice.isPending ? "Création…" : "Créer la facture"}
-          </Button>
+          </Select>
+          )}
+        </Field>
           {billableError && (
             <p className="text-small text-danger">
               Impossible de charger les commandes facturables.
@@ -262,11 +258,10 @@ export default function InvoicingPage() {
               facturées, annulées, ou issues d&apos;une vente comptoir.
             </p>
           )}
-        </div>
-      </Card>
+      </FormDialog>
 
       {/* Liste des factures — tableau unifié (lot L1) */}
-      <Card className={cn("overflow-hidden p-0", view !== "list" && "hidden")}>
+      <Card className="overflow-hidden p-0">
         <div className="p-4">
           <EntityTable<Invoice>
             columns={invoiceColumns}

@@ -162,12 +162,15 @@ def test_fournisseur_cree_et_modifie_depuis_les_achats() -> None:
         async with _ctx() as c:
             service = SupplierService(c.s)
             supplier = await service.create_supplier(
-                SupplierCreate(name="CIMAF", supplier_account="4011001"), c.company_id)
+                SupplierCreate(name="CIMAF", supplier_account="4011001",
+                               addresses=[{"city": "Abidjan"}]), c.company_id)
             assert supplier.supplier_account == "4011001"
             supplier = await service.update_supplier(supplier.id, SupplierUpdate(phone="01"))
             assert supplier.supplier_account == "4011001"
             supplier = await service.update_supplier(
-                supplier.id, SupplierUpdate(supplier_account="4011009"))
+                supplier.id,
+                SupplierUpdate(supplier_account="4011009", addresses=[{"city": "Bouaké"}]))
+            assert [a.city for a in supplier.addresses] == ["Bouaké"]
             assert supplier.supplier_account == "4011009"
     _run(scenario())
 

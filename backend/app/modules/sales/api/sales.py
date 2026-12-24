@@ -218,13 +218,26 @@ async def confirm_quote(
         raise _sales_error(exc)
 
 
+@router.post("/quotes/{quote_id}/cancel", response_model=QuoteRead)
+async def cancel_quote(
+    quote_id: int,
+    session: SessionDep,
+    _: User = Depends(require_permission("quote", "edit")),
+):
+    """Annule un devis confirmé non facturé : quantités réservées libérées."""
+    try:
+        return await QuoteService(session).cancel_quote(quote_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
 @router.post("/quotes/{quote_id}/back-to-draft", response_model=QuoteRead)
 async def quote_back_to_draft(
     quote_id: int,
     session: SessionDep,
     _: User = Depends(require_permission("quote", "edit")),
 ):
-    """Remet un devis confirmé au brouillon (annule la commande générée)."""
+    """Remet au brouillon un devis annulé ou confirmé."""
     service = QuoteService(session)
     try:
         return await service.back_to_draft(quote_id)

@@ -13,6 +13,7 @@ import { useRouter } from "next/navigation";
 import { Copy, Plus, ShieldCheck } from "lucide-react";
 
 import { PageHeader } from "@/components/console/page-header";
+import { NewRoleDialog } from "@/components/roles/new-role-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ErrorAlert } from "@/components/ui/error-alert";
@@ -20,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
 import { LoadingBlock } from "@/components/ui/skeleton";
+import { useNewForm } from "@/hooks/useNewForm";
 import { useDuplicateRole, useRolesAdmin } from "@/hooks/useRolesAdmin";
 import { handleApiError } from "@/lib/api/client";
 import { formatCount } from "@/lib/format";
@@ -29,6 +31,7 @@ export default function RolesPage() {
   const router = useRouter();
   const { data, isLoading, isError, error, refetch } = useRolesAdmin();
   const duplicate = useDuplicateRole();
+  const newForm = useNewForm("/console/roles");
 
   const [source, setSource] = useState<RoleSummary | null>(null);
   const [name, setName] = useState("");
@@ -71,13 +74,10 @@ export default function RolesPage() {
             : undefined
         }
         actions={
-          <Link
-            href="/console/roles/new"
-            className="inline-flex h-10 items-center gap-2 rounded-control bg-[var(--btn-primary-bg)] px-4 text-body font-medium text-white transition-colors hover:bg-[var(--btn-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--btn-ring)] focus-visible:ring-offset-1"
-          >
+          <Button type="button" onClick={newForm.show}>
             <Plus className="h-4 w-4" aria-hidden="true" />
             Nouveau rôle
-          </Link>
+          </Button>
         }
       />
 
@@ -233,6 +233,8 @@ export default function RolesPage() {
           </div>
         </div>
       </Modal>
+
+      {newForm.open && <NewRoleDialog onClose={newForm.close} />}
     </>
   );
 }

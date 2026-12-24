@@ -17,6 +17,7 @@ from sqlalchemy.orm import noload, selectinload
 
 from app.core.services.sequence_service import SequenceService
 from app.modules.payroll.models.contract import PayrollContract
+from app.modules.payroll.models.employee import Employee
 from app.modules.payroll.models.period import PayrollPeriod, PayrollRun
 from app.modules.payroll.models.payslip import (
     Payslip,
@@ -54,6 +55,20 @@ class PayslipService:
     # ------------------------------------------------------------------ #
     # Consultation
     # ------------------------------------------------------------------ #
+    async def employee_names(self, employee_ids: set[int]) -> dict[int, str]:
+        """Noms des salariés, en une requête, pour les listes de bulletins."""
+        if not employee_ids:
+            return {}
+        result = await self.session.execute(
+            select(Employee.id, Employee.first_name, Employee.last_name).where(
+                Employee.id.in_(employee_ids)
+            )
+        )
+        return {
+            employee_id: f"{first_name} {last_name}".strip()
+            for employee_id, first_name, last_name in result.all()
+        }
+
     async def list_payslips(
         self,
         skip: int = 0,

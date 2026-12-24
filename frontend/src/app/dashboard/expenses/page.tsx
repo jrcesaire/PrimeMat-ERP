@@ -2,29 +2,26 @@
  * Page Dépenses — liste et enregistrement rapide.
  */
 "use client";
+import { usePermission } from "@/hooks/useAuth";
+import { useNewForm } from "@/hooks/useNewForm";
+import { Select } from "@/components/ui/select";
+import { Field } from "@/components/ui/field";
+import { FormDialog } from "@/components/ui/form-dialog";
 import { NumberInput } from "@/components/ui/number-input";
 import { RowsSkeleton } from "@/components/ui/skeleton";
 
 import { useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useExpenses, useCreateExpense } from "@/hooks/useOperations";
-import { ViewSwitcher } from "@/components/shared/view-switcher";
-import { cn, formatCurrency, formatDate, lastRouteSegment } from "@/lib/utils";
-
-/** Vue du module Dépenses (sous-routes « Nouvelle dépense » / « Journal »). */
-export type ExpensesView = "new" | "list";
-
-/** Sous-route → vue : /dashboard/expenses/new ouvre la saisie. */
-function viewFromPath(pathname: string | null): ExpensesView {
-  return lastRouteSegment(pathname) === "new" ? "new" : "list";
-}
+import { formatCurrency, formatDate } from "@/lib/utils";
 
 export default function ExpensesPage() {
   const router = useRouter();
-  const pathname = usePathname();
+  const form = useNewForm("/dashboard/expenses");
+  const can = usePermission();
   const { data: expenses = [], isLoading } = useExpenses();
   const createExpense = useCreateExpense();
 
@@ -33,7 +30,6 @@ export default function ExpensesPage() {
   const [amount, setAmount] = useState(0);
   const [method, setMethod] = useState("cash");
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<ExpensesView>(viewFromPath(pathname));
 
   const total = expenses.reduce((s, e) => s + (e.amount || 0), 0);
 
@@ -50,6 +46,7 @@ export default function ExpensesPage() {
       });
       setLabel("");
       setAmount(0);
+      form.onOpenChange(false);
     } catch (err: unknown) {
       const detail =
         (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
@@ -59,68 +56,82 @@ export default function ExpensesPage() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-page font-semibold leading-tight text-ink">Dépenses</h1>
-        <p className="text-body text-muted">
-          Total enregistré : <strong>{formatCurrency(total)}</strong>
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-page font-semibold leading-tight text-ink">Dépenses</h1>
+          <p className="text-body text-muted">
+            Total enregistré : <strong>{formatCurrency(total)}</strong>
+          </p>
+        </div>
+        {can("expense:create") && (
+          <Button
+            onClick={() => {
+              setError(null);
+              form.onOpenChange(true);
+            }}
+          >
+            Nouvelle dépense
+          </Button>
+        )}
       </div>
 
-      <ViewSwitcher
-        value={view}
-        onChange={setView}
-        options={[
-          { key: "new", label: "Nouvelle dépense" },
-          { key: "list", label: "Journal de dépenses" },
-        ]}
-      />
-
-      {/* Saisie rapide */}
-      <Card className={cn("space-y-3 p-4", view !== "new" && "hidden")}>
-        <h2 className="font-semibold text-ink">Enregistrer une dépense</h2>
-        {error && <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-5">
-          <Input aria-label="Libellé (ex : Carburant)"
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            placeholder="Libellé (ex : Carburant)"
-            className="sm:col-span-2"
-          />
-          <select aria-label="Catégorie de dépense"
-            className="rounded-control border border-line px-3 py-2 text-body"
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-          >
-            <option value="general">Général</option>
-            <option value="transport">Transport</option>
-            <option value="salaires">Salaires</option>
-            <option value="loyer">Loyer</option>
-            <option value="utilities">Eau / Électricité</option>
-            <option value="achats">Achats</option>
-          </select>
-          <select aria-label="Mode de paiement"
-            className="rounded-control border border-line px-3 py-2 text-body"
-            value={method}
-            onChange={(e) => setMethod(e.target.value)}
-          >
-            <option value="cash">Espèces</option>
-            <option value="mobile_money">Mobile Money</option>
-            <option value="bank">Virement</option>
-          </select>
-          <NumberInput aria-label="Montant"
-            min={0}
-            value={amount || ""}
-            onChange={(v) => setAmount(v)}
-            placeholder="Montant"
-          />
+      <FormDialog
+        open={form.open}
+        onOpenChange={form.onOpenChange}
+        title="Enregistrer une dépense"
+        error={error}
+        pending={createExpense.isPending}
+        submitLabel="Enregistrer la dépense"
+        onSubmit={handleCreate}
+      >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Libellé" required className="sm:col-span-2">
+            {({ id }) => (
+              <Input
+                id={id}
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                placeholder="Ex. : Carburant"
+              />
+            )}
+          </Field>
+          <Field label="Catégorie">
+            {({ id }) => (
+              <Select id={id} value={category} onChange={(e) => setCategory(e.target.value)}>
+                <option value="general">Général</option>
+                <option value="transport">Transport</option>
+                <option value="salaires">Salaires</option>
+                <option value="loyer">Loyer</option>
+                <option value="utilities">Eau / Électricité</option>
+                <option value="achats">Achats</option>
+              </Select>
+            )}
+          </Field>
+          <Field label="Mode de paiement">
+            {({ id }) => (
+              <Select id={id} value={method} onChange={(e) => setMethod(e.target.value)}>
+                <option value="cash">Espèces</option>
+                <option value="mobile_money">Mobile Money</option>
+                <option value="bank">Virement</option>
+              </Select>
+            )}
+          </Field>
+          <Field label="Montant" required>
+            {({ id }) => (
+              <NumberInput
+                id={id}
+                min={0}
+                value={amount || ""}
+                onChange={(v) => setAmount(v)}
+                placeholder="0"
+              />
+            )}
+          </Field>
         </div>
-        <Button onClick={handleCreate} disabled={createExpense.isPending}>
-          {createExpense.isPending ? "Enregistrement…" : "Enregistrer la dépense"}
-        </Button>
-      </Card>
+      </FormDialog>
 
       {/* Liste */}
-      <Card className={cn("overflow-hidden p-0", view !== "list" && "hidden")}>
+      <Card className="overflow-x-auto p-0">
         {isLoading ? (
           <RowsSkeleton />
         ) : expenses.length === 0 ? (

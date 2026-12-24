@@ -8,7 +8,7 @@
  */
 "use client";
 
-import { Fragment } from "react";
+import { Fragment, useRef } from "react";
 import { MoreVertical } from "lucide-react";
 
 import {
@@ -41,6 +41,8 @@ export function RowActions({
   actions: RowAction[];
   label?: string;
 }) {
+  /** Action choisie, lancée une fois le menu refermé. */
+  const pending = useRef<(() => void) | null>(null);
   const visible = actions.filter((action) => !action.hidden);
   if (visible.length === 0) return null;
 
@@ -60,13 +62,22 @@ export function RowActions({
       <DropdownMenuContent
         align="end"
         onClick={(event) => event.stopPropagation()}
+        // L'action attend que le focus soit revenu sur le bouton du menu : une
+        // fenêtre ouverte par l'action l'y ramène alors en se fermant.
+        onCloseAutoFocus={() => {
+          const run = pending.current;
+          pending.current = null;
+          if (run) setTimeout(run);
+        }}
         className="min-w-44"
       >
         {visible.map((action, index) => (
           <Fragment key={action.key}>
             {action.separatorBefore && index > 0 && <DropdownMenuSeparator />}
             <DropdownMenuItem
-              onSelect={() => action.onSelect()}
+              onSelect={() => {
+                pending.current = action.onSelect;
+              }}
               className={cn(
                 "gap-2",
                 action.danger && "text-danger focus:bg-danger-soft focus:text-danger",

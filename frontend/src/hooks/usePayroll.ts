@@ -4,7 +4,12 @@
  */
 "use client";
 
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  useQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import { fetchAll } from "@/lib/api/fetch-all";
 import {
@@ -50,6 +55,17 @@ export const PAYROLL_KEYS = {
   declarationStatus: "payroll-declaration-status",
   declarationSnapshot: "payroll-declaration-snapshot",
 };
+
+/** Un lot ou un bulletin modifié change aussi la période, l'alerte et l'état. */
+function invalidatePayroll(queryClient: QueryClient) {
+  for (const key of [
+    PAYROLL_KEYS.payslips,
+    PAYROLL_KEYS.periods,
+    PAYROLL_KEYS.compliance,
+  ]) {
+    queryClient.invalidateQueries({ queryKey: [key] });
+  }
+}
 
 // --- Employés ------------------------------------------------------- #
 export function useEmployees(search?: string) {
@@ -299,7 +315,7 @@ export function useGenerateRun() {
       return res.data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [PAYROLL_KEYS.payslips] });
+      invalidatePayroll(queryClient);
     },
   });
 }
@@ -312,7 +328,7 @@ export function useValidateRun() {
       return res.data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [PAYROLL_KEYS.payslips] });
+      invalidatePayroll(queryClient);
     },
   });
 }
@@ -320,12 +336,22 @@ export function useValidateRun() {
 export function usePayRun() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (runId: number): Promise<PayrollRun> => {
-      const res = await apiClient.post(`/payroll/runs/${runId}/pay`);
+    mutationFn: async ({
+      runId,
+      treasury,
+      paymentDate,
+    }: {
+      runId: number;
+      treasury: "bank" | "cash";
+      paymentDate?: string;
+    }): Promise<PayrollRun> => {
+      const res = await apiClient.post(`/payroll/runs/${runId}/pay`, null, {
+        params: { treasury, payment_date: paymentDate || undefined },
+      });
       return res.data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [PAYROLL_KEYS.payslips] });
+      invalidatePayroll(queryClient);
     },
   });
 }
@@ -395,7 +421,7 @@ export function useComputePayslip() {
       return res.data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [PAYROLL_KEYS.payslips] });
+      invalidatePayroll(queryClient);
     },
   });
 }
@@ -408,7 +434,7 @@ export function useValidatePayslip() {
       return res.data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [PAYROLL_KEYS.payslips] });
+      invalidatePayroll(queryClient);
     },
   });
 }

@@ -10,6 +10,7 @@
  */
 "use client";
 
+import { FormDialog } from "@/components/ui/form-dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, UserPlus, PencilLine } from "lucide-react";
 import { AuxiliaryAccountField } from "@/components/crm/auxiliary-account-field";
@@ -21,6 +22,8 @@ import type { Partner } from "@/lib/types";
 interface Props {
   value: number | null;
   onChange: (partnerId: number | null) => void;
+  /** Nom du client déjà enregistré, affiché à la réouverture du document. */
+  selectedLabel?: string | null;
   /** Nombre de propositions affichées au clic sur un champ vide. */
   limit?: number;
 }
@@ -37,6 +40,7 @@ interface QuickForm {
 export function ClientAutocomplete({
   value,
   onChange,
+  selectedLabel,
   limit = 5,
 }: Props) {
   const [query, setQuery] = useState("");
@@ -96,13 +100,21 @@ export function ClientAutocomplete({
   }, [value, selectedName, query]);
 
   useEffect(() => {
+    if (value === null || !selectedLabel || selectedName !== null) return;
+    setSelectedName(selectedLabel);
+    setQuery(selectedLabel);
+  }, [value, selectedLabel, selectedName]);
+
+  useEffect(() => {
+    // Client déjà choisi : son nom n'est pas une recherche.
+    if (selectedName !== null && query === selectedName) return;
     // Saisie utilisateur : recherche si ≥ 2 car., sinon vide.
     if (query.trim().length >= 2) {
       const cancel = search(query.trim());
       return () => cancel();
     }
     setResults([]);
-  }, [query, search]);
+  }, [query, search, selectedName]);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -262,12 +274,14 @@ export function ClientAutocomplete({
         </div>
       )}
 
-      {editing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="w-full max-w-md rounded-card bg-surface p-5 shadow-xl">
-            <h3 className="mb-4 text-title font-semibold text-ink">
-              Compléter le contact
-            </h3>
+      <FormDialog
+        open={editing !== null}
+        onOpenChange={(open) => !open && setEditing(null)}
+        title="Compléter le contact"
+        error={saveError}
+        pending={busy}
+        onSubmit={saveDetails}
+      >
             <div className="space-y-3">
               <div>
                 <label htmlFor="crm-client-autocomplete-1" className="mb-1 block text-small font-medium text-muted">Nom</label>
@@ -292,23 +306,14 @@ export function ClientAutocomplete({
                 <Input id="crm-client-autocomplete-5" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
               </div>
             </div>
-            <div className="mt-3">
+            <div>
               <AuxiliaryAccountField
                 kind="customer"
                 value={form.account}
                 onChange={(account) => setForm({ ...form, account })}
               />
             </div>
-            {saveError && (
-              <p role="alert" className="mt-3 text-body text-danger">{saveError}</p>
-            )}
-            <div className="mt-5 flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setEditing(null)}>Annuler</Button>
-              <Button onClick={saveDetails} disabled={busy}>Enregistrer</Button>
-            </div>
-          </div>
-        </div>
-      )}
+      </FormDialog>
     </div>
   );
 }

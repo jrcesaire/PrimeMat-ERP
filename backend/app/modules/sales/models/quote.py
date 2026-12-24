@@ -82,6 +82,7 @@ class Quote(Base, TenantMixin, AgencyMixin):
     lines: Mapped[list["QuoteLine"]] = relationship(
         "QuoteLine", back_populates="quote",
         cascade="all, delete-orphan", lazy="selectin",
+        order_by="QuoteLine.id",
     )
 
     partner: Mapped["Partner"] = relationship("Partner")
@@ -117,6 +118,8 @@ class QuoteLine(Base, TenantMixin, AgencyMixin):
         index=True,
     )
     variant_name: Mapped[str | None] = MappedColumn(String(300))
+    # Titre de la section du document (lignes consécutives de même titre).
+    section_name: Mapped[str | None] = MappedColumn(String(200))
 
     description: Mapped[str | None] = MappedColumn(String(500))
     quantity: Mapped[float] = MappedColumn(Numeric(14, 4), default=1)

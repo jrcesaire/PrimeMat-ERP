@@ -15,6 +15,7 @@
  */
 "use client";
 
+import { FormDialog } from "@/components/ui/form-dialog";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -24,7 +25,6 @@ import {
   Settings,
   ShieldCheck,
   Star,
-  X,
 } from "lucide-react";
 
 import { EstablishmentsTab } from "@/components/settings/establishments-tab";
@@ -195,43 +195,18 @@ export default function SelectAgencyPage() {
         )}
       </div>
 
-      {showSettings && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Paramètres des établissements"
-          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4 sm:p-8"
-          onClick={() => setShowSettings(false)}
-        >
-          <div
-            className="w-full max-w-5xl rounded-card bg-canvas p-6 shadow-xl"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="mb-5 flex items-start justify-between gap-4">
-              <div>
-                <h2 className="text-title font-semibold text-ink">
-                  Paramètres du groupe
-                </h2>
-                <p className="text-body text-muted">
-                  Création, identité et affectation des comptes du groupe.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowSettings(false)}
-                aria-label="Fermer les paramètres"
-                className="rounded p-1.5 text-faint transition-colors hover:bg-subtle hover:text-muted"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+      <FormDialog
+        open={showSettings}
+        onOpenChange={setShowSettings}
+        title="Paramètres du groupe"
+        description="Création, identité et affectation des comptes du groupe."
+        size="lg"
+      >
             <EstablishmentsTab
               isSuperuser={user?.is_superuser === true}
               canAssign={canAssignUsers}
             />
-          </div>
-        </div>
-      )}
+      </FormDialog>
     </div>
   );
 }

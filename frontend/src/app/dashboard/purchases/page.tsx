@@ -7,6 +7,7 @@
  * → facture (draft → posted → paid, rapprochement 3 voies).
  */
 "use client";
+import { findSocleRow } from "@/lib/socle";
 import { NumberInput } from "@/components/ui/number-input";
 import { RowsSkeleton } from "@/components/ui/skeleton";
 
@@ -32,8 +33,6 @@ import { Edit, Trash2, Printer, CheckCircle2, X, ChevronRight, History } from "l
 import {
   useSuppliers,
   useSuppliersPage,
-  useCreateSupplier,
-  useUpdateSupplier,
   useDeleteSupplier,
   useRateSupplier,
   useSupplierSuggestions,
@@ -63,8 +62,14 @@ import {
   usePostSupplierInvoice,
   usePaySupplierInvoice,
 } from "@/hooks/usePurchases";
-import { printPurchaseOrder } from "@/lib/api/pdf";
-import { AuxiliaryAccountField } from "@/components/crm/auxiliary-account-field";
+import { PurchaseOrderPdfDialog } from "@/components/purchases/purchase-order-pdf-dialog";
+import { PartnerFormDialog } from "@/components/crm/partner-form-dialog";
+import { Field } from "@/components/ui/field";
+import { FormDialog } from "@/components/ui/form-dialog";
+import { Input } from "@/components/ui/input";
+import { Notice } from "@/components/ui/notice";
+import { Select } from "@/components/ui/select";
+import { Plus } from "lucide-react";
 import { useWarehouses } from "@/hooks/useStock";
 import { formatCurrency, formatDate, lastRouteSegment, StatusBadge } from "@/lib/utils";
 import { usePathname } from "next/navigation";
@@ -181,8 +186,8 @@ function LineEditor({
             value={l.quantity}
             onChange={(v, raw) => update(i, { quantity: (raw === "" ? "" : String(v)) })}
           />
-          <input aria-label="Unité"
-            className="w-20 rounded-control border border-line px-2 py-2 text-body"
+          <Input aria-label="Unité"
+            className="w-20 px-2"
             placeholder="Unité"
             title="Unité"
             value={l.unit}
@@ -201,6 +206,7 @@ function LineEditor({
             type="button"
             variant="outline"
             className="px-2 py-1 text-small"
+            aria-label={`Retirer la ligne ${i + 1}`}
             onClick={() => setLines(lines.filter((_, idx) => idx !== i))}
             disabled={lines.length === 1}
           >
@@ -394,7 +400,7 @@ function RequestsTab({ onConverted }: { onConverted: () => void }) {
   const [rejectReason, setRejectReason] = useState("");
 
   const supplierName = (id: number | null) =>
-    id == null ? "—" : (suppliers.find((s) => s.id === id)?.name ?? `#${id}`);
+    id == null ? "—" : (findSocleRow(suppliers, id)?.name ?? `#${id}`);
 
   const resetForm = () => {
     setSupplierId("");
@@ -477,24 +483,29 @@ function RequestsTab({ onConverted }: { onConverted: () => void }) {
         )}
       </div>
 
-      {error && (
-        <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>
-      )}
+      {error && !formOpen && <Notice tone="danger">{error}</Notice>}
 
       {/* Formulaire de création — popup (pas de liste en dessous) */}
-      <Dialog open={formOpen} onOpenChange={setFormOpen}>
-        <DialogContent className="sm:max-w-[640px]">
-          <DialogHeader>
-            <DialogTitle>Nouvelle demande d&#39;achat</DialogTitle>
-            <DialogDescription>
-              Sélectionnez un fournisseur, une priorité et les articles
-              souhaités.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3 p-4">
-            <div className="flex flex-wrap gap-2">
-              <select aria-label="Fournisseur"
-                className="min-w-56 rounded-control border border-line px-3 py-2 text-body"
+      <FormDialog
+        open={formOpen}
+        onOpenChange={(open) => {
+          setFormOpen(open);
+          if (!open) resetForm();
+        }}
+        title="Nouvelle demande d'achat"
+        description="Sélectionnez un fournisseur, une priorité et les articles souhaités."
+        size="lg"
+        error={error}
+        pending={create.isPending}
+        submitLabel="Créer la demande"
+        submitOnEnter={false}
+        onSubmit={handleCreate}
+      >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <Field label="Fournisseur">
+            {({ id }) => (
+              <Select
+                id={id}
                 value={supplierId}
                 onChange={(e) => setSupplierId(e.target.value)}
               >
@@ -506,9 +517,13 @@ function RequestsTab({ onConverted }: { onConverted: () => void }) {
                       {s.name}
                     </option>
                   ))}
-              </select>
-              <select aria-label="Priorité"
-                className="rounded-control border border-line px-3 py-2 text-body"
+              </Select>
+            )}
+          </Field>
+          <Field label="Priorité">
+            {({ id }) => (
+              <Select
+                id={id}
                 value={priority}
                 onChange={(e) => setPriority(e.target.value)}
               >
@@ -516,43 +531,27 @@ function RequestsTab({ onConverted }: { onConverted: () => void }) {
                 <option value="normal">Priorité normale</option>
                 <option value="high">Priorité haute</option>
                 <option value="urgent">Urgente</option>
-              </select>
-              <input aria-label="Date souhaitée"
+              </Select>
+            )}
+          </Field>
+          <Field label="Date souhaitée">
+            {({ id }) => (
+              <Input
+                id={id}
                 type="date"
-                className="rounded-control border border-line px-3 py-2 text-body"
-                title="Besoin avant le"
                 value={neededBy}
                 onChange={(e) => setNeededBy(e.target.value)}
               />
-            </div>
-            <LineEditor
-              lines={lines}
-              setLines={setLines}
-              priceLabel="Prix estimé"
-              products={products}
-            />
-          </div>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setFormOpen(false);
-                resetForm();
-              }}
-              disabled={create.isPending}
-            >
-              Annuler
-            </Button>
-            <Button
-              onClick={handleCreate}
-              disabled={create.isPending}
-            >
-              {create.isPending ? "Création…" : "Créer la demande"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            )}
+          </Field>
+        </div>
+        <LineEditor
+          lines={lines}
+          setLines={setLines}
+          priceLabel="Prix estimé"
+          products={products}
+        />
+      </FormDialog>
 
       <EntityTable
         columns={requestColumns}
@@ -804,6 +803,11 @@ function OrdersTab() {
           {order.origin_request_id && (
             <span className="ml-1 text-tiny text-faint">(DA #{order.origin_request_id})</span>
           )}
+          {order.origin_quote_reference && (
+            <span className="block text-tiny text-muted">
+              Devis {order.origin_quote_reference}
+            </span>
+          )}
         </span>
       ),
     },
@@ -870,10 +874,14 @@ function OrdersTab() {
   const [lines, setLines] = useState<LineDraft[]>([{ ...EMPTY_LINE }]);
   const [detailId, setDetailId] = useState<number | null>(null);
 
+  const [pdfOrder, setPdfOrder] = useState<PurchaseOrder | null>(null);
+
   const { data: detail } = usePurchaseOrder(detailId);
 
-  const supplierName = (id: number) =>
-    suppliers.find((s) => s.id === id)?.name ?? `#${id}`;
+  const supplierName = (id: number | null) =>
+    id === null
+      ? "À répartir"
+      : (findSocleRow(suppliers, id)?.name ?? `#${id}`);
 
   const resetForm = () => {
     setSupplierId("");
@@ -944,20 +952,29 @@ function OrdersTab() {
         )}
       </div>
 
-      {error && (
-        <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>
-      )}
+      {error && !formOpen && <Notice tone="danger">{error}</Notice>}
 
       {/* Formulaire de création en pop-up (Dialog) */}
-      <Dialog open={formOpen} onOpenChange={setFormOpen}>
-        <DialogContent className="sm:max-w-[640px]">
-          <DialogHeader>
-            <DialogTitle>Nouveau bon de commande</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-3 p-4">
-            <div className="flex flex-wrap gap-2">
-              <select aria-label="Fournisseur"
-                className="min-w-56 rounded-control border border-line px-3 py-2 text-body"
+      <FormDialog
+        open={formOpen}
+        onOpenChange={(open) => {
+          setFormOpen(open);
+          if (!open) resetForm();
+        }}
+        title="Nouveau bon de commande"
+        description="Choisissez le fournisseur, puis les articles commandés."
+        size="lg"
+        error={error}
+        pending={create.isPending}
+        submitLabel="Créer le bon de commande"
+        submitOnEnter={false}
+        onSubmit={handleCreate}
+      >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Fournisseur" required>
+            {({ id }) => (
+              <Select
+                id={id}
                 value={supplierId}
                 onChange={(e) => setSupplierId(e.target.value)}
               >
@@ -969,40 +986,27 @@ function OrdersTab() {
                       {s.name}
                     </option>
                   ))}
-              </select>
-              <input aria-label="Livraison prévue"
+              </Select>
+            )}
+          </Field>
+          <Field label="Livraison prévue">
+            {({ id }) => (
+              <Input
+                id={id}
                 type="date"
-                className="rounded-control border border-line px-3 py-2 text-body"
-                title="Date prévue"
                 value={expectedDate}
                 onChange={(e) => setExpectedDate(e.target.value)}
               />
-            </div>
-            <LineEditor
-              lines={lines}
-              setLines={setLines}
-              priceLabel="Prix unitaire"
-              products={products}
-            />
-          </div>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setFormOpen(false);
-                resetForm();
-              }}
-              disabled={create.isPending}
-            >
-              Annuler
-            </Button>
-            <Button onClick={handleCreate} disabled={create.isPending}>
-              {create.isPending ? "Création…" : "Créer le bon de commande"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            )}
+          </Field>
+        </div>
+        <LineEditor
+          lines={lines}
+          setLines={setLines}
+          priceLabel="Prix unitaire"
+          products={products}
+        />
+      </FormDialog>
 
       <EntityTable
         columns={orderColumns}
@@ -1058,13 +1062,17 @@ function OrdersTab() {
                 key: "pdf",
                 label: "Télécharger le PDF",
                 icon: <Printer className="h-4 w-4" />,
-                onSelect: () => printPurchaseOrder(order.id),
+                onSelect: () => setPdfOrder(order),
                 separatorBefore: true,
               },
             ]}
           />
         )}
       />
+      {pdfOrder && (
+        <PurchaseOrderPdfDialog order={pdfOrder} onClose={() => setPdfOrder(null)} />
+      )}
+
       {/* Détail d'un BC (pop-up) */}
       {detailId && detail && (
         <Dialog
@@ -1083,6 +1091,14 @@ function OrdersTab() {
                   </span>
                   <p>{supplierName(detail.supplier_id)}</p>
                 </div>
+                {detail.origin_quote_reference && (
+                  <div className="flex flex-col gap-1">
+                    <span className="text-muted text-micro uppercase tracking-[0.06em]">
+                      Devis d&apos;origine (interne)
+                    </span>
+                    <p>{detail.origin_quote_reference}</p>
+                  </div>
+                )}
                 <div className="flex flex-col gap-1">
                   <span className="text-muted text-micro uppercase tracking-[0.06em]">
                     Date commande
@@ -1235,7 +1251,7 @@ function OrdersTab() {
                 title="Télécharger le PDF"
                 onClick={() => {
                   setDetailId(null);
-                  printPurchaseOrder(detail.id);
+                  setPdfOrder(detail);
                 }}
               >
                 <svg
@@ -1391,83 +1407,99 @@ function ReceptionsTab() {
           entrant
         </p>
         {can("purchase_reception:create") && (
-          <Button onClick={() => setShowForm((v) => !v)} variant="outline">
-            {showForm ? "Fermer" : "+ Nouvelle réception"}
+          <Button
+            variant="outline"
+            onClick={() => {
+              setError(null);
+              setShowForm(true);
+            }}
+          >
+            + Nouvelle réception
           </Button>
         )}
       </div>
 
-      {error && (
-        <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>
-      )}
+      {error && !showForm && <Notice tone="danger">{error}</Notice>}
 
-      {showForm && (
-        <Card className="space-y-3 p-4">
-          <h2 className="font-semibold text-ink">Nouvelle réception (BR)</h2>
-          <div className="flex flex-wrap gap-2">
-            <select aria-label="Commande"
-              className="min-w-64 rounded-control border border-line px-3 py-2 text-body"
-              value={orderId}
-              onChange={(e) => {
-                setOrderId(e.target.value);
-                setQtys({});
-              }}
-            >
-              <option value="">— Bon de commande confirmé —</option>
-              {openOrders.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.number}
-                </option>
-              ))}
-            </select>
-            <select aria-label="Entrepôt"
-              className="rounded-control border border-line px-3 py-2 text-body"
-              value={warehouseId}
-              onChange={(e) => setWarehouseId(e.target.value)}
-            >
-              <option value="">— Entrepôt —</option>
-              {warehouses.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </select>
+      <FormDialog
+        open={showForm}
+        onOpenChange={setShowForm}
+        title="Nouvelle réception (BR)"
+        description="Choisissez la commande reçue, puis ajustez les quantités."
+        size="lg"
+        error={error}
+        pending={create.isPending}
+        submitLabel="Créer la réception"
+        submitOnEnter={false}
+        onSubmit={handleCreate}
+      >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Bon de commande" required>
+            {({ id }) => (
+              <Select
+                id={id}
+                value={orderId}
+                onChange={(e) => {
+                  setOrderId(e.target.value);
+                  setQtys({});
+                }}
+              >
+                <option value="">— Bon de commande confirmé —</option>
+                {openOrders.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.number}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label="Entrepôt" required>
+            {({ id }) => (
+              <Select
+                id={id}
+                value={warehouseId}
+                onChange={(e) => setWarehouseId(e.target.value)}
+              >
+                <option value="">— Entrepôt —</option>
+                {warehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        </div>
+
+        {orderId && orderLines.length > 0 && (
+          <div className="space-y-2">
+            <p className="text-micro font-semibold uppercase text-muted">
+              Quantités reçues (restant par défaut)
+            </p>
+            {orderLines.map((l) => (
+              <div
+                key={l.id}
+                className="flex flex-wrap items-center gap-2 text-body"
+              >
+                <span className="min-w-52 flex-1 text-ink">
+                  {l.description ?? `Ligne #${l.id}`}
+                </span>
+                <span className="text-small text-faint">
+                  restant : {l.quantity_remaining} {l.unit ?? ""}
+                </span>
+                <NumberInput aria-label="Quantité"
+                  className="w-24 rounded-control border border-line px-2 py-1.5 text-right text-body"
+                  min="0"
+                  step="any"
+                  title="Quantité reçue"
+                  value={qtys[l.id] ?? String(l.quantity_remaining)}
+                  onChange={(v, raw) => setQtys({ ...qtys, [l.id]: (raw === "" ? "" : String(v)) })}
+                />
+              </div>
+            ))}
           </div>
-
-          {orderId && orderLines.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-micro font-semibold uppercase text-muted">
-                Quantités reçues (restant par défaut)
-              </p>
-              {orderLines.map((l) => (
-                <div
-                  key={l.id}
-                  className="flex flex-wrap items-center gap-2 text-body"
-                >
-                  <span className="min-w-52 flex-1 text-ink">
-                    {l.description ?? `Ligne #${l.id}`}
-                  </span>
-                  <span className="text-small text-faint">
-                    restant : {l.quantity_remaining} {l.unit ?? ""}
-                  </span>
-                  <NumberInput aria-label="Quantité"
-                    className="w-24 rounded-control border border-line px-2 py-1.5 text-right text-body"
-                    min="0"
-                    step="any"
-                    title="Quantité reçue"
-                    value={qtys[l.id] ?? String(l.quantity_remaining)}
-                    onChange={(v, raw) => setQtys({ ...qtys, [l.id]: (raw === "" ? "" : String(v)) })}
-                  />
-                </div>
-              ))}
-            </div>
-          )}
-
-          <Button onClick={handleCreate} disabled={create.isPending}>
-            {create.isPending ? "Création…" : "Créer la réception"}
-          </Button>
-        </Card>
-      )}
+        )}
+      </FormDialog>
 
       <EntityTable
         columns={receptionColumns}
@@ -1645,13 +1677,14 @@ function InvoicesTab() {
   );
 
   const supplierName = (id: number) =>
-    suppliers.find((s) => s.id === id)?.name ?? `#${id}`;
+    findSocleRow(suppliers, id)?.name ?? `#${id}`;
 
   // BC du fournisseur sélectionné (hors brouillon / annulés)
   const supplierOrders = orders.filter(
     (o) =>
       Number(supplierId) > 0 &&
-      o.supplier_id === Number(supplierId) &&
+      // Un bon « à répartir » se facture auprès de chacun de ses fournisseurs.
+      (o.supplier_id === null || o.supplier_id === Number(supplierId)) &&
       !["draft", "pending", "cancelled"].includes(o.status),
   );
 
@@ -1741,118 +1774,144 @@ function InvoicesTab() {
           et règlements
         </p>
         {can("purchase_invoice:edit") && (
-          <Button onClick={() => setShowForm((v) => !v)} variant="outline">
-            {showForm ? "Fermer" : "+ Nouvelle facture"}
+          <Button
+            variant="outline"
+            onClick={() => {
+              setError(null);
+              setShowForm(true);
+            }}
+          >
+            + Nouvelle facture
           </Button>
         )}
       </div>
 
-      {error && (
-        <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>
-      )}
+      {error && !showForm && <Notice tone="danger">{error}</Notice>}
 
-      {showForm && (
-        <Card className="space-y-3 p-4">
-          <h2 className="font-semibold text-ink">Nouvelle facture fournisseur</h2>
-          <div className="flex flex-wrap gap-2">
-            <select aria-label="Fournisseur"
-              className="min-w-56 rounded-control border border-line px-3 py-2 text-body"
-              value={supplierId}
-              onChange={(e) => {
-                setSupplierId(e.target.value);
-                setOrderId("");
-                setQtys({});
-                setPrices({});
-              }}
-            >
-              <option value="">— Fournisseur —</option>
-              {suppliers
-                .filter((s) => s.is_active)
-                .map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
+      <FormDialog
+        open={showForm}
+        onOpenChange={setShowForm}
+        title="Nouvelle facture fournisseur"
+        description="À partir d'un bon de commande, ou libre."
+        size="lg"
+        error={error}
+        pending={create.isPending}
+        submitLabel="Créer la facture"
+        submitOnEnter={false}
+        onSubmit={handleCreate}
+      >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <Field label="Fournisseur" required>
+            {({ id }) => (
+              <Select
+                id={id}
+                value={supplierId}
+                onChange={(e) => {
+                  setSupplierId(e.target.value);
+                  setOrderId("");
+                  setQtys({});
+                  setPrices({});
+                }}
+              >
+                <option value="">— Fournisseur —</option>
+                {suppliers
+                  .filter((s) => s.is_active)
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+              </Select>
+            )}
+          </Field>
+          <Field label="Bon de commande">
+            {({ id }) => (
+              <Select
+                id={id}
+                value={orderId}
+                onChange={(e) => {
+                  setOrderId(e.target.value);
+                  setQtys({});
+                  setPrices({});
+                }}
+              >
+                <option value="">— Facture libre (sans BC) —</option>
+                {supplierOrders.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.number}
                   </option>
                 ))}
-            </select>
-            <select aria-label="Commande"
-              className="min-w-64 rounded-control border border-line px-3 py-2 text-body"
-              value={orderId}
-              onChange={(e) => {
-                setOrderId(e.target.value);
-                setQtys({});
-                setPrices({});
-              }}
-            >
-              <option value="">— Facture libre (sans BC) —</option>
-              {supplierOrders.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.number}
-                </option>
-              ))}
-            </select>
-            <input aria-label="N° facture fournisseur"
-              className="w-44 rounded-control border border-line px-3 py-2 text-body"
-              placeholder="N° facture fournisseur"
-              value={supplierRef}
-              onChange={(e) => setSupplierRef(e.target.value)}
-            />
-            <input aria-label="Date de facture"
-              type="date"
-              className="rounded-control border border-line px-3 py-2 text-body"
-              title="Date de facture"
-              value={invoiceDate}
-              onChange={(e) => setInvoiceDate(e.target.value)}
-            />
-            <input aria-label="Échéance"
-              type="date"
-              className="rounded-control border border-line px-3 py-2 text-body"
-              title="Échéance"
-              value={dueDate}
-              onChange={(e) => setDueDate(e.target.value)}
-            />
+              </Select>
+            )}
+          </Field>
+          <Field label="N° facture fournisseur">
+            {({ id }) => (
+              <Input
+                id={id}
+                placeholder="N° facture fournisseur"
+                value={supplierRef}
+                onChange={(e) => setSupplierRef(e.target.value)}
+              />
+            )}
+          </Field>
+          <Field label="Date de facture">
+            {({ id }) => (
+              <Input
+                id={id}
+                type="date"
+                value={invoiceDate}
+                onChange={(e) => setInvoiceDate(e.target.value)}
+              />
+            )}
+          </Field>
+          <Field label="Échéance">
+            {({ id }) => (
+              <Input
+                id={id}
+                type="date"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+              />
+            )}
+          </Field>
+        </div>
+
+        {orderId ? (
+          <div className="space-y-2">
+            <p className="text-micro font-semibold uppercase text-muted">
+              Lignes du bon de commande (quantités et prix modifiables)
+            </p>
+            {orderLines.map((l) => (
+              <div
+                key={l.id}
+                className="flex flex-wrap items-center gap-2 text-body"
+              >
+                <span className="min-w-52 flex-1 text-ink">
+                  {l.description ?? `Ligne #${l.id}`}
+                </span>
+                <NumberInput aria-label="Quantité"
+                  className="w-24 rounded-control border border-line px-2 py-1.5 text-right text-body"
+                  min="0"
+                  step="any"
+                  title="Quantité facturée"
+                  value={qtys[l.id] ?? String(l.quantity)}
+                  onChange={(v, raw) => setQtys({ ...qtys, [l.id]: (raw === "" ? "" : String(v)) })}
+                />
+                <NumberInput aria-label="Prix unitaire"
+                  className="w-32 rounded-control border border-line px-2 py-1.5 text-right text-body"
+                  min="0"
+                  step="any"
+                  title="Prix unitaire facturé"
+                  value={prices[l.id] ?? String(l.unit_price)}
+                  onChange={(v, raw) => setPrices({ ...prices, [l.id]: (raw === "" ? "" : String(v)) })}
+                />
+              </div>
+            ))}
           </div>
-
-          {orderId ? (
-            <div className="space-y-2">
-              <p className="text-micro font-semibold uppercase text-muted">
-                Lignes du bon de commande (quantités et prix modifiables)
-              </p>
-              {orderLines.map((l) => (
-                <div
-                  key={l.id}
-                  className="flex flex-wrap items-center gap-2 text-body"
-                >
-                  <span className="min-w-52 flex-1 text-ink">
-                    {l.description ?? `Ligne #${l.id}`}
-                  </span>
-                  <NumberInput aria-label="Quantité"
-                    className="w-24 rounded-control border border-line px-2 py-1.5 text-right text-body"
-                    min="0"
-                    step="any"
-                    title="Quantité facturée"
-                    value={qtys[l.id] ?? String(l.quantity)}
-                    onChange={(v, raw) => setQtys({ ...qtys, [l.id]: (raw === "" ? "" : String(v)) })}
-                  />
-                  <NumberInput aria-label="Prix unitaire"
-                    className="w-32 rounded-control border border-line px-2 py-1.5 text-right text-body"
-                    min="0"
-                    step="any"
-                    title="Prix unitaire facturé"
-                    value={prices[l.id] ?? String(l.unit_price)}
-                    onChange={(v, raw) => setPrices({ ...prices, [l.id]: (raw === "" ? "" : String(v)) })}
-                  />
-                </div>
-              ))}
-            </div>
-          ) : (
-            <LineEditor lines={freeLines} setLines={setFreeLines} priceLabel="Prix HT" />
-          )}
-
-          <Button onClick={handleCreate} disabled={create.isPending}>
-            {create.isPending ? "Création…" : "Créer la facture"}
-          </Button>
-        </Card>
-      )}
+        ) : (
+          <LineEditor lines={freeLines} setLines={setFreeLines} priceLabel="Prix HT" />
+        )}
+      </FormDialog>
 
       {matchView && (
         <Card className="space-y-2 p-4">
@@ -2153,78 +2212,21 @@ function SuppliersTab() {
     },
   ];
 
-  const create = useCreateSupplier();
-  const update = useUpdateSupplier();
   const remove = useDeleteSupplier();
   const rate = useRateSupplier();
   const can = usePermission();
   const confirm = useConfirm();
 
   const [error, setError] = useState<string | null>(null);
-  const [showForm, setShowForm] = useState(false);
-  const [editId, setEditId] = useState<number | null>(null);
-  const [name, setName] = useState("");
-  const [code, setCode] = useState("");
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
-  const [terms, setTerms] = useState("");
-  const [delay, setDelay] = useState("");
-  const [account, setAccount] = useState("");
+  const [formOpen, setFormOpen] = useState(false);
+  const [edited, setEdited] = useState<Supplier | null>(null);
   const [rateId, setRateId] = useState<number | null>(null);
   const [rateValue, setRateValue] = useState("3");
 
-  const resetForm = () => {
-    setEditId(null);
-    setName("");
-    setCode("");
-    setPhone("");
-    setEmail("");
-    setTerms("");
-    setDelay("");
-    setAccount("");
+  const openForm = (supplier: Supplier | null) => {
+    setEdited(supplier);
+    setFormOpen(true);
   };
-
-  const openEdit = (supplier: Supplier) => {
-    setEditId(supplier.id);
-    setName(supplier.name);
-    setCode(supplier.code ?? "");
-    setPhone(supplier.phone ?? "");
-    setEmail(supplier.email ?? "");
-    setTerms(
-      supplier.payment_terms_days != null ? String(supplier.payment_terms_days) : "",
-    );
-    setDelay(supplier.delivery_days != null ? String(supplier.delivery_days) : "");
-    setAccount(supplier.supplier_account ?? "");
-    setShowForm(true);
-  };
-
-  const handleSave = () =>
-    runAction(
-      async () => {
-        if (!name.trim()) {
-          setError("Le nom est obligatoire.");
-          return;
-        }
-        const payload = {
-          name: name.trim(),
-          code: code.trim() || null,
-          phone: phone.trim() || null,
-          email: email.trim() || null,
-          payment_terms_days: terms ? Number(terms) : null,
-          delivery_days: delay ? Number(delay) : null,
-          supplier_account: account,
-        };
-        if (editId) {
-          await update.mutateAsync({ id: editId, data: payload });
-        } else {
-          await create.mutateAsync(payload);
-        }
-        resetForm();
-        setShowForm(false);
-      },
-      editId ? "Mise à jour impossible" : "Création impossible",
-      setError,
-    );
 
   const handleRate = (supplierId: number) =>
     runAction(
@@ -2258,74 +2260,22 @@ function SuppliersTab() {
       <div className="flex items-center justify-between">
         <p className="text-body text-muted">{total} fournisseur(s)</p>
         {can("purchase:create") && (
-          <Button
-            variant="outline"
-            onClick={() => {
-              resetForm();
-              setShowForm((v) => !v);
-            }}
-          >
-            {showForm ? "Fermer" : "+ Nouveau fournisseur"}
+          <Button onClick={() => openForm(null)}>
+            <Plus className="h-4 w-4" />
+            Ajouter un fournisseur
           </Button>
         )}
       </div>
 
-      {error && (
-        <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>
-      )}
+      {error && <Notice tone="danger">{error}</Notice>}
 
-      {showForm && (
-        <Card className="space-y-3 p-4">
-          <h2 className="font-semibold text-ink">
-            {editId ? "Modifier le fournisseur" : "Nouveau fournisseur"}
-          </h2>
-          <div className="flex flex-wrap gap-2">
-            <input aria-label="Nom *"
-              className="min-w-56 rounded-control border border-line px-3 py-2 text-body"
-              placeholder="Nom *"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-            <input aria-label="Code"
-              className="w-32 rounded-control border border-line px-3 py-2 text-body"
-              placeholder="Code"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-            />
-            <input aria-label="Téléphone"
-              className="w-44 rounded-control border border-line px-3 py-2 text-body"
-              placeholder="Téléphone"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-            />
-            <input aria-label="Email"
-              className="w-56 rounded-control border border-line px-3 py-2 text-body"
-              placeholder="Email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-            <NumberInput aria-label="Délai paiement (j)"
-              className="w-36 rounded-control border border-line px-3 py-2 text-body"
-              placeholder="Délai paiement (j)"
-              min="0"
-              value={terms}
-              onChange={(v, raw) => setTerms(raw === "" ? "" : String(v))}
-            />
-            <NumberInput aria-label="Délai livraison (j)"
-              className="w-36 rounded-control border border-line px-3 py-2 text-body"
-              placeholder="Délai livraison (j)"
-              min="0"
-              value={delay}
-              onChange={(v, raw) => setDelay(raw === "" ? "" : String(v))}
-            />
-          </div>
-          <AuxiliaryAccountField kind="supplier" value={account} onChange={setAccount} />
-          <Button onClick={handleSave} disabled={create.isPending || update.isPending}>
-            {editId ? "Mettre à jour" : "Créer le fournisseur"}
-          </Button>
-        </Card>
-      )}
+      <PartnerFormDialog
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        partner={edited}
+        defaultKind="supplier"
+        fromPurchases
+      />
 
       <EntityTable
         columns={supplierColumns}
@@ -2349,7 +2299,7 @@ function SuppliersTab() {
                 key: "edit",
                 label: "Modifier",
                 icon: <Edit className="h-4 w-4" />,
-                onSelect: () => openEdit(supplier),
+                onSelect: () => openForm(supplier),
                 hidden: !can("purchase:edit"),
               },
               {

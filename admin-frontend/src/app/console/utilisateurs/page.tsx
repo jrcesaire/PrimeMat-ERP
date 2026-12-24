@@ -15,8 +15,10 @@ import { ChevronLeft, ChevronRight, Users } from "lucide-react";
 import { PageHeader } from "@/components/console/page-header";
 import { ErrorAlert } from "@/components/ui/error-alert";
 import { LoadingBlock } from "@/components/ui/skeleton";
+import { NewUserDialog } from "@/components/users/new-user-dialog";
 import { UserFilters } from "@/components/users/user-filters";
 import { UserTable } from "@/components/users/user-table";
+import { useNewForm } from "@/hooks/useNewForm";
 import { useAgenciesList, useRolesList, useUsersAdmin } from "@/hooks/useUsersAdmin";
 import { handleApiError } from "@/lib/api/client";
 import { formatCount } from "@/lib/format";
@@ -41,6 +43,7 @@ function UsersScreen() {
     useUsersAdmin(filters);
   const roles = useRolesList();
   const agencies = useAgenciesList();
+  const newForm = useNewForm("/console/utilisateurs");
 
   const total = data?.total ?? 0;
   const pages = pageCount(total);
@@ -61,6 +64,7 @@ function UsersScreen() {
         filters={filters}
         roles={roles.data ?? []}
         agencies={agencies.data ?? []}
+        onCreate={newForm.show}
       />
 
       {isError ? (
@@ -123,6 +127,8 @@ function UsersScreen() {
           </nav>
         </>
       )}
+
+      {newForm.open && <NewUserDialog onClose={newForm.close} />}
     </>
   );
 }

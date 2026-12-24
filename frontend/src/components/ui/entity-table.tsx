@@ -141,7 +141,7 @@ export function EntityTable<T>({
                                 nextSort(sort ?? { key: null, direction: "asc" }, column.key),
                               )
                             }
-                            className="-my-1.5 inline-flex min-h-6 items-center gap-1 py-1.5 hover:text-ink"
+                            className="-my-1.5 inline-flex min-h-6 items-center gap-1 py-1.5 uppercase tracking-[0.06em] hover:text-ink"
                           >
                             {column.header}
                             {active ? (

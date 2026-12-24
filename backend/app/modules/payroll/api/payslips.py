@@ -51,7 +51,11 @@ async def list_payslips(
     set_total_count(
         response, await service.count_payslips(run_id=run_id, employee_id=employee_id)
     )
-    return payslips
+    rows = [PayslipRead.model_validate(payslip) for payslip in payslips]
+    names = await service.employee_names({row.employee_id for row in rows})
+    for row in rows:
+        row.employee_name = names.get(row.employee_id)
+    return rows
 
 
 @router.post(

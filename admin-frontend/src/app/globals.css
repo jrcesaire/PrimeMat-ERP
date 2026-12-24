@@ -15,10 +15,10 @@
 
 :root {
   /* Console = vert (administration). Le violet redevient la couleur secondaire.
-   * Luminosité 31 % (et non 33 %) : le vert de charte #21876B ne donnait que
-   * 4,42:1 en texte sur blanc, sous le seuil AA. Le vert reste le même, un cran
+   * Luminosité 29 % (et non 33 %) : le vert de charte #21876B ne donnait que
+   * 4,42:1 en texte sur blanc, sous le seuil AA, et 31 % échouait sur la pastille verte. Le vert reste le même, un cran
    * plus dense. La teinte claire du thème sombre est définie plus bas. */
-  --primary-hue: 164 61% 31%;
+  --primary-hue: 164 61% 29%;
   --secondary-hue: 250 62% 58%;  /* Violet #6852D6 */
   --accent-hue: 33 56% 43%;      /* Ocre  #AA7330 */
 
@@ -40,9 +40,9 @@
   --neutral-soft: 232 20% 94%;
 
   /* États */
-  --success: 164 61% 33%;
+  --success: 164 61% 29%;
   --success-soft: 149 40% 94%;
-  --warning: 33 56% 43%;
+  --warning: 33 56% 37%;
   --warning-soft: 37 100% 95%;
   --info: 214 90% 46%;
   --info-soft: 214 95% 95%;

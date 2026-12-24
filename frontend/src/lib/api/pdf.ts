@@ -55,9 +55,19 @@ export function printPosTicket(orderId: number | string): Promise<void> {
   return printPosHtml(orderId);
 }
 
-/** PDF du bon de commande fournisseur (serveur WeasyPrint + téléchargement). */
-export function printPurchaseOrder(orderId: number | string): Promise<void> {
-  return openPdf(`/purchases/orders/${orderId}/pdf`);
+/**
+ * PDF d'un bon de commande, sans prix : toutes ses lignes, ou une sélection,
+ * et le fournisseur destinataire.
+ */
+export function printPurchaseOrder(
+  orderId: number,
+  options: { lineIds?: number[]; supplierId?: number } = {},
+): Promise<void> {
+  const params = new URLSearchParams();
+  options.lineIds?.forEach((id) => params.append("line_ids", String(id)));
+  if (options.supplierId) params.set("supplier_id", String(options.supplierId));
+  const query = params.toString();
+  return openPdf(`/purchases/orders/${orderId}/pdf${query ? `?${query}` : ""}`);
 }
 
 /** Bulletin de paie d'un salarié. */

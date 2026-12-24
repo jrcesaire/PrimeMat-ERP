@@ -8,6 +8,7 @@
  * des dotations) est sur `/dashboard/accounting/fixed-assets/[id]`.
  */
 "use client";
+import { FormDialog } from "@/components/ui/form-dialog";
 import { NumberInput } from "@/components/ui/number-input";
 
 import { useState } from "react";
@@ -113,8 +114,7 @@ export default function FixedAssetsPage() {
   const totalCost = assets.reduce((s, a) => s + Number(a.acquisition_cost), 0);
   const totalAccumulated = assets.reduce((s, a) => s + postedAccumulated(a), 0);
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleCreate = async () => {
     setError(null);
     const payload: FixedAssetCreate = {
       code: form.code.trim(),
@@ -165,15 +165,15 @@ export default function FixedAssetsPage() {
         </div>
         <Button
           onClick={() => {
-            setOpenCreate((v) => !v);
+            setOpenCreate(true);
             setError(null);
           }}
         >
-          {openCreate ? "Fermer" : "Nouvelle immobilisation"}
+          Nouvelle immobilisation
         </Button>
       </div>
 
-      {error && (
+      {error && !openCreate && (
         <div
           role="alert"
           className="rounded-control border border-danger/35 bg-danger-soft px-4 py-3 text-body text-danger"
@@ -212,21 +212,21 @@ export default function FixedAssetsPage() {
         </Card>
       </div>
 
-      {openCreate && (
-        <Card className="border border-line">
-          <div className="mb-4 border-b border-line pb-3">
-            <h2 className="font-semibold text-ink">
-              Nouvelle immobilisation
-            </h2>
-            <p className="text-small text-muted">
-              Le plan d&apos;amortissement est généré automatiquement à la
-              création.
-            </p>
-          </div>
-          <form
-            onSubmit={handleCreate}
-            className="grid grid-cols-1 gap-4 md:grid-cols-4"
-          >
+      <FormDialog
+        open={openCreate}
+        onOpenChange={(open) => {
+          setOpenCreate(open);
+          if (!open) setForm(newAssetForm());
+        }}
+        title="Nouvelle immobilisation"
+        description="Le plan d'amortissement est généré automatiquement à la création."
+        size="lg"
+        error={error}
+        pending={createAsset.isPending}
+        submitLabel="Créer l'immobilisation"
+        onSubmit={handleCreate}
+      >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <label htmlFor="accounting-fixed-assets-1" className="mb-1 block text-small text-muted">Code *</label>
               <Input id="accounting-fixed-assets-1"
@@ -236,7 +236,7 @@ export default function FixedAssetsPage() {
                 required
               />
             </div>
-            <div className="md:col-span-2">
+            <div className="sm:col-span-2">
               <label htmlFor="accounting-fixed-assets-2" className="mb-1 block text-small text-muted">
                 Libellé *
               </label>
@@ -408,31 +408,12 @@ export default function FixedAssetsPage() {
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 md:col-span-4">
-              <Button type="submit" disabled={createAsset.isPending}>
-                {createAsset.isPending
-                  ? "Création…"
-                  : "Créer l'immobilisation"}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setOpenCreate(false);
-                  setForm(newAssetForm());
-                }}
-              >
-                Annuler
-              </Button>
-              <span className="text-small text-muted">
-                Les comptes doivent exister dans le plan OHADA (245, 284, 681…).
-                Le dégressif applique le coefficient SYSCOHADA puis bascule en
-                linéaire sur la durée restante.
-              </span>
-            </div>
-          </form>
-        </Card>
-      )}
+        </div>
+        <p className="text-small text-muted">
+          Les comptes doivent exister dans le plan OHADA (245, 284, 681…). Le dégressif
+          applique le coefficient SYSCOHADA puis bascule en linéaire sur la durée restante.
+        </p>
+      </FormDialog>
 
       <Card className="overflow-x-auto p-0">
         <div className="border-b border-line px-4 py-3">

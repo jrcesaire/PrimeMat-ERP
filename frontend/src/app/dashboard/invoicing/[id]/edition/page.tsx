@@ -10,9 +10,10 @@
  */
 "use client";
 
+import { findSocleRow } from "@/lib/socle";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, CheckCircle2, Pencil, Plus, Printer, Save, Trash2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Heading, Pencil, Plus, Printer, Save, Trash2 } from "lucide-react";
 
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,7 @@ import { ClientAutocomplete } from "@/components/crm/client-autocomplete";
 import { ProductPicker } from "@/components/sales/product-picker";
 import { ProductConfigDialog } from "@/components/sales/product-config-dialog";
 import { CutsEditor, type LineState } from "@/components/sales/line-editors";
+import { SectionTitleRow, SectionTotalRow } from "@/components/sales/section-rows";
 import type { AttributeSelection } from "@/components/sales/variant-picker";
 import {
   useInvoice,
@@ -38,6 +40,12 @@ import {
   buildInvoiceLinesPayload,
   splitInvoiceLines,
 } from "@/lib/invoice-lines";
+import {
+  documentSections,
+  insertInSection,
+  removeSectionedLine,
+  sectionStarts,
+} from "@/lib/document-sections";
 import { lineTotals } from "@/lib/sales-lines";
 import { formatCurrency, StatusBadge } from "@/lib/utils";
 import type { Product } from "@/lib/types";
@@ -127,7 +135,7 @@ export default function InvoiceEditPage() {
   const loadedForRef = useRef<number | null>(null);
   const billingTouchedRef = useRef(false);
 
-  const partner = partners.find((p) => p.id === partnerId) ?? null;
+  const partner = findSocleRow(partners, partnerId) ?? null;
   const productOf = (line: LineState): Product | null =>
     products.find((p) => p.id === line.product_id) ?? null;
   const locked = invoice != null && invoice.status !== "draft";
@@ -150,7 +158,13 @@ export default function InvoiceEditPage() {
     // présente comme deux champs, le serveur les reconstruira.
     setGlobalDiscount(footer.discount);
     setShippingAmount(footer.shipping);
-    setLines(footer.goods.map((line) => toLineState(line, products)));
+    const starts = sectionStarts(footer.goods.map((line) => line.section_name));
+    setLines(
+      footer.goods.map((line, index) => ({
+        ...toLineState(line, products),
+        section: starts[index],
+      })),
+    );
   }, [invoice, products]);
 
   // L'adresse suit le client tant qu'elle n'a pas été saisie manuellement.
@@ -166,9 +180,14 @@ export default function InvoiceEditPage() {
     );
 
   const removeLine = (key: number) =>
-    setLines((current) => current.filter((line) => line.key !== key));
+    setLines((current) => removeSectionedLine(current, key));
 
   const addLine = () => setLines((current) => [...current, emptyLine()]);
+
+  const addSection = () =>
+    setLines((current) => [...current, { ...emptyLine(), section: "" }]);
+
+  const sections = documentSections(lines);
 
   /** Produit choisi : mode de vente et prix viennent du catalogue. */
   const handleProductChange = (
@@ -383,6 +402,7 @@ export default function InvoiceEditPage() {
               </label>
               <ClientAutocomplete
                 value={partnerId}
+                selectedLabel={partner?.name}
                 onChange={(value) => {
                   setPartnerId(value);
                   billingTouchedRef.current = false;
@@ -474,118 +494,153 @@ export default function InvoiceEditPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {lines.map((line) => {
-                const product = productOf(line);
-                const totals = lineTotals(line, product);
-                const isBac = line.sell_by_length;
-                return (
-                  <Fragment key={line.key}>
-                    <tr className="align-top">
-                      <td className="px-3 py-2">
-                        <div className="flex items-center gap-2">
-                          <ProductPicker
-                            value={line.product_id}
-                            products={products}
-                            onChange={(productId, picked) =>
-                              handleProductChange(line.key, productId, picked)
-                            }
-                          />
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="h-8 w-8 p-0"
-                            title="Variantes et quantité"
-                            disabled={!product}
-                            onClick={() => setConfigKey(line.key)}
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                        </div>
-                        {line.variant_name && (
-                          <span className="mt-1 inline-block rounded border border-info/35 bg-info-soft px-1.5 text-tiny font-semibold text-info">
-                            {line.variant_name}
-                          </span>
+              {sections.map((section, sectionIndex) => (
+                <Fragment key={section.lines[0].key}>
+                  {section.lines[0].section !== undefined && (
+                    <SectionTitleRow
+                      value={section.lines[0].section}
+                      fallback={section.name ?? ""}
+                      colSpan={7}
+                      onChange={(value) => updateLine(section.lines[0].key, { section: value })}
+                      onRemove={() =>
+                        updateLine(section.lines[0].key, { section: undefined })
+                      }
+                    />
+                  )}
+                  {section.lines.map((line) => {
+                    const product = productOf(line);
+                    const totals = lineTotals(line, product);
+                    const isBac = line.sell_by_length;
+                    return (
+                      <Fragment key={line.key}>
+                        <tr className="align-top">
+                          <td className="px-3 py-2">
+                            <div className="flex items-center gap-2">
+                              <ProductPicker
+                                value={line.product_id}
+                                products={products}
+                                onChange={(productId, picked) =>
+                                  handleProductChange(line.key, productId, picked)
+                                }
+                              />
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="h-8 w-8 p-0"
+                                title="Variantes et quantité"
+                                disabled={!product}
+                                onClick={() => setConfigKey(line.key)}
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                            </div>
+                            {line.variant_name && (
+                              <span className="mt-1 inline-block rounded border border-info/35 bg-info-soft px-1.5 text-tiny font-semibold text-info">
+                                {line.variant_name}
+                              </span>
+                            )}
+                            {line.description &&
+                              line.description !== product?.name && (
+                                <p className="mt-1 text-small text-muted">
+                                  {line.description}
+                                </p>
+                              )}
+                          </td>
+                          <td className="px-2 py-2">
+                            <NumberInput aria-label="Quantité"
+                              min={0}
+                              className="h-8 w-20 text-right"
+                              value={isBac ? totals.totalLength : line.quantity}
+                              onChange={(value) =>
+                                updateLine(line.key, { quantity: value || 0 })
+                              }
+                              disabled={isBac || line.standard_piece}
+                            />
+                          </td>
+                          <td className="px-2 py-2 text-center text-small text-muted">
+                            {isBac
+                              ? "ml"
+                              : line.standard_piece
+                                ? "pièce"
+                                : ((product as unknown as { unit?: string } | null)
+                                    ?.unit ?? "u")}
+                          </td>
+                          <td className="px-2 py-2">
+                            <NumberInput aria-label="Prix unitaire"
+                              min={0}
+                              className="h-8 w-24 text-right"
+                              value={line.unit_price}
+                              onChange={(value) =>
+                                updateLine(line.key, { unit_price: value || 0 })
+                              }
+                            />
+                          </td>
+                          <td className="px-2 py-2">
+                            <NumberInput aria-label="Remise (%)"
+                              min={0}
+                              max={100}
+                              className="h-8 w-16 text-right"
+                              value={line.discount_percent}
+                              onChange={(value) =>
+                                updateLine(line.key, {
+                                  discount_percent: value || 0,
+                                })
+                              }
+                            />
+                          </td>
+                          <td className="px-3 py-2 text-right font-medium tabular-nums text-ink">
+                            {formatCurrency(totals.subtotal)}
+                          </td>
+                          <td className="px-2 py-2 text-right">
+                            <button
+                              type="button"
+                              title="Supprimer la ligne"
+                              onClick={() => removeLine(line.key)}
+                              className="rounded-control p-1.5 text-muted hover:bg-danger-soft hover:text-danger"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </td>
+                        </tr>
+                        {isBac && (
+                          <tr>
+                            <td colSpan={7} className="bg-subtle px-4 py-3">
+                              <CutsEditor
+                                line={line}
+                                onLineChange={(patch) => updateLine(line.key, patch)}
+                              />
+                            </td>
+                          </tr>
                         )}
-                        {line.description &&
-                          line.description !== product?.name && (
-                            <p className="mt-1 text-small text-muted">
-                              {line.description}
-                            </p>
-                          )}
-                      </td>
-                      <td className="px-2 py-2">
-                        <NumberInput aria-label="Quantité"
-                          min={0}
-                          className="h-8 w-20 text-right"
-                          value={isBac ? totals.totalLength : line.quantity}
-                          onChange={(value) =>
-                            updateLine(line.key, { quantity: value || 0 })
-                          }
-                          disabled={isBac || line.standard_piece}
-                        />
-                      </td>
-                      <td className="px-2 py-2 text-center text-small text-muted">
-                        {isBac
-                          ? "ml"
-                          : line.standard_piece
-                            ? "pièce"
-                            : ((product as unknown as { unit?: string } | null)
-                                ?.unit ?? "u")}
-                      </td>
-                      <td className="px-2 py-2">
-                        <NumberInput aria-label="Prix unitaire"
-                          min={0}
-                          className="h-8 w-24 text-right"
-                          value={line.unit_price}
-                          onChange={(value) =>
-                            updateLine(line.key, { unit_price: value || 0 })
-                          }
-                        />
-                      </td>
-                      <td className="px-2 py-2">
-                        <NumberInput aria-label="Remise (%)"
-                          min={0}
-                          max={100}
-                          className="h-8 w-16 text-right"
-                          value={line.discount_percent}
-                          onChange={(value) =>
-                            updateLine(line.key, {
-                              discount_percent: value || 0,
-                            })
-                          }
-                        />
-                      </td>
-                      <td className="px-3 py-2 text-right font-medium tabular-nums text-ink">
-                        {formatCurrency(totals.subtotal)}
-                      </td>
-                      <td className="px-2 py-2 text-right">
-                        <button
-                          type="button"
-                          title="Supprimer la ligne"
-                          onClick={() => removeLine(line.key)}
-                          className="rounded-control p-1.5 text-muted hover:bg-danger-soft hover:text-danger"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </td>
-                    </tr>
-                    {isBac && (
-                      <tr>
-                        <td colSpan={7} className="bg-subtle px-4 py-3">
-                          <CutsEditor
-                            line={line}
-                            onLineChange={(patch) => updateLine(line.key, patch)}
-                          />
-                        </td>
-                      </tr>
-                    )}
-                  </Fragment>
-                );
-              })}
+                      </Fragment>
+                    );
+                  })}
+                  {section.name !== null && (
+                    <SectionTotalRow
+                      name={section.name}
+                      total={section.lines.reduce(
+                        (sum, line) => sum + lineTotals(line, productOf(line)).subtotal,
+                        0,
+                      )}
+                      colSpan={7}
+                      onAddProduct={
+                        sectionIndex < sections.length - 1
+                          ? () =>
+                              setLines((current) =>
+                                insertInSection(
+                                  current, section.lines[0].key, emptyLine(),
+                                ),
+                              )
+                          : undefined
+                      }
+                    />
+                  )}
+                </Fragment>
+              ))}
             </tbody>
           </table>
-          <div className="border-t border-line px-3 py-2">
+          <div className="flex flex-wrap gap-2 border-t border-line px-3 py-2">
             <Button
               type="button"
               variant="outline"
@@ -595,6 +650,16 @@ export default function InvoiceEditPage() {
             >
               <Plus className="h-4 w-4" />
               Ajouter une ligne
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="flex items-center gap-1"
+              onClick={addSection}
+            >
+              <Heading className="h-4 w-4" />
+              Ajouter une section
             </Button>
           </div>
         </Card>

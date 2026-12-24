@@ -1,5 +1,6 @@
 /**
- * Devis / Commande — formulaire plein écran façon Odoo.
+ * Devis / Commande — formulaire façon Odoo, dans une fenêtre au-dessus de la
+ * liste des ventes.
  *
  * - Barre d'actions contextuelle + barre de statut en chevrons
  * - Champs en 2 colonnes (client/adresses | dates/conditions)
@@ -8,7 +9,12 @@
  * - Remise par ligne, remise globale et TVA — totaux HT / TVA / Total
  */
 "use client";
+import { findSocleRow } from "@/lib/socle";
 import { NumberInput } from "@/components/ui/number-input";
+import { confirmCancelQuoteOptions, useConfirm } from "@/components/ui/confirm";
+import { FormDialog } from "@/components/ui/form-dialog";
+
+import SalesPage from "../../page";
 
 import { Suspense, Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -16,7 +22,6 @@ import {
   Plus,
   Trash2,
   Scissors,
-  ArrowLeft,
   Printer,
   CheckCircle2,
   ChevronRight,
@@ -24,6 +29,10 @@ import {
   Send,
   Pencil,
   AlignLeft,
+  Ban,
+  Undo2,
+  Heading,
+  ShoppingCart,
   Save,
   Truck,
 } from "lucide-react";
@@ -37,7 +46,9 @@ import {
 } from "@/hooks/useCRM";
 import {
   useCreateQuote,
+  useCancelQuote,
   useConfirmQuote,
+  useQuoteBackToDraft,
   useOrder,
   useQuoteOrder,
   useQuote,
@@ -48,11 +59,14 @@ import {
   useCreateInvoiceFromQuote,
   useOrderInvoices,
 } from "@/hooks/useOperations";
-import { useCurrentUser } from "@/hooks/useAuth";
+import { useCurrentUser, usePermission } from "@/hooks/useAuth";
+import { useCreateOrderFromQuote, useQuotePurchaseOrder } from "@/hooks/usePurchases";
+import { PurchaseOrderPdfDialog } from "@/components/purchases/purchase-order-pdf-dialog";
 import { useSalespersons } from "@/hooks/useUsers";
 import { ClientAutocomplete } from "@/components/crm/client-autocomplete";
 import { SendDocumentDialog } from "@/components/documents/send-document-dialog";
 import { ProductPicker } from "@/components/sales/product-picker";
+import { SectionTitleRow, SectionTotalRow } from "@/components/sales/section-rows";
 import type { AttributeSelection } from "@/components/sales/variant-picker";
 import { ProductConfigDialog } from "@/components/sales/product-config-dialog";
 import { ShippingDialog } from "@/components/sales/shipping-dialog";
@@ -64,9 +78,16 @@ import {
 import { handleApiError } from "@/lib/api/client";
 import { partnerBillingAddress } from "@/lib/crm-address";
 import { resolveShipping, shippingSummary } from "@/lib/quote-shipping";
+import {
+  documentSections,
+  insertInSection,
+  removeSectionedLine,
+  sectionNames,
+  sectionStarts,
+} from "@/lib/document-sections";
 import { lineTotals } from "@/lib/sales-lines";
-import { formatCurrency, formatNumber } from "@/lib/utils";
-import type { Partner, Product } from "@/lib/types";
+import { formatCurrency, formatNumber, StatusBadge } from "@/lib/utils";
+import type { Partner, Product, PurchaseOrder } from "@/lib/types";
 import {
   CutsEditor,
   type LineState,
@@ -132,9 +153,12 @@ function addOneMonthISO(iso: string): string {
 
 export default function NewQuotePage() {
   return (
-    <Suspense fallback={null}>
-      <NewQuotePageInner />
-    </Suspense>
+    <>
+      <SalesPage />
+      <Suspense fallback={null}>
+        <NewQuotePageInner />
+      </Suspense>
+    </>
   );
 }
 
@@ -147,11 +171,14 @@ function NewQuotePageInner() {
 
   const { data: partners = [] } = usePartners();
   const { data: sites = [] } = useSites();
-  const { data: products = [] } = useProducts();
+  const { data: products = [], isLoading: loadingProducts } = useProducts();
+  const confirm = useConfirm();
   const createQuote = useCreateQuote();
   const updateQuote = useUpdateQuote();
   const updateOrder = useUpdateOrder();
   const confirmQuote = useConfirmQuote();
+  const cancelQuote = useCancelQuote();
+  const quoteBackToDraft = useQuoteBackToDraft();
   const withCreditOverride = useCreditOverride();
   const { data: existingQuote } = useQuote(editId ?? 0);
   const { data: existingOrder } = useOrder(editOrderId ?? 0);
@@ -162,7 +189,18 @@ function NewQuotePageInner() {
   const createInvoice = useCreateInvoiceFromQuote();
 
   const entity = existingQuote ?? existingOrder;
-  const locked = entity?.status === "confirmed";
+  const confirmedDoc = entity?.status === "confirmed";
+  const cancelledDoc = entity?.status === "cancelled";
+  // Un document confirmé ou annulé se lit, mais ne se modifie plus.
+  const locked = confirmedDoc || cancelledDoc;
+
+  // --- Bon de commande fournisseur tiré du devis confirmé ---
+  const can = usePermission();
+  const canPurchase =
+    !editingOrder && !!editId && confirmedDoc && can("purchase_order:edit");
+  const { data: purchaseOrder } = useQuotePurchaseOrder(editId, canPurchase);
+  const createPurchaseOrder = useCreateOrderFromQuote();
+  const [pdfOrder, setPdfOrder] = useState<PurchaseOrder | null>(null);
 
   // --- Parcours de vente : facture liée au devis / à la commande (étape 2) ---
   const linkedInvoice = useMemo(
@@ -207,19 +245,6 @@ function NewQuotePageInner() {
   // Lignes dont le champ de description est déplié.
   const [descOpen, setDescOpen] = useState<Record<number, boolean>>({});
 
-  // Barre de totaux ancrée en bas : sa hauteur varie (retour à la ligne sur les
-  // écrans étroits), donc on la mesure au lieu de la deviner. Le contenu reçoit
-  // exactement cet espace en bas, sinon les dernières lignes passent dessous.
-  const totalsBarRef = useRef<HTMLDivElement | null>(null);
-  const [totalsBarHeight, setTotalsBarHeight] = useState(0);
-  useEffect(() => {
-    const element = totalsBarRef.current;
-    if (!element) return;
-    const observer = new ResizeObserver(() => setTotalsBarHeight(element.offsetHeight));
-    observer.observe(element);
-    setTotalsBarHeight(element.offsetHeight);
-    return () => observer.disconnect();
-  }, []);
   const [activeTab, setActiveTab] = useState<"lines" | "info" | "notes">("lines");
   const [expandedKey, setExpandedKey] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -229,10 +254,10 @@ function NewQuotePageInner() {
   // l'enregistrement automatique (voir payloadSignature plus bas).
   const signatureRef = useRef<() => string>(() => "");
   // Passe à vrai le temps d'un rendu après hydratation d'un devis existant.
-  const justHydratedRef = useRef(false);
+  const [hydration, setHydration] = useState(0);
 
   const partner: Partner | null =
-    partners.find((p) => p.id === partnerId) ?? null;
+    findSocleRow(partners, partnerId) ?? null;
   const productOf = (line: LineState): Product | null =>
     products.find((p) => p.id === line.product_id) ?? null;
   const partnerSites = sites.filter((s) => s.partner_id === partnerId);
@@ -266,8 +291,11 @@ function NewQuotePageInner() {
 
   // --- Pré-remplissage en mode édition (une seule fois par entité) ---
   useEffect(() => {
+    // Sans le catalogue, l'unité et la pièce standard des lignes seraient
+    // fausses, et le document paraîtrait modifié dès son ouverture.
     if (
       !entity ||
+      loadingProducts ||
       loadedForRef.current === `${entity.id}-${editingOrder ? "o" : "q"}`
     )
       return;
@@ -292,8 +320,9 @@ function NewQuotePageInner() {
         (entity as { shipping_included?: boolean | null }).shipping_included
       )
     );
+    const starts = sectionStarts(entity.lines.map((l) => l.section_name));
     setLines(
-      entity.lines.map((l) => {
+      entity.lines.map((l, index) => {
         const product = products.find((p) => p.id === l.product_id) ?? null;
         const cuts = (l.cuts ?? []).map((c, i) => ({
           key: Date.now() + i,
@@ -314,6 +343,7 @@ function NewQuotePageInner() {
           // repart en « attributs non précisés » tant que l'utilisateur ne
           // recoche pas (le libellé et le prix enregistrés, eux, sont conservés).
           variant_value_ids: [],
+          section: starts[index],
           description: l.description ?? "",
           sell_by_length: l.sell_by_length && !isStandardPiece,
           standard_piece: isStandardPiece,
@@ -349,26 +379,22 @@ function NewQuotePageInner() {
     }
     // L'état hydraté devient la référence d'enregistrement : sans cela, la
     // première minute d'enregistrement automatique réécrirait un devis intact.
-    // Le drapeau est consommé par l'effet suivant, une fois l'état appliqué.
-    justHydratedRef.current = true;
-  }, [entity, editingOrder, products]);
+    // Ce compteur change dans le même rendu que les champs ci-dessus.
+    setHydration((n) => n + 1);
+  }, [entity, editingOrder, products, loadingProducts]);
 
   // Prend la signature **après** application de l'état hydraté : au moment où
   // l'effet de chargement s'exécute, le rendu courant porte encore l'ancien
-  // formulaire (vide) — mémoriser sa signature ne protégerait de rien.
-  // Exécution volontaire à chaque rendu ; le drapeau garantit qu'elle n'a lieu
-  // qu'une fois par hydratation (donc aucune boucle de rendu).
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // formulaire (vide), et le document paraîtrait modifié dès son ouverture.
+  // L'utilisateur courant décide de l'envoi du commercial : tant qu'il n'est
+  // pas chargé, l'empreinte n'est pas comparable. On attend son arrivée.
+  const hasCurrentUser = Boolean(currentUser);
   useEffect(() => {
-    if (!justHydratedRef.current) return;
-    // L'utilisateur courant décide de l'envoi du commercial : tant qu'il n'est
-    // pas chargé, l'empreinte n'est pas comparable. On attend son arrivée.
-    if (!currentUser) return;
-    justHydratedRef.current = false;
+    if (hydration === 0 || !hasCurrentUser) return;
     const reference = signatureRef.current();
     lastSavedSignatureRef.current = reference;
     setSavedSignature(reference);
-  });
+  }, [hydration, hasCurrentUser]);
 
   // --- Mutations des lignes ---
   const updateLine = (key: number, patch: Partial<LineState>) =>
@@ -392,7 +418,24 @@ function NewQuotePageInner() {
   };
 
   const removeLine = (key: number) =>
-    setLines((ls) => (ls.length > 1 ? ls.filter((l) => l.key !== key) : ls));
+    setLines((ls) => (ls.length > 1 ? removeSectionedLine(ls, key) : ls));
+
+  /** Nouvelle section en fin de devis, sur la ligne vide s'il y en a une. */
+  const addSection = () => {
+    const last = lines[lines.length - 1];
+    if (last.product_id == null && last.section === undefined) {
+      updateLine(last.key, { section: "" });
+    } else if (hasProductlessLine) {
+      setError(addLineDisabledReason ?? null);
+    } else {
+      setLines((ls) => [...ls, { ...emptyLine(), section: "" }]);
+    }
+  };
+
+  /** Sections, avec leurs lignes : une ligne connaît sa section par sa clé. */
+  const sections = documentSections(lines);
+  const sectionTotal = (section: { lines: LineState[] }) =>
+    section.lines.reduce((sum, l) => sum + lineTotals(l, productOf(l)).subtotal, 0);
 
   const handleProductChange = (
     key: number,
@@ -469,8 +512,9 @@ function NewQuotePageInner() {
   const grandTotal = base + taxAmount + shipping;
 
   // --- Enregistrement ---
-  const buildPayloadLines = () =>
-    lines
+  const buildPayloadLines = () => {
+    const names = sectionNames(lines);
+    return lines
       .filter(
         (l): l is LineState & { product_id: number } => l.product_id != null
       )
@@ -485,6 +529,7 @@ function NewQuotePageInner() {
             product_id: l.product_id,
             variant_id: l.variant_id,
             variant_value_ids: l.variant_value_ids ?? [],
+            section_name: names.get(l.key) ?? null,
             description: l.description?.trim() || undefined,
             quantity: 1,
             unit: "ml",
@@ -501,6 +546,7 @@ function NewQuotePageInner() {
           product_id: l.product_id,
           variant_id: l.variant_id,
           variant_value_ids: l.variant_value_ids ?? [],
+          section_name: names.get(l.key) ?? null,
           description: l.description?.trim() || undefined,
           ...(editingOrder
             ? { quantity_ordered: totalLen }
@@ -511,6 +557,7 @@ function NewQuotePageInner() {
           discount_percent: l.discount_percent,
         };
       });
+  };
 
   // --- Enregistrement (manuel et automatique) ---------------------------
   // L'enregistrement n'imprime ni ne télécharge rien : il écrit le devis et
@@ -535,7 +582,9 @@ function NewQuotePageInner() {
     JSON.stringify({
       partnerId,
       siteId,
-      billingAddress,
+      // L'adresse reprise du client arrive après le chargement : tant qu'elle
+      // n'a pas été saisie, elle ne rend pas le document « modifié ».
+      billingAddress: billingTouchedRef.current ? billingAddress : null,
       quoteDate,
       validUntil,
       notes,
@@ -704,6 +753,60 @@ function NewQuotePageInner() {
     }
   };
 
+  /** Crée le bon (tous les produits du devis), puis propose d'en éditer le PDF. */
+  const handlePurchaseOrder = async () => {
+    if (purchaseOrder) return setPdfOrder(purchaseOrder);
+    if (!editId) return;
+    setError(null);
+    try {
+      const order = await createPurchaseOrder.mutateAsync(editId);
+      setJustSaved(`Bon de commande ${order.number} créé et ajouté aux achats`);
+      setPdfOrder(order);
+    } catch (err: unknown) {
+      setError(describeError(err, "Erreur lors de la création du bon de commande."));
+    }
+  };
+
+  const handleCancelQuote = async () => {
+    if (!editId || !entity) return;
+    const { confirmed } = await confirm(confirmCancelQuoteOptions(entity.reference));
+    if (!confirmed) return;
+    setError(null);
+    setJustSaved(null);
+    try {
+      await cancelQuote.mutateAsync(editId);
+      setJustSaved("Devis annulé — quantités réservées libérées");
+    } catch (err: unknown) {
+      setError(describeError(err, "Erreur lors de l'annulation du devis."));
+    }
+  };
+
+  const handleBackToDraft = async () => {
+    if (!editId) return;
+    setError(null);
+    setJustSaved(null);
+    try {
+      await quoteBackToDraft.mutateAsync(editId);
+      setJustSaved("Devis remis en préparation : il est de nouveau modifiable");
+    } catch (err: unknown) {
+      setError(describeError(err, "Erreur lors de la remise en devis."));
+    }
+  };
+
+  const closeEditor = async () => {
+    if (isDirty && !locked) {
+      const { confirmed } = await confirm({
+        title: "Fermer sans enregistrer ?",
+        description: "Les dernières modifications de ce document seront perdues.",
+        confirmLabel: "Fermer sans enregistrer",
+        cancelLabel: "Continuer la saisie",
+        tone: "warning",
+      });
+      if (!confirmed) return;
+    }
+    router.push(editingOrder ? "/dashboard/sales/orders" : "/dashboard/sales");
+  };
+
   const handlePrint = () => {
     if (editId)
       printQuote(editId).catch(() =>
@@ -723,27 +826,25 @@ function NewQuotePageInner() {
   const timelineSteps = editingOrder
     ? ["Brouillon", "Confirmée", "Facturée"]
     : ["Brouillon", "Confirmé", "Facturé"];
-  const currentStep = linkedInvoice ? timelineSteps.length : locked ? 2 : 1;
+  const currentStep = linkedInvoice ? timelineSteps.length : confirmedDoc ? 2 : 1;
 
   return (
-    <div
-      className="mx-auto max-w-6xl space-y-5"
-      // Réserve la hauteur exacte de la barre fixe : le contenu défile
-      // jusqu'à son bord supérieur, jamais dessous.
-      style={{ paddingBottom: totalsBarHeight ? totalsBarHeight + 24 : 120 }}
+    <FormDialog
+      open
+      onOpenChange={(open) => !open && void closeEditor()}
+      title={title}
+      description={
+        entity
+          ? `${editingOrder ? "Commande client" : "Devis client"} · créé le ${new Date(
+              entity.created_at,
+            ).toLocaleString("fr-FR")} par ${salespersonLabel}`
+          : "Choisissez le client, puis les articles."
+      }
+      size="full"
+      error={error}
     >
       {/* Barre d'actions (façon Odoo) */}
       <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="flex items-center gap-1"
-          onClick={() => router.push("/dashboard/sales")}
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Retour
-        </Button>
-        <div className="mx-1 h-6 w-px bg-subtle" />
         {!locked && (
           <Button
             onClick={() => void handleSave()}
@@ -766,7 +867,7 @@ function NewQuotePageInner() {
             Confirmer
           </Button>
         )}
-        {!editingOrder && editId && locked && !linkedInvoice && (
+        {!editingOrder && editId && confirmedDoc && !linkedInvoice && (
           <Button
             variant="outline"
             className="flex items-center gap-2"
@@ -776,6 +877,24 @@ function NewQuotePageInner() {
             <ReceiptText className="h-4 w-4 text-success" />
             {createInvoice.isPending ? "Facturation…" : "Créer facture"}
           </Button>
+        )}
+        {canPurchase && purchaseOrder !== undefined && (
+          <Button
+            variant="outline"
+            className="flex items-center gap-2"
+            onClick={() => void handlePurchaseOrder()}
+            disabled={createPurchaseOrder.isPending}
+          >
+            <ShoppingCart className="h-4 w-4" />
+            {createPurchaseOrder.isPending
+              ? "Création…"
+              : purchaseOrder
+                ? `Bon de commande ${purchaseOrder.number}`
+                : "Créer un bon de commande"}
+          </Button>
+        )}
+        {pdfOrder && (
+          <PurchaseOrderPdfDialog order={pdfOrder} onClose={() => setPdfOrder(null)} />
         )}
         {linkedInvoice && (
           <Button
@@ -821,6 +940,29 @@ function NewQuotePageInner() {
           />
         )}
 
+        {!editingOrder && editId && confirmedDoc && !linkedInvoice && can("quote:edit") && (
+          <Button
+            variant="outline"
+            className="flex items-center gap-2 text-danger"
+            onClick={() => void handleCancelQuote()}
+            disabled={cancelQuote.isPending}
+          >
+            <Ban className="h-4 w-4" />
+            Annuler
+          </Button>
+        )}
+        {!editingOrder && editId && cancelledDoc && can("quote:edit") && (
+          <Button
+            className="flex items-center gap-2"
+            onClick={() => void handleBackToDraft()}
+            disabled={quoteBackToDraft.isPending}
+          >
+            <Undo2 className="h-4 w-4" />
+            Remettre en devis
+          </Button>
+        )}
+        {cancelledDoc && <StatusBadge status="cancelled" />}
+
         {/* Barre de statut — chevrons du workflow */}
         <div className="ml-auto flex items-center overflow-hidden rounded-control border border-line">
           {timelineSteps.map((step, i) => {
@@ -848,23 +990,6 @@ function NewQuotePageInner() {
         </div>
       </div>
 
-      {/* Titre du document */}
-      <div>
-        <h1 className="text-page font-semibold leading-tight text-ink">{title}</h1>
-        {entity && (
-          <p className="mt-0.5 text-body text-muted">
-            {editingOrder ? "Commande client" : "Devis client"} · créé le{" "}
-            {new Date(entity.created_at).toLocaleString("fr-FR")} par{" "}
-            <span className="font-medium text-ink">{salespersonLabel}</span>
-          </p>
-        )}
-      </div>
-
-      {error && (
-        <div className="rounded-control border border-danger/35 bg-danger-soft px-4 py-2 text-body text-danger">
-          {error}
-        </div>
-      )}
       {justSaved && (
         <div className="rounded-control border border-success/35 bg-success-soft px-4 py-2 text-body text-success">
           {justSaved}
@@ -882,6 +1007,7 @@ function NewQuotePageInner() {
               </label>
               <ClientAutocomplete
                 value={partnerId}
+                selectedLabel={partner?.name}
                 onChange={(v) => {
                   setPartnerId(v);
                   setSiteId(null);
@@ -1008,9 +1134,10 @@ function NewQuotePageInner() {
             )}
           </div>
         </Card>
+      </fieldset>
 
-        {/* Onglets */}
-        <div className="flex gap-1 border-b border-line">
+      {/* Onglets : hors du formulaire verrouillé, pour rester consultables */}
+      <div className="flex gap-1 border-b border-line">
           {(
             [
               ["lines", "Lignes de commande"],
@@ -1020,6 +1147,8 @@ function NewQuotePageInner() {
           ).map(([key, label]) => (
             <button
               key={key}
+              type="button"
+              aria-pressed={activeTab === key}
               onClick={() => setActiveTab(key)}
               className={`-mb-px border-b-2 px-4 py-2 text-body font-medium transition-colors ${
                 activeTab === key
@@ -1030,8 +1159,9 @@ function NewQuotePageInner() {
               {label}
             </button>
           ))}
-        </div>
+      </div>
 
+      <fieldset disabled={locked} className="space-y-5">
         {activeTab === "lines" && (
           <Card className="overflow-hidden p-0">
             <table className="w-full text-body">
@@ -1043,258 +1173,308 @@ function NewQuotePageInner() {
                   <th className="px-3 py-2.5 w-28 text-right">P.U.</th>
                   <th className="px-3 py-2.5 w-20 text-right">Rem.%</th>
                   <th className="px-3 py-2.5 w-32 text-right">Montant</th>
-                  <th className="px-2 py-2.5 w-10"></th>
+                  <th className="px-2 py-2.5 w-10"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
-                {lines.map((line) => {
-                  const product = productOf(line);
-                  const totals = lineTotals(line, product);
-                  const isBac =
-                    product?.sale_mode === "length" ||
-                    (product?.sale_mode === "dual" &&
-                      !line.standard_piece &&
-                      line.sell_by_length);
-                  const isDual = product?.sale_mode === "dual";
-                  const expanded = expandedKey === line.key;
-                  return (
-                    <Fragment key={line.key}>
-                      {/* Ligne principale */}
-                      <tr className="border-b border-line">
-                        <td className="px-3 py-2">
-                          <div className="flex items-start gap-2">
-                            <div className="min-w-0 flex-1">
-                              <ProductPicker
-                                value={line.product_id}
-                                products={products}
-                                onChange={(productId, product) =>
-                                  handleProductChange(line.key, productId, product)
-                                }
-                              />
-                              {line.variant_name && (
-                                <p className="mt-0.5 truncate text-tiny text-muted">
-                                  {line.variant_name}
-                                </p>
-                              )}
-                            </div>
-                            {/* Champ 1 : configuration des attributs (modale) */}
-                            <button
-                              type="button"
-                              aria-label="Configurer le produit"
-                              title="Configurer le produit (attributs, quantité)"
-                              disabled={!product}
-                              onClick={() => setConfigKey(line.key)}
-                              className="mt-1 rounded p-1.5 text-muted hover:bg-subtle hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                            {/* Champ 2 : description de la ligne */}
-                            <button
-                              type="button"
-                              aria-label="Ajouter une description"
-                              title="Ajouter une description"
-                              onClick={() =>
-                                setDescOpen((prev) => ({
-                                  ...prev,
-                                  [line.key]: !prev[line.key],
-                                }))
-                              }
-                              className="mt-1 rounded p-1.5 text-muted hover:bg-subtle hover:text-ink"
-                            >
-                              <AlignLeft className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                          {descOpen[line.key] && (
-                            <Input aria-label="Ajouter une description (reprise sur le devis et la facture)"
-                              className="mt-1 h-8 text-small"
-                              placeholder="Ajouter une description (reprise sur le devis et la facture)"
-                              value={line.description}
-                              onChange={(event) =>
-                                updateLine(line.key, { description: event.target.value })
-                              }
-                            />
-                          )}
-                        </td>
-                        <td className="px-3 py-2">
-                          {isBac ? (
-                            <span
-                              className="block text-right font-medium text-muted"
-                              title="Longueur totale (somme des coupes)"
-                            >
-                              {formatNumber(totals.totalLength, 2)}
-                            </span>
-                          ) : (
-                            <NumberInput aria-label="Quantité"
-                              min={0}
-                              className="h-8 text-right"
-                              value={line.quantity}
-                              onChange={(v) => updateLine(line.key, {
-                                  quantity: v,
-                                })
-                              }
-                            />
-                          )}
-                        </td>
-                        <td className="px-3 py-2 text-small text-muted">
-                          {isBac
-                            ? "ml"
-                            : line.standard_piece
-                              ? `pièce${product?.unit_length ? ` de ${formatNumber(product.unit_length, 2)} m` : ""}`
-                              : (product as unknown as { unit?: string } | null)?.unit ?? "u"}
-                        </td>
-                        <td className="px-3 py-2">
-                          <NumberInput aria-label="Prix unitaire"
-                            min={0}
-                            className="h-8 text-right"
-                            value={line.unit_price}
-                            onChange={(v) => updateLine(line.key, {
-                                unit_price: v,
-                              })
-                            }
-                          />
-                        </td>
-                        <td className="px-3 py-2">
-                          <NumberInput aria-label="Remise (%)"
-                            min={0}
-                            max={100}
-                            className="h-8 text-right"
-                            value={line.discount_percent}
-                            onChange={(v) => updateLine(line.key, {
-                                discount_percent: v,
-                              })
-                            }
-                          />
-                        </td>
-                        <td className="px-3 py-2 text-right font-semibold text-ink">
-                          {formatCurrency(totals.subtotal)}
-                        </td>
-                        <td className="px-2 py-2 text-center">
-                          <button
-                            onClick={() => removeLine(line.key)}
-                            title="Supprimer la ligne"
-                            aria-label="Supprimer la ligne"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-control text-muted hover:bg-danger-soft hover:text-danger"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </td>
-                      </tr>
-                      {/* Sous-ligne : détail des coupes BAC */}
-                      {isBac && (
-                        <tr
-                          key={`${line.key}-sub`}
-                          className="border-b border-line bg-subtle/60"
-                        >
-                          <td colSpan={7} className="px-3 py-1.5">
-                            <div className="flex items-center gap-3">
-                              <Scissors className="h-3.5 w-3.5 shrink-0 text-faint" />
-                              <span className="flex-1 text-small italic text-muted">
-                                {line.cuts.filter((c) => Number(c.length) > 0)
-                                  .length > 0
-                                  ? line.cuts
-                                      .filter((c) => Number(c.length) > 0)
-                                      .map(
-                                        (c) =>
-                                          `${formatNumber(c.quantity, 0)} feuille(s) de ${formatNumber(c.length, 2)} m`
-                                      )
-                                      .join(", ")
-                                  : "Aucune coupe définie"}
-                              </span>
-                              <button
-                                onClick={() =>
-                                  setExpandedKey(expanded ? null : line.key)
-                                }
-                                className="text-small font-medium text-primary hover:underline"
-                              >
-                                {expanded ? "Masquer" : "✂ Modifier les coupes"}
-                              </button>
-                            </div>
-                            {expanded && (
-                              <div className="mt-2 rounded-control border border-line bg-surface p-3">
-                                <CutsEditor
-                                  line={line}
-                                  onLineChange={(patch) =>
-                                    updateLine(line.key, patch)
+                {sections.map((section, sectionIndex) => (
+                  <Fragment key={section.lines[0].key}>
+                    {section.lines[0].section !== undefined && (
+                      <SectionTitleRow
+                        value={section.lines[0].section}
+                        fallback={section.name ?? ""}
+                        colSpan={7}
+                        onChange={(value) => updateLine(section.lines[0].key, { section: value })}
+                        onRemove={() => updateLine(section.lines[0].key, { section: undefined })}
+                      />
+                    )}
+                    {section.lines.map((line) => {
+                      const product = productOf(line);
+                      const totals = lineTotals(line, product);
+                      const isBac =
+                        product?.sale_mode === "length" ||
+                        (product?.sale_mode === "dual" &&
+                          !line.standard_piece &&
+                          line.sell_by_length);
+                      const isDual = product?.sale_mode === "dual";
+                      const expanded = expandedKey === line.key;
+                      return (
+                        <Fragment key={line.key}>
+                          {/* Ligne principale */}
+                          <tr className="border-b border-line">
+                            <td className="px-3 py-2">
+                              <div className="flex items-start gap-2">
+                                <div className="min-w-0 flex-1">
+                                  <ProductPicker
+                                    value={line.product_id}
+                                    products={products}
+                                    onChange={(productId, product) =>
+                                      handleProductChange(line.key, productId, product)
+                                    }
+                                  />
+                                  {line.variant_name && (
+                                    <p className="mt-0.5 truncate text-tiny text-muted">
+                                      {line.variant_name}
+                                    </p>
+                                  )}
+                                </div>
+                                {/* Champ 1 : configuration des attributs (modale) */}
+                                <button
+                                  type="button"
+                                  aria-label="Configurer le produit"
+                                  title="Configurer le produit (attributs, quantité)"
+                                  disabled={!product}
+                                  onClick={() => setConfigKey(line.key)}
+                                  className="mt-1 rounded p-1.5 text-muted hover:bg-subtle hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </button>
+                                {/* Champ 2 : description de la ligne */}
+                                <button
+                                  type="button"
+                                  aria-label="Ajouter une description"
+                                  title="Ajouter une description"
+                                  onClick={() =>
+                                    setDescOpen((prev) => ({
+                                      ...prev,
+                                      [line.key]: !prev[line.key],
+                                    }))
+                                  }
+                                  className="mt-1 rounded p-1.5 text-muted hover:bg-subtle hover:text-ink"
+                                >
+                                  <AlignLeft className="h-3.5 w-3.5" />
+                                </button>
+                                {line.section === undefined && (
+                                  <button
+                                    type="button"
+                                    aria-label="Commencer une section à cette ligne"
+                                    title="Commencer une section à cette ligne"
+                                    onClick={() => updateLine(line.key, { section: "" })}
+                                    className="mt-1 rounded p-1.5 text-muted hover:bg-subtle hover:text-ink"
+                                  >
+                                    <Heading className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                              {descOpen[line.key] && (
+                                <Input aria-label="Ajouter une description (reprise sur le devis et la facture)"
+                                  className="mt-1 h-8 text-small"
+                                  placeholder="Ajouter une description (reprise sur le devis et la facture)"
+                                  value={line.description}
+                                  onChange={(event) =>
+                                    updateLine(line.key, { description: event.target.value })
                                   }
                                 />
-                              </div>
-                            )}
-                          </td>
-                        </tr>
-                      )}
-                      {/* Sous-ligne : choix de mode pour les produits dual */}
-                      {isDual && !line.standard_piece && !isBac && (
-                        <tr
-                          key={`${line.key}-dual`}
-                          className="border-b border-line bg-subtle/60"
-                        >
-                          <td colSpan={7} className="px-3 py-1.5">
-                            <div className="flex items-center gap-2">
-                              <span className="text-small text-muted">
-                                Mode de vente :
-                              </span>
-                              <button
-                                onClick={() =>
-                                  updateLine(line.key, {
-                                    standard_piece: true,
-                                    sell_by_length: false,
+                              )}
+                            </td>
+                            <td className="px-3 py-2">
+                              {isBac ? (
+                                <span
+                                  className="block text-right font-medium text-muted"
+                                  title="Longueur totale (somme des coupes)"
+                                >
+                                  {formatNumber(totals.totalLength, 2)}
+                                </span>
+                              ) : (
+                                <NumberInput aria-label="Quantité"
+                                  min={0}
+                                  className="h-8 text-right"
+                                  value={line.quantity}
+                                  onChange={(v) => updateLine(line.key, {
+                                      quantity: v,
+                                    })
+                                  }
+                                />
+                              )}
+                            </td>
+                            <td className="px-3 py-2 text-small text-muted">
+                              {isBac
+                                ? "ml"
+                                : line.standard_piece
+                                  ? `pièce${product?.unit_length ? ` de ${formatNumber(product.unit_length, 2)} m` : ""}`
+                                  : (product as unknown as { unit?: string } | null)?.unit ?? "u"}
+                            </td>
+                            <td className="px-3 py-2">
+                              <NumberInput aria-label="Prix unitaire"
+                                min={0}
+                                className="h-8 text-right"
+                                value={line.unit_price}
+                                onChange={(v) => updateLine(line.key, {
+                                    unit_price: v,
                                   })
                                 }
-                                className="rounded-control border border-line bg-surface px-2.5 py-1 text-small font-medium text-muted hover:bg-subtle"
-                              >
-                                À la pièce standard
-                              </button>
-                              <button
-                                onClick={() =>
-                                  updateLine(line.key, {
-                                    sell_by_length: true,
-                                    standard_piece: false,
+                              />
+                            </td>
+                            <td className="px-3 py-2">
+                              <NumberInput aria-label="Remise (%)"
+                                min={0}
+                                max={100}
+                                className="h-8 text-right"
+                                value={line.discount_percent}
+                                onChange={(v) => updateLine(line.key, {
+                                    discount_percent: v,
                                   })
                                 }
-                                className="rounded-control border border-line bg-surface px-2.5 py-1 text-small font-medium text-muted hover:bg-subtle"
+                              />
+                            </td>
+                            <td className="px-3 py-2 text-right font-semibold text-ink">
+                              {formatCurrency(totals.subtotal)}
+                            </td>
+                            <td className="px-2 py-2 text-center">
+                              <button
+                                onClick={() => removeLine(line.key)}
+                                title="Supprimer la ligne"
+                                aria-label="Supprimer la ligne"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-control text-muted hover:bg-danger-soft hover:text-danger"
                               >
-                                Au mètre (coupes)
+                                <Trash2 className="h-4 w-4" />
                               </button>
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                      {/* Sous-ligne : rappel prorata pièce standard */}
-                      {isDual && line.standard_piece && (
-                        <tr
-                          key={`${line.key}-std`}
-                          className="border-b border-line bg-subtle/60"
-                        >
-                          <td
-                            colSpan={7}
-                            className="px-3 py-1.5 text-small italic text-muted"
-                          >
-                            Pièce standard de{" "}
-                            {formatNumber(product?.unit_length ?? 0, 2)} m —
-                            facturée au prorata du mètre linéaire (
-                            {formatNumber(line.quantity, 0)} ×{" "}
-                            {formatNumber(product?.unit_length ?? 0, 2)} m ×{" "}
-                            {formatCurrency(line.unit_price)}/ml).
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
-                  );
-                })}
+                            </td>
+                          </tr>
+                          {/* Sous-ligne : détail des coupes BAC */}
+                          {isBac && (
+                            <tr
+                              key={`${line.key}-sub`}
+                              className="border-b border-line bg-subtle/60"
+                            >
+                              <td colSpan={7} className="px-3 py-1.5">
+                                <div className="flex items-center gap-3">
+                                  <Scissors className="h-3.5 w-3.5 shrink-0 text-faint" />
+                                  <span className="flex-1 text-small italic text-muted">
+                                    {line.cuts.filter((c) => Number(c.length) > 0)
+                                      .length > 0
+                                      ? line.cuts
+                                          .filter((c) => Number(c.length) > 0)
+                                          .map(
+                                            (c) =>
+                                              `${formatNumber(c.quantity, 0)} feuille(s) de ${formatNumber(c.length, 2)} m`
+                                          )
+                                          .join(", ")
+                                      : "Aucune coupe définie"}
+                                  </span>
+                                  <button
+                                    onClick={() =>
+                                      setExpandedKey(expanded ? null : line.key)
+                                    }
+                                    className="text-small font-medium text-primary hover:underline"
+                                  >
+                                    {expanded ? "Masquer" : "✂ Modifier les coupes"}
+                                  </button>
+                                </div>
+                                {expanded && (
+                                  <div className="mt-2 rounded-control border border-line bg-surface p-3">
+                                    <CutsEditor
+                                      line={line}
+                                      onLineChange={(patch) =>
+                                        updateLine(line.key, patch)
+                                      }
+                                    />
+                                  </div>
+                                )}
+                              </td>
+                            </tr>
+                          )}
+                          {/* Sous-ligne : choix de mode pour les produits dual */}
+                          {isDual && !line.standard_piece && !isBac && (
+                            <tr
+                              key={`${line.key}-dual`}
+                              className="border-b border-line bg-subtle/60"
+                            >
+                              <td colSpan={7} className="px-3 py-1.5">
+                                <div className="flex items-center gap-2">
+                                  <span className="text-small text-muted">
+                                    Mode de vente :
+                                  </span>
+                                  <button
+                                    onClick={() =>
+                                      updateLine(line.key, {
+                                        standard_piece: true,
+                                        sell_by_length: false,
+                                      })
+                                    }
+                                    className="rounded-control border border-line bg-surface px-2.5 py-1 text-small font-medium text-muted hover:bg-subtle"
+                                  >
+                                    À la pièce standard
+                                  </button>
+                                  <button
+                                    onClick={() =>
+                                      updateLine(line.key, {
+                                        sell_by_length: true,
+                                        standard_piece: false,
+                                      })
+                                    }
+                                    className="rounded-control border border-line bg-surface px-2.5 py-1 text-small font-medium text-muted hover:bg-subtle"
+                                  >
+                                    Au mètre (coupes)
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                          {/* Sous-ligne : rappel prorata pièce standard */}
+                          {isDual && line.standard_piece && (
+                            <tr
+                              key={`${line.key}-std`}
+                              className="border-b border-line bg-subtle/60"
+                            >
+                              <td
+                                colSpan={7}
+                                className="px-3 py-1.5 text-small italic text-muted"
+                              >
+                                Pièce standard de{" "}
+                                {formatNumber(product?.unit_length ?? 0, 2)} m —
+                                facturée au prorata du mètre linéaire (
+                                {formatNumber(line.quantity, 0)} ×{" "}
+                                {formatNumber(product?.unit_length ?? 0, 2)} m ×{" "}
+                                {formatCurrency(line.unit_price)}/ml).
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      );
+                    })}
+                    {section.name !== null && (
+                      <SectionTotalRow
+                        name={section.name}
+                        total={sectionTotal(section)}
+                        colSpan={7}
+                        addDisabled={hasProductlessLine}
+                        onAddProduct={
+                          sectionIndex < sections.length - 1
+                            ? () =>
+                                setLines((ls) =>
+                                  insertInSection(ls, section.lines[0].key, emptyLine()),
+                                )
+                            : undefined
+                        }
+                      />
+                    )}
+                  </Fragment>
+                ))}
               </tbody>
             </table>
             <div className="border-t border-line px-3 py-2">
-              <button
-                type="button"
-                onClick={addLine}
-                disabled={hasProductlessLine}
-                title={addLineDisabledReason}
-                aria-disabled={hasProductlessLine}
-                className="flex items-center gap-1 text-body font-medium text-primary hover:underline disabled:cursor-not-allowed disabled:text-faint disabled:no-underline"
-              >
-                <Plus className="h-4 w-4" />
-                Ajouter un produit
-              </button>
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+                <button
+                  type="button"
+                  onClick={addLine}
+                  disabled={hasProductlessLine}
+                  title={addLineDisabledReason}
+                  aria-disabled={hasProductlessLine}
+                  className="flex min-h-6 items-center gap-1 text-body font-medium text-primary hover:underline disabled:cursor-not-allowed disabled:text-faint disabled:no-underline"
+                >
+                  <Plus className="h-4 w-4" />
+                  Ajouter un produit
+                </button>
+                <button
+                  type="button"
+                  onClick={addSection}
+                  className="flex min-h-6 items-center gap-1 text-body font-medium text-primary hover:underline disabled:cursor-not-allowed disabled:text-faint disabled:no-underline"
+                >
+                  <Heading className="h-4 w-4" />
+                  Ajouter une section
+                </button>
+              </div>
               {hasProductlessLine && (
                 <p className="mt-1 text-small text-muted">
                   {addLineDisabledReason}
@@ -1374,11 +1554,8 @@ function NewQuotePageInner() {
         )}
       </fieldset>
 
-      {/* Barre des totaux — ancrée en bas, sur toute la largeur de l'écran.
-          (Le décalage `md:left-64` hérité d'un ancien layout avec barre
-          latérale fixe laissait un trou de 256 px à gauche : la page n'a plus
-          de colonne latérale — elle est dans l'en-tête.) */}
-      <div ref={totalsBarRef} className="fixed inset-x-0 bottom-0 z-30">
+      {/* Barre des totaux — collée au bas de la fenêtre pendant le défilement. */}
+      <div className="sticky -bottom-5 z-30 -mx-6 -mb-5 mt-auto">
         <Card className="rounded-none border-x-0 border-b-0 border-t border-line p-0 shadow-[0_-6px_16px_rgba(15,23,42,0.08)]">
           <div className="mx-auto flex w-full flex-wrap items-center justify-center gap-x-6 gap-y-2 px-6 py-3">
           <div className="text-body">
@@ -1423,7 +1600,7 @@ function NewQuotePageInner() {
               editOrderId
                 ? "Les frais d'expédition sont saisis sur le devis d'origine."
                 : locked
-                  ? "Devis confirmé : l'expédition n'est plus modifiable."
+                  ? "Devis confirmé ou annulé : l'expédition n'est pas modifiable."
                   : "Expédition incluse (port offert) ou montant forfaitaire ajouté après la remise globale."
             }
           >
@@ -1471,6 +1648,6 @@ function NewQuotePageInner() {
           setShippingOpen(false);
         }}
       />
-    </div>
+    </FormDialog>
   );
 }

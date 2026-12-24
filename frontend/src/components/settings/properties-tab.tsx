@@ -7,6 +7,7 @@
  */
 "use client";
 
+import { FormDialog } from "@/components/ui/form-dialog";
 import { useState } from "react";
 import { Plus, X, Check } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -151,7 +152,7 @@ export function PropertiesTab() {
           <Button
             onClick={() => {
               resetForm();
-              setShowForm(!showForm);
+              setShowForm(true);
               setError(null);
             }}
           >
@@ -160,19 +161,26 @@ export function PropertiesTab() {
         )}
       </div>
 
-      {error && (
+      {error && !showForm && (
         <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>
       )}
 
-      {showForm && canCreate && (
-        <Card className="space-y-3 p-4">
+      <FormDialog
+        open={showForm}
+        onOpenChange={setShowForm}
+        title="Nouvelle propriété"
+        description="Elle pourra être proposée à tous les produits."
+        error={error}
+        pending={createProperty.isPending}
+        submitLabel="Créer la propriété"
+        onSubmit={handleCreate}
+      >
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="settings-properties-tab-1" className="mb-1 block text-body font-medium text-muted">Nom *</label>
               <Input id="settings-properties-tab-1"
                 value={name}
                 onChange={(event) => setName(event.target.value)}
-                onKeyDown={(event) => event.key === "Enter" && handleCreate()}
                 placeholder="Ex : Couleur"
               />
             </div>
@@ -183,27 +191,12 @@ export function PropertiesTab() {
               <Input id="settings-properties-tab-2"
                 value={valuesText}
                 onChange={(event) => setValuesText(event.target.value)}
-                onKeyDown={(event) => event.key === "Enter" && handleCreate()}
                 placeholder="Rouge, Vert, Bleu"
               />
             </div>
           </div>
-          <div className="flex justify-end gap-2">
-            <Button
-              variant="outline"
-              onClick={() => {
-                resetForm();
-                setError(null);
-              }}
-            >
-              Annuler
-            </Button>
-            <Button onClick={handleCreate} disabled={createProperty.isPending}>
-              {createProperty.isPending ? "Création…" : "Créer la propriété"}
-            </Button>
-          </div>
-        </Card>
-      )}
+      </FormDialog>
+
       <Card className="overflow-x-auto p-0">
         {isLoading ? (
           <RowsSkeleton />

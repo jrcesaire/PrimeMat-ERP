@@ -11,6 +11,7 @@
  */
 "use client";
 
+import { FormDialog } from "@/components/ui/form-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -27,14 +28,12 @@ import {
   PowerOff,
   ShieldCheck,
   Trash2,
-  UserRound,
   Users,
-  X,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { apiClient } from "@/lib/api/client";
+import { apiClient, handleApiError } from "@/lib/api/client";
 import { COMPANY_KEY, useCurrentCompany, useCurrentUser } from "@/hooks/useAuth";
 import { useModules, useModuleActions } from "@/hooks/useModules";
 import type { Company, ModuleInfo } from "@/lib/types";
@@ -822,16 +821,16 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
         <div className="space-y-8">
           {/* Création d'un compte : masquée par défaut — la liste des comptes
               est l'écran d'entrée, le formulaire s'ouvre via « Nouvel utilisateur ». */}
-          {showCreateForm && (
-            <Card className="p-6">
-              <h2 className="mb-1 flex items-center gap-2 text-title font-semibold">
-                <UserRound className="h-5 w-5 text-info" />
-                Nouvel utilisateur
-              </h2>
-              <p className="mb-4 text-body text-muted">
-                Crée un compte avec un niveau d'autorisation précis (rôle).
-              </p>
-
+          <FormDialog
+            open={showCreateForm}
+            onOpenChange={setShowCreateForm}
+            title="Nouvel utilisateur"
+            description="Crée un compte avec un niveau d'autorisation précis (rôle)."
+            error={error}
+            pending={createUser.isPending}
+            submitLabel="Créer le compte"
+            onSubmit={() => createUser.mutateAsync().catch((e) => setError(handleApiError(e).message))}
+          >
               <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
                 <div>
                   <label htmlFor="settings-settings-screen-16" className="mb-1 block text-body font-medium text-muted">Email</label>
@@ -892,22 +891,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                 </div>
               </div>
 
-              {error && <p className="mt-3 text-body text-danger">{error}</p>}
-
-              <div className="mt-4 flex items-center gap-3">
-                <Button
-                  onClick={() => createUser.mutateAsync().catch((e) => setError(e.message))}
-                  disabled={createUser.isPending}
-                >
-                  {createUser.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                  Créer le compte
-                </Button>
-                <Button variant="ghost" onClick={() => setShowCreateForm(false)}>
-                  Annuler
-                </Button>
-              </div>
-            </Card>
-          )}
+          </FormDialog>
 
           {/* Liste des comptes */}
           <Card className="p-6">
@@ -916,8 +900,11 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                 <Users className="h-5 w-5 text-info" />
                 Comptes existants
               </h2>
-              {canCreateUsers && !showCreateForm && (
-                <Button size="sm" onClick={() => setShowCreateForm(true)}>
+              {canCreateUsers && (
+                <Button size="sm" onClick={() => {
+                  setError("");
+                  setShowCreateForm(true);
+                }}>
                   <Plus className="mr-1 h-4 w-4" /> Nouvel utilisateur
                 </Button>
               )}
@@ -1012,28 +999,19 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
 
           {/* Modale d'édition d'un utilisateur */}
           {editingUser && (
-            <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-              onClick={() => setEditingUser(null)}
+            <FormDialog
+              open
+              onOpenChange={(open) => !open && setEditingUser(null)}
+              title={`Modifier ${editingUser.first_name} ${editingUser.last_name}`}
+              error={editError}
+              pending={updateUser.isPending}
+              onSubmit={() =>
+                updateUser
+                  .mutateAsync()
+                  .then(() => queryClient.invalidateQueries({ queryKey: USERS_KEY }))
+                  .catch((e) => setEditError(handleApiError(e).message))
+              }
             >
-              <div
-                className="w-full max-w-lg rounded-card bg-surface p-6 shadow-xl"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div className="mb-4 flex items-center justify-between">
-                  <h3 className="flex items-center gap-2 text-title font-semibold">
-                    <Pencil className="h-5 w-5 text-info" />
-                    Modifier {editingUser.first_name} {editingUser.last_name}
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => setEditingUser(null)}
-                    className="rounded p-1 text-faint hover:bg-subtle hover:text-muted"
-                  >
-                    <X className="h-5 w-5" />
-                  </button>
-                </div>
-
                 <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
                   <div>
                     <label htmlFor="settings-settings-screen-21" className="mb-1 block text-body font-medium text-muted">Email</label>
@@ -1088,27 +1066,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                   </div>
                 </div>
 
-                {editError && <p className="mt-3 text-body text-danger">{editError}</p>}
-
-                <div className="mt-5 flex justify-end gap-3">
-                  <Button variant="outline" onClick={() => setEditingUser(null)}>
-                    Annuler
-                  </Button>
-                  <Button
-                    onClick={() =>
-                      updateUser
-                        .mutateAsync()
-                        .then(() => queryClient.invalidateQueries({ queryKey: USERS_KEY }))
-                        .catch((e) => setEditError(e.message))
-                    }
-                    disabled={updateUser.isPending}
-                  >
-                    {updateUser.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                    Enregistrer
-                  </Button>
-                </div>
-              </div>
-            </div>
+            </FormDialog>
           )}
         </div>
       )}

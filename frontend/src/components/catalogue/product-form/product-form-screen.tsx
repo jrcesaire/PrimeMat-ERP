@@ -3,13 +3,14 @@
  *
  * Un seul état contrôlé (`ProductFormValues`) alimente les six onglets ; la
  * sauvegarde envoie le produit et ses collections en une requête, puis
- * téléverse l'image principale.
+ * téléverse l'image principale. La fiche s'ouvre dans une fenêtre, au-dessus du
+ * catalogue.
  */
 "use client";
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Button } from "@/components/ui/button";
+import { FormDialog } from "@/components/ui/form-dialog";
 import { Tabs } from "@/components/ui/tabs";
 import {
   useCategoryTree,
@@ -310,20 +311,20 @@ function ProductFormScreenInner() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <div>
-        <h1 className="text-page font-semibold leading-tight text-ink">
-          {isEdit ? "Modifier le produit" : "Nouveau produit"}
-        </h1>
-        <p className="text-body text-muted">
-          Le mode de vente est défini par la catégorie.
-        </p>
-      </div>
-
-      {error && (
-        <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>
-      )}
-
+    <FormDialog
+      open
+      onOpenChange={(open) => !open && router.push("/dashboard/catalogue")}
+      title={isEdit ? "Modifier le produit" : "Nouveau produit"}
+      description="Le mode de vente est défini par la catégorie."
+      size="full"
+      error={error}
+      pending={pending}
+      submitLabel={
+        isEdit || savedId ? "Enregistrer les modifications" : "Créer le produit"
+      }
+      submitOnEnter={false}
+      onSubmit={handleSave}
+    >
       <ProductFormHeader
         values={values}
         update={update}
@@ -401,26 +402,10 @@ function ProductFormScreenInner() {
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
-        <Button onClick={handleSave} disabled={pending}>
-          {pending
-            ? "Enregistrement…"
-            : isEdit || savedId
-              ? "Enregistrer les modifications"
-              : "Créer le produit"}
-        </Button>
-        <Button
-          variant="outline"
-          onClick={() => router.push("/dashboard/catalogue")}
-          disabled={pending}
-        >
-          Annuler
-        </Button>
-        <p className="ml-auto text-small text-faint">
-          Les onglets visibles dépendent des cases Ventes / Achats de l&apos;en-tête.
-        </p>
-      </div>
-    </div>
+      <p className="text-small text-muted">
+        Les onglets visibles dépendent des cases Ventes / Achats de l&apos;en-tête.
+      </p>
+    </FormDialog>
   );
 }
 

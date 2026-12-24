@@ -8,10 +8,10 @@
  * (téléchargement nommé + aperçu) via printReceipt().
  */
 "use client";
+import { FormDialog } from "@/components/ui/form-dialog";
 import { NumberInput } from "@/components/ui/number-input";
 
 import { useEffect, useMemo, useState } from "react";
-import { Banknote } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCreatePayment, useJournals } from "@/hooks/useOperations";
 import { printReceipt } from "@/lib/api/pdf";
@@ -139,42 +139,40 @@ function PaymentDialogBody({
   };
 
   return (
-    <div
-      className={!open ? "hidden" : ""}
-      role="presentation"
-      onClick={onClose}
+    <FormDialog
+      open={open}
+      onOpenChange={(next) => !next && onClose()}
+      title="Enregistrer un paiement"
+      description={`Reste dû : ${remaining} ${currency}`}
+      size="sm"
+      error={error}
+      pending={createPayment.isPending}
+      submitLabel="Encaisser"
+      onSubmit={justPaidId ? undefined : handleSubmit}
     >
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-        <PayOverlay
-          onClose={onClose}
-          remaining={remaining}
-          currency={currency}
-          error={error}
-          justPaidId={justPaidId}
-          mode={mode}
-          onModeChange={handleModeChange}
-          payDate={payDate}
-          onPayDateChange={setPayDate}
-          amount={amount}
-          onAmountChange={setAmount}
-          method={method}
-          onMethodChange={setMethod}
-          journalCode={journalCode}
-          onJournalChange={setJournalCode}
-          journals={journals}
-          pending={createPayment.isPending}
-          onSubmit={handleSubmit}
-        />
-      </div>
-    </div>
+      <PaymentFields
+        onClose={onClose}
+        remaining={remaining}
+        justPaidId={justPaidId}
+        mode={mode}
+        onModeChange={handleModeChange}
+        payDate={payDate}
+        onPayDateChange={setPayDate}
+        amount={amount}
+        onAmountChange={setAmount}
+        method={method}
+        onMethodChange={setMethod}
+        journalCode={journalCode}
+        onJournalChange={setJournalCode}
+        journals={journals}
+      />
+    </FormDialog>
   );
 }
 
-interface PayOverlayProps {
+interface PaymentFieldsProps {
   onClose: () => void;
   remaining: number;
-  currency: string;
-  error: string | null;
   justPaidId: number | null;
   mode: "full" | "partial";
   onModeChange: (next: "full" | "partial") => void;
@@ -187,35 +185,11 @@ interface PayOverlayProps {
   journalCode: string;
   onJournalChange: (v: string) => void;
   journals: { code: string; name: string }[];
-  pending: boolean;
-  onSubmit: () => void;
 }
 
-function PayOverlay(p: PayOverlayProps) {
+function PaymentFields(p: PaymentFieldsProps) {
   return (
-    <div
-      className="w-full max-w-md space-y-4 rounded-card bg-surface p-6 shadow-xl"
-      onClick={(e) => e.stopPropagation()}
-      role="dialog"
-      aria-label="Enregistrer un paiement"
-    >
-      <h2 className="flex items-center gap-2 text-title font-semibold text-ink">
-        <Banknote className="h-5 w-5 text-success" />
-        Enregistrer un paiement
-      </h2>
-      <p className="text-body text-muted">
-        Reste dû :{" "}
-        <span className="font-semibold text-ink">
-          {p.remaining} {p.currency}
-        </span>
-      </p>
-
-      {p.error && (
-        <div className="rounded-control bg-danger-soft p-3 text-body text-danger">
-          {p.error}
-        </div>
-      )}
-
+    <>
       {p.justPaidId ? (
         <div className="space-y-3 rounded-control bg-success-soft p-4 text-body text-success">
           <p className="font-medium">Paiement enregistré avec succès.</p>
@@ -330,21 +304,9 @@ function PayOverlay(p: PayOverlayProps) {
             )}
           </div>
 
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={p.onClose}>
-              Annuler
-            </Button>
-            <Button
-              onClick={p.onSubmit}
-              disabled={p.pending}
-              className="bg-[var(--btn-success-bg)] hover:bg-[var(--btn-success-hover)]"
-            >
-              {p.pending ? "Enregistrement…" : "Encaisser"}
-            </Button>
-          </div>
         </>
       )}
-    </div>
+    </>
   );
 }
 

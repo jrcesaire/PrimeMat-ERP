@@ -21,11 +21,11 @@
       <p class="lbl">Date :</p>
       <p class="val">{{ fmt_date(order.order_date) or '—' }}</p>
       {% if order.expected_date %}<p class="lbl">Livraison prévue :</p><p class="val">{{ fmt_date(order.expected_date) }}</p>{% endif %}
-      <p class="lbl">Fournisseur :</p>
-      <p class="val"><b>{{ supplier.name if supplier }}</b><br>
+      {% if supplier %}<p class="lbl">Fournisseur :</p>
+      <p class="val"><b>{{ supplier.name }}</b><br>
       {% if supplier.address %}{{ fmt_addr(supplier) }}<br>{% endif %}
       {% if supplier.phone %}Tél. : {{ supplier.phone }}<br>{% endif %}
-      {% if supplier.email %}{{ supplier.email }}{% endif %}</p>
+      {% if supplier.email %}{{ supplier.email }}{% endif %}</p>{% endif %}
     </div>
   </div>
 </div>
@@ -36,10 +36,8 @@
     <thead><tr>
       <td style="width:8%" class="ctr">N°</td>
       <td>Désignation</td>
-      <td style="width:11%" class="ctr">Qté</td>
-      <td style="width:9%" class="ctr">Unité</td>
-      <td style="width:16%" class="num">P.U. HT</td>
-      <td style="width:18%" class="num">Total HT</td>
+      <td style="width:15%" class="ctr">Qté</td>
+      <td style="width:15%" class="ctr">Unité</td>
     </tr></thead>
     <tbody>
     {% for line in lines %}
@@ -48,22 +46,10 @@
         <td>{{ line.description or 'Produit' }}</td>
         <td class="ctr">{{ fmt_num(line.quantity, 2) }}</td>
         <td class="ctr">{{ line.unit or 'Unité' }}</td>
-        <td class="num">{{ fmt_num(line.unit_price, 2) }}</td>
-        <td class="num"><b>{{ fmt_num(line.subtotal, 2) }}</b></td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
-
-  <div class="model-totals">
-    <div class="row"><span>Sous-total HT</span><b>{{ fmt_num(order.amount_untaxed) }}</b></div>
-    {% if order.tax_amount %}<div class="row"><span>TVA</span><b>{{ fmt_num(order.tax_amount) }}</b></div>{% endif %}
-    <div class="grand"><span>Total</span><span style="float:right">{{ fmt_num(order.amount_total) }} {{ currency }}</span></div>
-    <div class="amount-words">
-      Arrêté au fournisseur à la somme de :<br>
-      <b>{{ amount_in_words(order.amount_total, currency) }}</b>
-    </div>
-  </div>
 
   {% if order.payment_terms_days %}
   <div class="model-note">

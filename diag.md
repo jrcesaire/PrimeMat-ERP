@@ -457,3 +457,64 @@ Un test vérifie désormais, compte par compte, que le bilan s'équilibre.
 - Faire valider par le comptable le plan **révisé** (1 407 comptes).
 - En production, vérifier que chaque compte de trésorerie pointe sur 521000 (banque) ou 571000 (caisse). C'est fait sur la base de développement.
 - D'anciennes écritures utilisent encore l'ancienne codification (411, 4431, 511, 531…). Elles ne sont pas modifiées ; leur reprise relève du lot 5.
+
+## 14. Ergonomie du module Paie / RH
+
+Mesure sur une copie de la base, avec 6 salariés, 4 périodes et tous les états : 7 pages, leurs onglets, fenêtres, menus et erreurs, en clair, en sombre et à 390 px de large.
+
+### Contraste
+
+- **Défaut trouvé, en mode sombre seulement :** onglets actifs et lignes TOTAL des déclarations en blanc sur blanc (contraste 1,18:1, pour 4,5:1 exigé). Corrigé ; un test interdit désormais cette combinaison dans tout le frontend.
+- Les champs avaient un fond noir en sombre et aucun repère visible au clavier. Ils utilisent maintenant les champs communs.
+
+### Parcours
+
+- **Le lot de paie disparaissait au rechargement**, avec les boutons « Valider » et « Payer ». `GET /payroll/periods` renvoie maintenant le résumé du lot, et une seule étape est proposée à la fois.
+- Valider un lot ou un bulletin, et faire avancer une déclaration, demandent une confirmation avec les montants ou la conséquence. Le paiement demande la date et la banque ou la caisse.
+- « Ajouter une prime » ouvre une vraie fenêtre, au lieu de trois questions du navigateur.
+- La liste des bulletins affiche le nom du salarié. Les états sont en français et en couleur.
+- L'export d'une déclaration porte sur l'onglet affiché (2 boutons au lieu de 6).
+- La fiche salarié est découpée en sections, et les erreurs s'affichent sous le champ concerné.
+- La RICF estimée suit les paramètres de paie ; elle était figée à 11 000 FCFA par part.
+- Suivi d'une suppression : le message nommait le niveau suivant au lieu de celui qui venait de valider.
+
+### Effet sur toute l'application
+
+- Une fenêtre ouverte sans bouton dédié rend le focus clavier à l'élément d'origine en se fermant.
+- Les en-têtes de colonnes triables ont le même style que les autres.
+
+### À décider
+
+- **Veuf ou veuve sans enfant :** le calcul donne 2 parts fiscales, alors que la règle écrite dans le code en annonce 1. À trancher avec le comptable ; le calcul n'a pas été modifié.
+- Deux primes de même code sur un bulletin : la seconde remplace la première. L'écran le signale ; aucune suppression de prime n'est encore possible.
+
+## 15. Fenêtres de saisie, tiers, bons de commande, sections et annulation de devis
+
+### Fenêtres de saisie
+
+- Tous les formulaires d'ajout de l'ERP et de la console s'ouvrent dans une fenêtre, sur un fond flouté. Échap la ferme et le focus clavier y reste. Une adresse `/new` ouvre la liste avec la fenêtre.
+- « Ajouter un tiers » propose client, fournisseur ou **autre tiers** (type libre et compte pris dans les classes 1 à 5). Le module Achats utilise la même fenêtre.
+- La période de paie se choisit dans un calendrier.
+
+### Devis
+
+- **Sections** : titres et sous-totaux sur le devis, la commande, la facture et leurs PDF. Elles ne figurent pas sur les bons de livraison ni sur les bons de commande.
+- **Annuler** (devis confirmé, non facturé) : après confirmation, la commande est supprimée, les quantités réservées sont libérées et le bon de commande fournisseur non confirmé est annulé. **Remettre en devis** rend ensuite le devis modifiable, sans confirmation. Un devis annulé ne peut pas être confirmé directement.
+
+### Bon de commande depuis un devis
+
+- Un seul bon par devis confirmé, sans fournisseur (« À répartir »), avec les prix d'achat du catalogue. La référence du devis reste interne.
+- Le PDF se compose dans une fenêtre : fournisseur et produits à inclure. Le bon enregistré n'est pas modifié. **Plus aucun PDF de bon de commande n'affiche de prix.**
+- Le système ne garde pas la trace des produits déjà envoyés à chaque fournisseur.
+
+### Défauts trouvés et corrigés
+
+- **Modifier un tiers pouvait échouer** (erreur 500) lorsque sa fiche était chargée sans ses adresses.
+- La version locale d'un tiers partagé perdait l'adresse et les contacts, et son nom disparaissait des anciens devis, factures, paiements et achats.
+- **Tout devis ouvert paraissait modifié** : l'enregistrement automatique le réécrivait après une minute.
+- Un superadministrateur ne pouvait pas créer de dépense.
+- Les onglets d'un devis confirmé (Notes, Autres informations) étaient inaccessibles.
+
+### Notes internes
+
+- Les « Notes internes (non imprimées) » d'un devis étaient imprimées sur son PDF ; elles n'y figurent plus.

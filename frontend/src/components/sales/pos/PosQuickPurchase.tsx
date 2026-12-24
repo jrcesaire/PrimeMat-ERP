@@ -10,6 +10,7 @@
  * (D 601 + D 4452 / C 401, puis D 401 / C 571).
  */
 "use client";
+import { FormDialog } from "@/components/ui/form-dialog";
 import { NumberInput } from "@/components/ui/number-input";
 
 import { useEffect, useMemo, useState } from "react";
@@ -76,6 +77,8 @@ export function PosQuickPurchase() {
     "cash" | "bank_transfer" | "check" | "mobile_money"
   >("cash");
   const [error, setError] = useState<string | null>(null);
+  // L'écran ne sert qu'à saisir un achat : la fenêtre s'ouvre d'emblée.
+  const [formOpen, setFormOpen] = useState(true);
   const [created, setCreated] = useState<SupplierInvoice | null>(null);
 
   // Mode immersif : sidebar + header masqués tant qu'on reste dans le PoS.
@@ -136,6 +139,7 @@ export function PosQuickPurchase() {
       });
       setCreated(invoice);
       resetForm();
+      setFormOpen(false);
     } catch (err) {
       const detail =
         (err as { response?: { data?: { detail?: string } } })?.response?.data
@@ -226,14 +230,34 @@ export function PosQuickPurchase() {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-body">
-                  <ShoppingBag className="h-5 w-5" /> Nouvel achat comptoir
+                  <ShoppingBag className="h-5 w-5" /> Achats comptoir
                 </CardTitle>
                 <CardDescription>
                   L&apos;achat est consolidé dans le module Achats global et
                   comptabilisé dans le grand livre de l&apos;entreprise.
                 </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-5">
+              <CardContent>
+                <Button
+                  onClick={() => {
+                    setError(null);
+                    setFormOpen(true);
+                  }}
+                >
+                  <PackagePlus className="h-4 w-4" /> Nouvel achat
+                </Button>
+              </CardContent>
+            </Card>
+
+            <FormDialog
+              open={formOpen}
+              onOpenChange={setFormOpen}
+              title="Nouvel achat comptoir"
+              error={error}
+              pending={createPurchase.isPending}
+              submitLabel="Enregistrer l'achat"
+              onSubmit={handleSubmit}
+            >
                 <div className="grid gap-5 sm:grid-cols-2">
                   <div className="space-y-2">
                     <Label htmlFor="pos-purchase-supplier">Fournisseur</Label>
@@ -379,32 +403,7 @@ export function PosQuickPurchase() {
                   </div>
                 )}
 
-                {error && (
-                  <p className="text-body text-danger" role="alert">
-                    {error}
-                  </p>
-                )}
-
-                <div className="flex items-center gap-3">
-                  <Button
-                    onClick={handleSubmit}
-                    disabled={createPurchase.isPending}
-                  >
-                    <PackagePlus className="h-4 w-4" />
-                    {createPurchase.isPending
-                      ? "Enregistrement…"
-                      : "Enregistrer l'achat"}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    onClick={resetForm}
-                    disabled={createPurchase.isPending}
-                  >
-                    Réinitialiser
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
+            </FormDialog>
           </>
         )}
       </main>

@@ -181,9 +181,20 @@ class ContextBuilder:
             **_naming("delivery", delivery.reference),
         }
 
-    async def build_purchase_order_context(self, order_id: int) -> dict[str, Any]:
-        """Contexte pour un bon de commande fournisseur."""
+    async def build_purchase_order_context(
+        self,
+        order_id: int,
+        line_ids: list[int] | None = None,
+        supplier_id: int | None = None,
+    ) -> dict[str, Any]:
+        """Contexte d'un bon de commande, limité au besoin à certaines lignes.
+
+        Lève ``LookupError`` si le bon n'existe pas, ``ValueError`` si la
+        sélection est invalide.
+        """
         from app.core.database import AsyncSessionLocal
+        from app.core.models.company import Company
+        from app.modules.crm.models.partner import Partner
         from app.modules.purchases.models import PurchaseOrder
         from sqlalchemy import select
         from sqlalchemy.orm import selectinload
@@ -198,20 +209,32 @@ class ContextBuilder:
                 .where(PurchaseOrder.id == order_id)
             )
             order = result.scalar_one_or_none()
+            if order is None:
+                raise LookupError("Bon de commande introuvable.")
+            company = await session.get(Company, order.company_id)
+            supplier = order.supplier
+            if supplier_id is not None:
+                supplier = await session.get(Partner, supplier_id)
+                if supplier is None:
+                    raise ValueError("Fournisseur introuvable.")
 
-        if order is None:
-            raise ValueError(f"Bon de commande {order_id} introuvable")
+        lines = sorted(order.lines, key=lambda line: line.id)
+        if line_ids is not None:
+            if set(line_ids) - {line.id for line in lines}:
+                raise ValueError("Un produit choisi n'appartient pas à ce bon.")
+            lines = [line for line in lines if line.id in line_ids]
 
         return {
             "order": order,
-            "company": order,
-            "supplier": order.supplier,
-            "lines": order.lines,
+            "company": company,
+            "supplier": supplier,
+            "lines": lines,
             "currency": getattr(order, "currency_code", "FCFA"),
             "document_type": "purchase_order",
             **_naming("purchase_order", order.number),
         }
-# ------------------------------------------------------------------ #
+
+    # ------------------------------------------------------------------ #
     # Builders async (utilisables directement dans les endpoints FastAPI)
     # ------------------------------------------------------------------ #
     async def load_invoice(self, invoice_id: int) -> dict[str, Any]:

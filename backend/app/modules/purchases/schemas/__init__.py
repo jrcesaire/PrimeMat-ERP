@@ -9,6 +9,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.modules.crm.schemas import PartnerAddressCreate, PartnerAddressRead
+
 
 # ------------------------------------------------------------------ #
 # Fournisseurs
@@ -39,6 +41,7 @@ class SupplierCreate(SupplierBase):
     rating: float | None = Field(default=None, ge=1, le=5)
     delivery_days: int | None = None
     category_ids: list[int] = Field(default_factory=list)
+    addresses: list[PartnerAddressCreate] = Field(default_factory=list)
 
 
 class SupplierUpdate(BaseModel):
@@ -54,6 +57,7 @@ class SupplierUpdate(BaseModel):
     rating: float | None = Field(default=None, ge=1, le=5)
     delivery_days: int | None = None
     category_ids: list[int] | None = None
+    addresses: list[PartnerAddressCreate] | None = None
     #: Absent de la requête, il est conservé ; vide, il est retiré.
     supplier_account: str | None = None
 
@@ -65,6 +69,7 @@ class SupplierRead(SupplierBase):
     rating: float | None = None
     delivery_days: int | None = None
     category_ids: list[int] = Field(default_factory=list)
+    addresses: list[PartnerAddressRead] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 
@@ -215,8 +220,10 @@ class PurchaseOrderRead(BaseModel):
     id: int
     company_id: int
     number: str
-    supplier_id: int
+    supplier_id: int | None = None
     origin_request_id: int | None = None
+    origin_quote_id: int | None = None
+    origin_quote_reference: str | None = None
     status: str
     order_date: date
     expected_date: date | None = None

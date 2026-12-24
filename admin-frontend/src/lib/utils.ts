@@ -2,7 +2,21 @@
  * Utilitaires transverses.
  */
 import { clsx, type ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { extendTailwindMerge } from "tailwind-merge";
+
+/**
+ * Sans cette déclaration, `text-body`, `text-micro`… passent pour des couleurs :
+ * la fusion supprimait alors la taille, ou la couleur du texte des boutons.
+ */
+const twMerge = extendTailwindMerge({
+  extend: {
+    classGroups: {
+      "font-size": [
+        { text: ["micro", "tiny", "small", "body", "title", "heading", "page", "metric"] },
+      ],
+    },
+  },
+});
 
 /** Fusionne des classes Tailwind en résolvant les conflits. */
 export function cn(...inputs: ClassValue[]) {

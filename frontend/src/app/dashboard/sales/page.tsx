@@ -2,6 +2,7 @@
  * Page Ventes — liste des devis et commandes client.
  */
 "use client";
+import { FormDialog } from "@/components/ui/form-dialog";
 import { NumberInput } from "@/components/ui/number-input";
 import { RowsSkeleton } from "@/components/ui/skeleton";
 
@@ -18,6 +19,7 @@ import {
   ReceiptText,
   Trash2,
   Eye,
+  Ban,
   Undo2,
   Search,
   X,
@@ -33,6 +35,7 @@ import { ExportButton } from "@/components/shared/export-button";
 import {
   useConfirm,
   confirmBackToDraftOptions,
+  confirmCancelQuoteOptions,
   confirmCloseOptions,
   confirmDeleteOptions,
   confirmPostOptions,
@@ -45,6 +48,7 @@ import {
   useDeleteQuote,
   useDeleteOrder,
   useOrderBackToDraft,
+  useCancelQuote,
   useQuoteBackToDraft,
   SALES_KEYS,
 } from "@/hooks/useSales";
@@ -80,9 +84,14 @@ export default function SalesPage() {
   const pathname = usePathname();
   const [tab, setTab] = useState<SalesTab>(tabFromPath(pathname));
   const [importOpen, setImportOpen] = useState(false);
+  // Derrière une commande ouverte (/quotes/new?orderId=), la liste des commandes.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has("orderId")) setTab("orders");
+  }, []);
   const confirmQuote = useConfirmQuote();
   const confirmOrder = useConfirmOrder();
   const deleteQuote = useDeleteQuote();
+  const cancelQuote = useCancelQuote();
   const quoteBackToDraft = useQuoteBackToDraft();
   const deleteOrder = useDeleteOrder();
   const orderBackToDraft = useOrderBackToDraft();
@@ -143,7 +152,7 @@ export default function SalesPage() {
   // plus anciens introuvables.
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "draft" | "confirmed">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "draft" | "confirmed" | "cancelled">("all");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Set<number>>(new Set());
 
@@ -274,17 +283,21 @@ export default function SalesPage() {
     }
   };
 
-  const handleQuoteBackToDraft = async (quoteId: number, reference: string) => {
-    const { confirmed } = await confirm(
-      confirmBackToDraftOptions(`le devis ${reference}`),
-    );
+  const handleCancelQuote = async (quoteId: number, reference: string) => {
+    const { confirmed } = await confirm(confirmCancelQuoteOptions(reference));
     if (!confirmed) return;
+    try {
+      await cancelQuote.mutateAsync(quoteId);
+    } catch (err: unknown) {
+      alert(handleApiError(err).message || "Annulation du devis impossible.");
+    }
+  };
+
+  const handleQuoteBackToDraft = async (quoteId: number) => {
     try {
       await quoteBackToDraft.mutateAsync(quoteId);
     } catch (err: unknown) {
-      const detail =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
-      alert(detail || "Erreur lors de la remise du devis au brouillon");
+      alert(handleApiError(err).message || "Remise en devis impossible.");
     }
   };
 
@@ -453,6 +466,7 @@ export default function SalesPage() {
               ["all", "Tous"],
               ["draft", "Brouillons"],
               ["confirmed", "Confirmés"],
+              ["cancelled", "Annulés"],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -668,10 +682,19 @@ export default function SalesPage() {
                             },
                             {
                               key: "draft",
-                              label: "Remettre au brouillon",
+                              label: "Remettre en devis",
                               icon: <Undo2 className="h-4 w-4" />,
+                              hidden: q.status !== "cancelled",
+                              onSelect: () => handleQuoteBackToDraft(q.id),
+                            },
+                            {
+                              key: "cancel",
+                              label: "Annuler le devis",
+                              icon: <Ban className="h-4 w-4" />,
+                              danger: true,
+                              separatorBefore: true,
                               hidden: q.status !== "confirmed",
-                              onSelect: () => handleQuoteBackToDraft(q.id, q.reference),
+                              onSelect: () => handleCancelQuote(q.id, q.reference),
                             },
                             {
                               key: "delete",
@@ -978,23 +1001,17 @@ function CreateInvoiceDialog({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onClick={onClose}
+    <FormDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={`Créer facture — ${order.reference}`}
+      description={`Total commande : ${formatCurrency(order.amount_total)} · Reste à facturer : ${formatCurrency(remaining)}`}
+      error={error}
+      pending={pending}
+      submitLabel="Créer le brouillon"
+      onSubmit={submit}
     >
-      <div
-        className="w-full max-w-md rounded-card bg-surface p-6 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h3 className="text-title font-semibold text-ink">
-          Créer facture — {order.reference}
-        </h3>
-        <p className="mt-1 text-body text-muted">
-          Total commande : {formatCurrency(order.amount_total)} · Reste à facturer :{" "}
-          <span className="font-semibold text-ink">{formatCurrency(remaining)}</span>
-        </p>
-
-        <div className="mt-4 space-y-2">
+        <div className="space-y-2">
           {(
             [
               ["full", "Facture normale", "Facturation du solde restant"],
@@ -1068,20 +1085,7 @@ function CreateInvoiceDialog({
           </div>
         )}
 
-        {error && (
-          <div className="mt-3 rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>
-        )}
-
-        <div className="mt-5 flex justify-end gap-2">
-          <Button variant="outline" onClick={onClose}>
-            Annuler
-          </Button>
-          <Button onClick={submit} disabled={pending}>
-            {pending ? "Création…" : "Créer brouillon"}
-          </Button>
-        </div>
-      </div>
-    </div>
+    </FormDialog>
   );
 }
 

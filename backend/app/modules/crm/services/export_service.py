@@ -34,10 +34,12 @@ PARTNER_HEADERS = [
     "ville",
     "compte_client",
     "compte_fournisseur",
+    "type_tiers",
+    "compte_autre",
 ]
 
 # Valeur stockée (modèle) → valeur écrite dans le fichier (importable)
-_ROLE_LABELS = {"client": "client", "supplier": "fournisseur", "both": "both"}
+_ROLE_LABELS = {"client": "client", "supplier": "fournisseur", "both": "both", "other": "autre"}
 _ENTITY_LABELS = {
     "individual": "particulier",
     "company": "entreprise",
@@ -90,4 +92,6 @@ class CrmExportService:
             address.city if address else None,
             partner.customer_account,
             partner.supplier_account,
+            partner.other_type,
+            partner.other_account,
         ]

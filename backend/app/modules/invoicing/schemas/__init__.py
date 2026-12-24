@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.modules.sales.schemas import SectionName
+
 
 class DunningEventRead(BaseModel):
     """Relance adressée (lot L5)."""
@@ -80,6 +82,7 @@ class InvoiceLineRead(BaseModel):
     variant_id: int | None = None
     variant_name: str | None = None
     description: str | None
+    section_name: str | None = None
     quantity: float
     unit: str | None
     sell_by_length: bool
@@ -112,6 +115,7 @@ class InvoiceLineCreate(BaseModel):
     #: Valeurs d'attributs cochées (une par axe) — résolues côté serveur.
     variant_value_ids: list[int] = []
     description: str | None = None
+    section_name: SectionName = None
     quantity: float = Field(default=1, gt=0)
     unit: str | None = None
     sell_by_length: bool = False

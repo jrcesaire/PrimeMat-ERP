@@ -2,15 +2,18 @@
  * Page Livraison — bons de livraison, planning, impression.
  */
 "use client";
+import { useNewForm } from "@/hooks/useNewForm";
+import { Select } from "@/components/ui/select";
+import { Field } from "@/components/ui/field";
+import { FormDialog } from "@/components/ui/form-dialog";
 import { RowsSkeleton } from "@/components/ui/skeleton";
 
 import { useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { CalendarClock, Pencil } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ExportButton } from "@/components/shared/export-button";
-import { ViewSwitcher } from "@/components/shared/view-switcher";
 import {
   useDeliveryNotes,
   useCreateDeliveryFromOrder,
@@ -28,7 +31,7 @@ import {
   confirmDeleteOptions,
 } from "@/components/ui/confirm";
 import { printDelivery } from "@/lib/api/pdf";
-import { cn, formatDate, lastRouteSegment, StatusBadge } from "@/lib/utils";
+import { cn, formatDate, StatusBadge } from "@/lib/utils";
 
 const NEXT_STATUS: Record<string, { label: string; value: string }> = {
   draft: { label: "Confirmer", value: "pending" },
@@ -39,17 +42,9 @@ const NEXT_STATUS: Record<string, { label: string; value: string }> = {
   delivered: { label: "Terminer", value: "completed" },
 };
 
-/** Vue du module Livraison (sous-routes « Créer » / « Liste »). */
-export type DeliveryView = "new" | "list";
-
-/** Sous-route → vue : /dashboard/delivery/new ouvre la création. */
-function viewFromPath(pathname: string | null): DeliveryView {
-  return lastRouteSegment(pathname) === "new" ? "new" : "list";
-}
-
 export default function DeliveryPage() {
   const router = useRouter();
-  const pathname = usePathname();
+  const form = useNewForm("/dashboard/delivery");
   const { data: deliveries = [], isLoading } = useDeliveryNotes();
   const { data: orders = [] } = useConfirmedOrders();
   const { data: clients = [] } = useClients();
@@ -64,7 +59,6 @@ export default function DeliveryPage() {
 
   const [orderId, setOrderId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<DeliveryView>(viewFromPath(pathname));
 
   // Édition de la date prévue : date choisie, ou « à préciser » (null).
   const updateSchedule = useUpdateDeliverySchedule();
@@ -145,6 +139,7 @@ export default function DeliveryPage() {
     try {
       await createDelivery.mutateAsync({ order_id: orderId });
       setOrderId(null);
+      form.onOpenChange(false);
     } catch (err: unknown) {
       const detail =
         (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
@@ -159,28 +154,40 @@ export default function DeliveryPage() {
           <h1 className="text-page font-semibold leading-tight text-ink">Livraison</h1>
           <p className="text-body text-muted">Bons de livraison</p>
         </div>
-        <ExportButton
-          endpoint="/delivery/notes/export"
-          fallbackName="livraisons"
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <ExportButton
+            endpoint="/delivery/notes/export"
+            fallbackName="livraisons"
+          />
+          {can("delivery:create") && (
+            <Button
+              onClick={() => {
+                setError(null);
+                form.onOpenChange(true);
+              }}
+            >
+              Nouveau bon de livraison
+            </Button>
+          )}
+        </div>
       </div>
 
-      <ViewSwitcher
-        value={view}
-        onChange={setView}
-        options={[
-          { key: "new", label: "Créer un bon de livraison" },
-          { key: "list", label: "Liste des bons" },
-        ]}
-      />
-
       {/* Créer depuis commande */}
-      <Card className={cn("space-y-3 p-4", view !== "new" && "hidden")}>
-        <h2 className="font-semibold text-ink">Préparer une livraison</h2>
-        {error && <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>}
-        <div className="flex flex-wrap items-center gap-2">
-          <select aria-label="Commande à livrer"
-            className="min-w-64 rounded-control border border-line px-3 py-2 text-body"
+      <FormDialog
+        open={form.open}
+        onOpenChange={form.onOpenChange}
+        title="Préparer une livraison"
+        description="Le bon de livraison reprend les articles de la commande confirmée."
+        size="sm"
+        error={error}
+        pending={createDelivery.isPending}
+        submitLabel="Créer le bon de livraison"
+        onSubmit={handleCreate}
+      >
+        <Field label="Commande à livrer" required>
+          {({ id }) => (
+          <Select
+            id={id}
             value={orderId ?? ""}
             onChange={(e) => setOrderId(e.target.value ? Number(e.target.value) : null)}
           >
@@ -190,18 +197,16 @@ export default function DeliveryPage() {
                 {o.reference} — {clientName(o.partner_id)}
               </option>
             ))}
-          </select>
-          <Button onClick={handleCreate} disabled={createDelivery.isPending}>
-            {createDelivery.isPending ? "Création…" : "Créer le bon de livraison"}
-          </Button>
-          {deliverable.length === 0 && (
-            <p className="text-small text-faint">Aucune commande en attente de livraison.</p>
+          </Select>
           )}
-        </div>
-      </Card>
+        </Field>
+        {deliverable.length === 0 && (
+          <p className="text-small text-muted">Aucune commande en attente de livraison.</p>
+        )}
+      </FormDialog>
 
       {/* Liste */}
-      <Card className={cn("overflow-hidden p-0", view !== "list" && "hidden")}>
+      <Card className="overflow-x-auto p-0">
         {isLoading ? (
           <RowsSkeleton />
         ) : deliveries.length === 0 ? (

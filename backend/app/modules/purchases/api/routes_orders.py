@@ -9,13 +9,14 @@ API Routes Bon de Commande (BC) — achats.
     POST   /purchases/orders/{order_id}/submit
     POST   /purchases/orders/{order_id}/confirm
     POST   /purchases/orders/{order_id}/cancel
+    POST   /purchases/orders/from-quote/{quote_id}
     POST   /purchases/orders/{request_id}/convert-from-request
 """
 from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import StreamingResponse
 
 from app.api.deps import SessionDep
@@ -50,6 +51,7 @@ async def list_orders(
     limit: Limit = 100,
     status: str | None = None,
     supplier_id: int | None = None,
+    origin_quote_id: int | None = None,
     sort: Literal[
         "number", "order_date", "expected_date", "amount_total", "status"
     ] | None = None,
@@ -63,11 +65,15 @@ async def list_orders(
         limit=limit,
         status=status,
         supplier_id=supplier_id,
+        origin_quote_id=origin_quote_id,
         sort=sort,
         order=order,
     )
     set_total_count(
-        response, await service.count_orders(status=status, supplier_id=supplier_id)
+        response,
+        await service.count_orders(
+            status=status, supplier_id=supplier_id, origin_quote_id=origin_quote_id
+        ),
     )
     return orders
 
@@ -188,10 +194,15 @@ async def cancel_order(
 )
 async def download_order_pdf(
     order_id: int,
-    session: SessionDep,
+    line_ids: list[int] | None = Query(default=None),
+    supplier_id: int | None = None,
     _: None = Depends(require_view),
 ):
-    """PDF du bon de commande fournisseur — téléchargement direct (WeasyPrint)."""
+    """PDF du bon de commande, sans prix.
+
+    ``line_ids`` limite le document à certains produits et ``supplier_id`` en
+    désigne le destinataire : le bon enregistré, lui, n'est pas modifié.
+    """
     import io
 
     from fastapi.responses import StreamingResponse
@@ -201,13 +212,15 @@ async def download_order_pdf(
     from app.core.documents.naming import content_disposition
 
     try:
-        context = await ContextBuilder().build_purchase_order_context(order_id)
-    except ValueError:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Bon de commande introuvable."
+        context = await ContextBuilder().build_purchase_order_context(
+            order_id, line_ids=line_ids, supplier_id=supplier_id
         )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     engine = DocumentEngine()
-    path = await engine.arender_purchase_order(order_id)
+    path = await engine.arender_purchase_order(context)
     with open(path, "rb") as f:
         data = f.read()
     return StreamingResponse(
@@ -219,6 +232,23 @@ async def download_order_pdf(
             )
         },
     )
+
+
+@router.post(
+    "/orders/from-quote/{quote_id}",
+    response_model=PurchaseOrderRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_from_quote(
+    quote_id: int,
+    session: SessionDep,
+    _: None = Depends(require_edit),
+):
+    """Bon de commande d'un devis confirmé (le bon existant s'il y en a un)."""
+    try:
+        return await OrderService(session).create_from_quote(quote_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.post(

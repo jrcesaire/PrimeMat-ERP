@@ -14,6 +14,7 @@
  * des autres pour éviter les allers-retours.
  */
 "use client";
+import { FormDialog } from "@/components/ui/form-dialog";
 import { NumberInput } from "@/components/ui/number-input";
 
 import { useEffect, useState } from "react";
@@ -135,8 +136,7 @@ export default function TreasuryAccountPage() {
     ? statement.lines.filter((l) => l.entry_line_id !== null).length
     : 0;
 
-  const handleCreateStatement = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleCreateStatement = async () => {
     if (!accountId) return;
     setError(null);
     setNotice(null);
@@ -158,8 +158,7 @@ export default function TreasuryAccountPage() {
     }
   };
 
-  const handleAddLine = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleAddLine = async () => {
     if (!statement) return;
     setError(null);
     setNotice(null);
@@ -354,20 +353,29 @@ export default function TreasuryAccountPage() {
           <Button
             variant="outline"
             onClick={() => {
-              setOpenNewStatement((v) => !v);
+              setOpenNewStatement(true);
               setError(null);
             }}
           >
-            {openNewStatement ? "Fermer" : "Nouveau relevé"}
+            Nouveau relevé
           </Button>
         </div>
 
-        {openNewStatement && (
-          <form
-            onSubmit={handleCreateStatement}
-            className="grid grid-cols-1 gap-4 border-b border-line bg-subtle px-4 py-4 md:grid-cols-4"
-          >
-            <div className="md:col-span-2">
+        <FormDialog
+          open={openNewStatement}
+          onOpenChange={(open) => {
+            setOpenNewStatement(open);
+            if (!open) setStForm(newStatementForm());
+          }}
+          title="Nouveau relevé"
+          description="Ses lignes se saisissent ensuite, puis se rapprochent des écritures."
+          error={error}
+          pending={createStatement.isPending}
+          submitLabel="Créer le relevé"
+          onSubmit={handleCreateStatement}
+        >
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
               <label htmlFor="treasury-id-1" className="mb-1 block text-small text-muted">
                 Libellé *
               </label>
@@ -417,23 +425,8 @@ export default function TreasuryAccountPage() {
                 placeholder="0"
               />
             </div>
-            <div className="flex items-end gap-2 md:col-span-4">
-              <Button type="submit" disabled={createStatement.isPending}>
-                {createStatement.isPending ? "Création…" : "Créer le relevé"}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setOpenNewStatement(false);
-                  setStForm(newStatementForm());
-                }}
-              >
-                Annuler
-              </Button>
-            </div>
-          </form>
-        )}
+          </div>
+        </FormDialog>
 
         <table className="w-full text-body">
           <thead>
@@ -558,12 +551,12 @@ export default function TreasuryAccountPage() {
               <Button
                 variant="outline"
                 onClick={() => {
-                  setOpenAddLine((v) => !v);
+                  setOpenAddLine(true);
                   setError(null);
                 }}
                 disabled={isClosed}
               >
-                {openAddLine ? "Fermer" : "Ajouter une ligne"}
+                Ajouter une ligne
               </Button>
               <Button
                 onClick={handleCloseStatement}
@@ -575,11 +568,20 @@ export default function TreasuryAccountPage() {
           )}
         </div>
 
-        {statement && openAddLine && (
-          <form
-            onSubmit={handleAddLine}
-            className="grid grid-cols-1 gap-4 border-b border-line bg-subtle px-4 py-4 md:grid-cols-4"
-          >
+        <FormDialog
+          open={statement !== null && openAddLine}
+          onOpenChange={(open) => {
+            setOpenAddLine(open);
+            if (!open) setLnForm(newLineForm());
+          }}
+          title="Ajouter une ligne au relevé"
+          description="Positif = encaissement, négatif = décaissement, comme sur le relevé bancaire."
+          error={error}
+          pending={addLine.isPending}
+          submitLabel="Ajouter la ligne"
+          onSubmit={handleAddLine}
+        >
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="treasury-id-5" className="mb-1 block text-small text-muted">
                 Date de l&apos;opération *
@@ -593,7 +595,7 @@ export default function TreasuryAccountPage() {
                 required
               />
             </div>
-            <div className="md:col-span-2">
+            <div className="sm:col-span-2">
               <label htmlFor="treasury-id-6" className="mb-1 block text-small text-muted">
                 Libellé *
               </label>
@@ -618,27 +620,8 @@ export default function TreasuryAccountPage() {
                 required
               />
             </div>
-            <div className="flex items-end gap-2 md:col-span-4">
-              <Button type="submit" disabled={addLine.isPending}>
-                {addLine.isPending ? "Ajout…" : "Ajouter la ligne"}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setOpenAddLine(false);
-                  setLnForm(newLineForm());
-                }}
-              >
-                Annuler
-              </Button>
-              <span className="text-small text-muted">
-                Positif = encaissement, négatif = décaissement (même convention
-                que le relevé bancaire).
-              </span>
-            </div>
-          </form>
-        )}
+          </div>
+        </FormDialog>
 
         {statement && (
           <table className="w-full text-body">

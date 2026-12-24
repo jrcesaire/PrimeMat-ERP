@@ -6,8 +6,9 @@
  */
 "use client";
 
+import { FormDialog } from "@/components/ui/form-dialog";
 import { useState } from "react";
-import { Plus, Check, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -46,54 +47,34 @@ export function UnitsTab() {
   const [code, setCode] = useState("");
   const [symbol, setSymbol] = useState("");
   const [editId, setEditId] = useState<number | null>(null);
-  const [editName, setEditName] = useState("");
-  const [editCode, setEditCode] = useState("");
-  const [editSymbol, setEditSymbol] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const resetForm = () => {
-    setName("");
-    setCode("");
-    setSymbol("");
-    setShowForm(false);
+  const openForm = (unit?: { id: number; name: string; code: string; symbol?: string | null }) => {
+    setEditId(unit?.id ?? null);
+    setName(unit?.name ?? "");
+    setCode(unit?.code ?? "");
+    setSymbol(unit?.symbol ?? "");
+    setError(null);
+    setShowForm(true);
   };
 
-  const handleCreate = async () => {
+  const handleSave = async () => {
     if (!name.trim() || !code.trim()) {
       setError("Le nom et le code sont obligatoires.");
       return;
     }
+    const data = {
+      name: name.trim(),
+      code: code.trim(),
+      symbol: symbol.trim() || null,
+    };
     try {
-      await createUnit.mutateAsync({
-        name: name.trim(),
-        code: code.trim(),
-        symbol: symbol.trim() || null,
-      });
+      if (editId) await updateUnit.mutateAsync({ id: editId, data });
+      else await createUnit.mutateAsync(data);
       setError(null);
-      resetForm();
+      setShowForm(false);
     } catch (err) {
       setError(detailOf(err) || "Erreur d'enregistrement.");
-    }
-  };
-
-  const handleSaveEdit = async (unitId: number) => {
-    if (!editName.trim() || !editCode.trim()) {
-      setError("Le nom et le code sont obligatoires.");
-      return;
-    }
-    try {
-      await updateUnit.mutateAsync({
-        id: unitId,
-        data: {
-          name: editName.trim(),
-          code: editCode.trim(),
-          symbol: editSymbol.trim() || null,
-        },
-      });
-      setEditId(null);
-      setError(null);
-    } catch (err) {
-      setError(detailOf(err) || "Erreur de modification.");
     }
   };
 
@@ -142,24 +123,25 @@ export function UnitsTab() {
           </p>
         </div>
         {canCreate && (
-          <Button
-            onClick={() => {
-              resetForm();
-              setShowForm(!showForm);
-              setError(null);
-            }}
-          >
+          <Button onClick={() => openForm()}>
             <Plus className="h-4 w-4" /> Nouvelle unité
           </Button>
         )}
       </div>
 
-      {error && (
+      {error && !showForm && (
         <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>
       )}
 
-      {showForm && canCreate && (
-        <Card className="space-y-3 p-4">
+      <FormDialog
+        open={showForm}
+        onOpenChange={setShowForm}
+        title={editId ? "Modifier l'unité" : "Nouvelle unité de mesure"}
+        error={error}
+        pending={createUnit.isPending || updateUnit.isPending}
+        submitLabel={editId ? "Mettre à jour" : "Créer l'unité"}
+        onSubmit={handleSave}
+      >
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <label htmlFor="settings-units-tab-1" className="mb-1 block text-body font-medium text-muted">Nom *</label>
@@ -186,22 +168,8 @@ export function UnitsTab() {
               />
             </div>
           </div>
-          <div className="flex justify-end gap-2">
-            <Button
-              variant="outline"
-              onClick={() => {
-                resetForm();
-                setError(null);
-              }}
-            >
-              Annuler
-            </Button>
-            <Button onClick={handleCreate} disabled={createUnit.isPending}>
-              {createUnit.isPending ? "Création…" : "Créer l'unité"}
-            </Button>
-          </div>
-        </Card>
-      )}
+      </FormDialog>
+
       <Card className="overflow-x-auto p-0">
         {isLoading ? (
           <RowsSkeleton />
@@ -221,111 +189,47 @@ export function UnitsTab() {
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {units.map((unit) => {
-                const editing = editId === unit.id;
-                return (
-                  <tr key={unit.id} className="align-middle hover:bg-subtle">
-                    <td className="px-4 py-2.5">
-                      {editing ? (
-                        <Input aria-label="Nom"
-                          className="h-8 w-36"
-                          value={editName}
-                          autoFocus
-                          onChange={(event) => setEditName(event.target.value)}
-                        />
-                      ) : (
-                        <span className="font-medium text-ink">{unit.name}</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      {editing ? (
-                        <Input aria-label="Code"
-                          className="h-8 w-24 font-mono"
-                          value={editCode}
-                          onChange={(event) => setEditCode(event.target.value.toUpperCase())}
-                        />
-                      ) : (
-                        <span className="font-mono text-small text-muted">{unit.code}</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      {editing ? (
-                        <Input aria-label="Symbole"
-                          className="h-8 w-24"
-                          value={editSymbol}
-                          onChange={(event) => setEditSymbol(event.target.value)}
-                        />
-                      ) : (
-                        <span className="text-muted">{unit.symbol ?? "—"}</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <span
-                        className={
-                          unit.is_active
-                            ? "rounded-chip bg-success-soft px-2 py-0.5 text-tiny font-medium text-success"
-                            : "rounded-chip bg-subtle px-2 py-0.5 text-tiny font-medium text-muted"
-                        }
-                      >
-                        {unit.is_active ? "Actif" : "Inactif"}
-                      </span>
-                    </td>
-                    <td className="px-4 py-2.5">
+              {units.map((unit) => (
+                <tr key={unit.id} className="align-middle hover:bg-subtle">
+                  <td className="px-4 py-2.5 font-medium text-ink">{unit.name}</td>
+                  <td className="px-4 py-2.5 font-mono text-small text-muted">{unit.code}</td>
+                  <td className="px-4 py-2.5 text-muted">{unit.symbol ?? "—"}</td>
+                  <td className="px-4 py-2.5">
+                    <span
+                      className={
+                        unit.is_active
+                          ? "rounded-chip bg-success-soft px-2 py-0.5 text-tiny font-medium text-success"
+                          : "rounded-chip bg-subtle px-2 py-0.5 text-tiny font-medium text-muted"
+                      }
+                    >
+                      {unit.is_active ? "Actif" : "Inactif"}
+                    </span>
+                  </td>
+                  <td className="px-4 py-2.5">
+                    {canEdit && (
                       <div className="flex flex-wrap items-center justify-end gap-1">
-                        {editing ? (
-                          <>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => handleSaveEdit(unit.id)}
-                            >
-                              <Check className="h-3.5 w-3.5" /> Valider
-                            </Button>
-                            <Button size="sm" variant="outline" onClick={() => setEditId(null)}>
-                              <X className="h-3.5 w-3.5" /> Annuler
-                            </Button>
-                          </>
-                        ) : (
-                          <>
-                            {canEdit && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => {
-                                  setEditId(unit.id);
-                                  setEditName(unit.name);
-                                  setEditCode(unit.code);
-                                  setEditSymbol(unit.symbol ?? "");
-                                }}
-                              >
-                                Modifier
-                              </Button>
-                            )}
-                            {canEdit && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => handleToggle(unit.id, unit.is_active)}
-                              >
-                                {unit.is_active ? "Désactiver" : "Activer"}
-                              </Button>
-                            )}
-                            {canEdit && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => handleDelete(unit.id, unit.name)}
-                              >
-                                Supprimer
-                              </Button>
-                            )}
-                          </>
-                        )}
+                        <Button size="sm" variant="outline" onClick={() => openForm(unit)}>
+                          Modifier
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleToggle(unit.id, unit.is_active)}
+                        >
+                          {unit.is_active ? "Désactiver" : "Activer"}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleDelete(unit.id, unit.name)}
+                        >
+                          Supprimer
+                        </Button>
                       </div>
-                    </td>
-                  </tr>
-                );
-              })}
+                    )}
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         )}

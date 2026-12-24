@@ -3,6 +3,7 @@
  */
 import {
   canRestoreGroupVersion,
+  findSocleRow,
   socleBadge,
   socleState,
 } from "./socle";
@@ -67,5 +68,19 @@ describe("canRestoreGroupVersion", () => {
       false,
     );
     expect(canRestoreGroupVersion(null)).toBe(false);
+  });
+});
+
+describe("findSocleRow", () => {
+  const rows = [{ id: 2 }, { id: 20, override_of_id: 1 }];
+
+  it("retrouve la version locale d'une fiche du groupe", () => {
+    expect(findSocleRow(rows, 1)?.id).toBe(20);
+    expect(findSocleRow(rows, 2)?.id).toBe(2);
+  });
+
+  it("ne renvoie rien pour une fiche absente", () => {
+    expect(findSocleRow(rows, 7)).toBeUndefined();
+    expect(findSocleRow(rows, null)).toBeUndefined();
   });
 });

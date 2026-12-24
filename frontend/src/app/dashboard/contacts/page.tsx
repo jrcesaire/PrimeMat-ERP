@@ -1,5 +1,8 @@
 /**
- * Page Contacts — clients et fournisseurs.
+ * Page Contacts — clients, fournisseurs et autres tiers.
+ *
+ * « Ajouter un tiers » et « Modifier » ouvrent la même fenêtre ; `/contacts/new`
+ * et `/contacts/new?id=` y mènent directement.
  *
  * Deux lectures complémentaires (lot L1-bis) :
  * - **cartes** : parcours rapide d'une fiche à l'autre, comportement historique ;
@@ -10,7 +13,8 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Mail, Pencil, Phone, Trash2, Undo2, Upload, Users } from "lucide-react";
+import { Mail, Pencil, Phone, Plus, Trash2, Undo2, Upload, Users } from "lucide-react";
+import { PartnerFormDialog } from "@/components/crm/partner-form-dialog";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { EntityTable, type EntityColumn } from "@/components/ui/entity-table";
@@ -24,6 +28,7 @@ import { usePermission } from "@/hooks/useAuth";
 import {
   CRM_KEYS,
   useDeletePartner,
+  usePartner,
   usePartners,
   usePartnersPage,
   useRestorePartnerOverride,
@@ -36,7 +41,7 @@ import type { Partner } from "@/lib/types";
 import { cn, lastRouteSegment } from "@/lib/utils";
 
 /** Filtre de rôle du module Contacts (sous-routes « Clients » / « Fournisseurs »). */
-export type ContactsRole = "all" | "client" | "supplier";
+export type ContactsRole = "all" | "client" | "supplier" | "other";
 
 /** Sous-route → filtre : /dashboard/contacts/clients ouvre les clients. */
 function roleFromPath(pathname: string | null): ContactsRole {
@@ -47,7 +52,10 @@ function roleFromPath(pathname: string | null): ContactsRole {
 }
 
 /** Libellé et couleur d'un rôle, partagés par les cartes et le tableau. */
-function roleBadge(role: string): { label: string; tone: string } {
+function roleBadge({ role, other_type }: Partner): { label: string; tone: string } {
+  if (role === "other") {
+    return { label: other_type || "Autre tiers", tone: "bg-info-soft text-info" };
+  }
   if (role === "supplier") {
     return { label: "Fournisseur", tone: "bg-warning-soft text-warning" };
   }
@@ -58,8 +66,8 @@ function roleBadge(role: string): { label: string; tone: string } {
 }
 
 /** Pastille de rôle, réutilisée dans les deux modes d'affichage. */
-function RoleChip({ role }: { role: string }) {
-  const badge = roleBadge(role);
+function RoleChip({ partner }: { partner: Partner }) {
+  const badge = roleBadge(partner);
   return (
     <span
       className={cn(
@@ -72,6 +80,15 @@ function RoleChip({ role }: { role: string }) {
   );
 }
 
+/** Comptes auxiliaires attribués au tiers. */
+function accountsOf(partner: Partner): string[] {
+  return [
+    partner.customer_account,
+    partner.supplier_account,
+    partner.other_account,
+  ].filter((account): account is string => Boolean(account));
+}
+
 /** Taille de page du tableau (identique aux autres listes paginées). */
 const PAGE_SIZE = 20;
 
@@ -80,6 +97,23 @@ export default function ContactsPage() {
   const pathname = usePathname();
   const [role, setRole] = useState<ContactsRole>(roleFromPath(pathname));
   const [importOpen, setImportOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [editedId, setEditedId] = useState<number | null>(null);
+  // Adresse directe : /contacts/new ajoute, /contacts/new?id=12 modifie.
+  const onNewRoute = lastRouteSegment(pathname) === "new";
+  useEffect(() => {
+    if (!onNewRoute) return;
+    const id = Number(new URLSearchParams(window.location.search).get("id")) || null;
+    setEditedId(id);
+    setAdding(!id);
+  }, [onNewRoute]);
+  const { data: edited } = usePartner(editedId ?? 0);
+
+  const closeForm = () => {
+    setAdding(false);
+    setEditedId(null);
+    if (onNewRoute) router.replace("/dashboard/contacts");
+  };
   const [view, setView] = useViewPreference("contacts");
 
   // Recherche et tri du tableau — le serveur fait le travail (lot L7)
@@ -124,6 +158,7 @@ export default function ContactsPage() {
   // Actions de liste (modifier / supprimer) — mêmes règles que le reste de l'app.
   const confirm = useConfirm();
   const can = usePermission();
+  const canCreate = can("partner:create");
   const canEdit = can("partner:edit");
   const canDelete = can("partner:delete");
   const deletePartner = useDeletePartner();
@@ -191,7 +226,7 @@ export default function ContactsPage() {
       label: "Modifier",
       icon: <Pencil className="h-4 w-4" />,
       hidden: !canEdit,
-      onSelect: () => router.push(`/dashboard/contacts/new?id=${partner.id}`),
+      onSelect: () => setEditedId(partner.id),
     },
     {
       // D-06 : uniquement sur une fiche personnalisée par l'établissement.
@@ -238,16 +273,14 @@ export default function ContactsPage() {
       key: "role",
       header: "Rôle",
       sortable: true,
-      render: (partner) => <RoleChip role={partner.role} />,
+      render: (partner) => <RoleChip partner={partner} />,
     },
     {
       key: "account",
       header: "Compte auxiliaire",
       render: (partner) => (
         <span className="tabular-nums">
-          {[partner.customer_account, partner.supplier_account]
-            .filter(Boolean)
-            .join(" · ") || "—"}
+          {accountsOf(partner).join(" · ") || "—"}
         </span>
       ),
     },
@@ -265,9 +298,9 @@ export default function ContactsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-page font-semibold leading-tight text-ink">Contacts</h1>
-          <p className="text-body text-muted">Clients et fournisseurs</p>
+          <p className="text-body text-muted">Clients, fournisseurs et autres tiers</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <ViewSwitcher value={view} onChange={setView} />
           <ExportButton
             endpoint="/crm/partners/export"
@@ -282,15 +315,28 @@ export default function ContactsPage() {
             <Upload className="h-4 w-4" />
             Importer
           </Button>
+          {canCreate && (
+            <Button onClick={() => setAdding(true)}>
+              <Plus className="h-4 w-4" />
+              Ajouter un tiers
+            </Button>
+          )}
         </div>
       </div>
+
+      <PartnerFormDialog
+        open={adding || Boolean(editedId && edited)}
+        onOpenChange={(open) => !open && closeForm()}
+        partner={editedId ? edited ?? null : null}
+        defaultKind={role === "all" ? "client" : role}
+      />
 
       <ImportDialog
         open={importOpen}
         onClose={() => setImportOpen(false)}
         endpoint="/crm/partners/import"
         title="Importer des contacts"
-        columnsHint="nom, code, role (client/fournisseur), telephone, email, ville, adresse, type_entite (particulier/entreprise), ncc, limite_credit, delai_paiement, compte_client (ex. 4111001), compte_fournisseur (ex. 4011001)"
+        columnsHint="nom, code, role (client/fournisseur/autre), telephone, email, ville, adresse, type_entite (particulier/entreprise), ncc, limite_credit, delai_paiement, compte_client (ex. 4111001), compte_fournisseur (ex. 4011001), type_tiers (ex. Associé) et compte_autre (ex. 4711001) pour un autre tiers"
         invalidateKeys={[CRM_KEYS.partners]}
       />
 
@@ -300,6 +346,7 @@ export default function ContactsPage() {
           { key: "all", label: "Tous" },
           { key: "client", label: "Clients" },
           { key: "supplier", label: "Fournisseurs" },
+          { key: "other", label: "Autres tiers" },
         ].map((tab) => (
           <button
             key={tab.key}
@@ -323,7 +370,7 @@ export default function ContactsPage() {
           rowKey={(partner) => partner.id}
           loading={isLoadingPage}
           emptyLabel="Aucun contact ne correspond à cette recherche."
-          onRowClick={(partner) => router.push(`/dashboard/contacts/new?id=${partner.id}`)}
+          onRowClick={(partner) => setEditedId(partner.id)}
           rowActions={(partner) => (
             <RowActions
               label={`Actions pour ${partner.name}`}
@@ -350,7 +397,7 @@ export default function ContactsPage() {
         <EmptyState
           icon={Users}
           title="Aucun contact"
-          description="Ajoutez un client ou un fournisseur pour le voir apparaitre ici."
+          description="Ajoutez un client, un fournisseur ou un autre tiers pour le voir apparaître ici."
           className="rounded-card border border-line bg-surface"
         />
       ) : (
@@ -366,7 +413,7 @@ export default function ContactsPage() {
               </div>
               <button
                 type="button"
-                onClick={() => router.push(`/dashboard/contacts/new?id=${partner.id}`)}
+                onClick={() => setEditedId(partner.id)}
                 className="flex h-full w-full flex-col gap-3 rounded-card border border-line bg-surface p-4 text-left transition-colors hover:border-primary/40"
               >
                 <div className="flex items-center gap-3 pr-9">
@@ -378,10 +425,8 @@ export default function ContactsPage() {
                     {partner.name}
                   </p>
                   <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                    <RoleChip role={partner.role} />
-                    {[partner.customer_account, partner.supplier_account]
-                      .filter(Boolean)
-                      .map((account) => (
+                    <RoleChip partner={partner} />
+                    {accountsOf(partner).map((account) => (
                         <span
                           key={account}
                           title="Compte auxiliaire"

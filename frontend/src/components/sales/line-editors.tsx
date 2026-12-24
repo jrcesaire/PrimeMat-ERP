@@ -24,6 +24,8 @@ export interface LineState {
   variant_name: string | null;
   /** Valeurs d'attributs cochées (une par attribut, « produit scalaire »). */
   variant_value_ids: number[];
+  /** Titre de la section qui commence à cette ligne. */
+  section?: string;
   description: string;
   sell_by_length: boolean;
   standard_piece: boolean;

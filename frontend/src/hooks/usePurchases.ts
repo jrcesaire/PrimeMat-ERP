@@ -154,6 +154,7 @@ export function useCreateSupplier() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [PURCHASES_KEYS.suppliers] });
+      queryClient.invalidateQueries({ queryKey: ["crm-partners"] });
     },
   });
 }
@@ -173,6 +174,7 @@ export function useUpdateSupplier() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [PURCHASES_KEYS.suppliers] });
+      queryClient.invalidateQueries({ queryKey: ["crm-partners"] });
     },
   });
 }
@@ -185,6 +187,7 @@ export function useDeleteSupplier() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [PURCHASES_KEYS.suppliers] });
+      queryClient.invalidateQueries({ queryKey: ["crm-partners"] });
     },
   });
 }
@@ -207,6 +210,7 @@ export function useRateSupplier() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [PURCHASES_KEYS.suppliers] });
+      queryClient.invalidateQueries({ queryKey: ["crm-partners"] });
     },
   });
 }
@@ -402,6 +406,34 @@ export function useConvertRequestToOrder() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [PURCHASES_KEYS.orders] });
       queryClient.invalidateQueries({ queryKey: [PURCHASES_KEYS.requests] });
+    },
+  });
+}
+
+/** Bon de commande actif d'un devis (`null` s'il n'y en a pas). */
+export function useQuotePurchaseOrder(quoteId: number | null, enabled: boolean) {
+  return useQuery({
+    queryKey: [PURCHASES_KEYS.orders, "quote", quoteId],
+    queryFn: async (): Promise<PurchaseOrder | null> => {
+      const res = await apiClient.get<PurchaseOrder[]>("/purchases/orders", {
+        params: { origin_quote_id: quoteId },
+      });
+      return res.data.find((order) => order.status !== "cancelled") ?? null;
+    },
+    enabled: enabled && !!quoteId,
+  });
+}
+
+/** Crée le bon de commande d'un devis confirmé (ou renvoie l'existant). */
+export function useCreateOrderFromQuote() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (quoteId: number): Promise<PurchaseOrder> => {
+      const res = await apiClient.post(`/purchases/orders/from-quote/${quoteId}`);
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [PURCHASES_KEYS.orders] });
     },
   });
 }

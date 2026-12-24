@@ -13,10 +13,10 @@ from __future__ import annotations
 
 import calendar
 import logging
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -237,6 +237,7 @@ def build_quote_line(data: QuoteLineCreate) -> QuoteLine:
         product_id=data.product_id,
         variant_id=data.variant_id,
         variant_name=data.variant_name,
+        section_name=data.section_name or None,
         description=data.description,
         quantity=data.quantity,
         unit=data.unit,
@@ -263,6 +264,7 @@ def build_order_line_from_quote(ql: QuoteLine) -> SalesOrderLine:
         product_id=ql.product_id,
         variant_id=ql.variant_id,
         variant_name=ql.variant_name,
+        section_name=ql.section_name,
         description=ql.description,
         quantity_ordered=float(ql.total_length or ql.quantity),
         unit=ql.unit,
@@ -577,22 +579,47 @@ class QuoteService:
         await self.session.delete(quote)  # cascade lines + cuts
         await self.session.commit()
 
-    async def back_to_draft(self, quote_id: int) -> Quote:
-        """Remet un devis confirmé au statut brouillon.
+    async def cancel_quote(self, quote_id: int) -> Quote:
+        """Annule un devis confirmé et pas encore facturé (stock libéré).
 
-        - annule la commande générée à la confirmation et libère le stock
-          qu'elle réservait
-        - refuse si une facture / un bon de livraison y est déjà rattaché, ou
-          si la commande a dépassé le stade « confirmée »
+        Le devis annulé garde son contenu : ``back_to_draft`` le rouvre.
         """
         quote = await self.session.get(Quote, quote_id)
         if quote is None:
             raise ValueError(f"Devis {quote_id} introuvable")
         if quote.status != "confirmed":
-            raise ValueError(
-                "Seul un devis confirmé peut être remis au brouillon."
-            )
+            raise ValueError("Seul un devis confirmé peut être annulé.")
+        await self._undo_confirmation(quote)
+        quote.status = "cancelled"
+        await self.session.commit()
+        await event_bus.emit("sales.quote.cancelled", {"quote_id": quote.id})
+        return await self._reload(quote.id)
 
+    async def back_to_draft(self, quote_id: int) -> Quote:
+        """Remet au brouillon un devis annulé, ou confirmé (alors défait)."""
+        quote = await self.session.get(Quote, quote_id)
+        if quote is None:
+            raise ValueError(f"Devis {quote_id} introuvable")
+        if quote.status == "confirmed":
+            await self._undo_confirmation(quote)
+        elif quote.status != "cancelled":
+            raise ValueError(
+                "Seul un devis annulé ou confirmé peut être remis au brouillon."
+            )
+        quote.status = "draft"
+        await self.session.commit()
+        await event_bus.emit("sales.quote.back_to_draft", {"quote_id": quote.id})
+        return await self._reload(quote.id)
+
+    async def _undo_confirmation(self, quote: Quote) -> None:
+        """Défait la confirmation d'un devis, sans valider la transaction.
+
+        - annule la commande générée à la confirmation et libère le stock
+          qu'elle réservait
+        - annule le bon de commande fournisseur s'il n'est pas encore confirmé
+        - refuse si une facture / un bon de livraison y est déjà rattaché, ou
+          si la commande a dépassé le stade « confirmée »
+        """
         from app.modules.delivery.models.delivery import DeliveryNote
         from app.modules.invoicing.models.invoice import Invoice
 
@@ -633,15 +660,23 @@ class QuoteService:
             await stock_service.release_order(order.id)
             await self.session.delete(order)
 
-        quote.status = "draft"
-        await self.session.commit()
+        # Un bon de commande encore en préparation ne correspond plus au devis.
+        from app.modules.purchases.models import PurchaseOrder
 
-        await event_bus.emit("sales.quote.back_to_draft", {"quote_id": quote.id})
+        await self.session.execute(
+            update(PurchaseOrder)
+            .where(
+                PurchaseOrder.origin_quote_id == quote.id,
+                PurchaseOrder.status.in_(("draft", "pending")),
+            )
+            .values(status="cancelled", cancelled_at=datetime.utcnow())
+        )
 
+    async def _reload(self, quote_id: int) -> Quote:
         result = await self.session.execute(
             select(Quote)
             .options(selectinload(Quote.lines).selectinload(QuoteLine.cuts))
-            .where(Quote.id == quote.id)
+            .where(Quote.id == quote_id)
         )
         return result.scalar_one()
 
@@ -741,6 +776,10 @@ class QuoteService:
         ).scalar_one_or_none()
         if quote is None:
             raise ValueError(f"Devis {quote_id} introuvable")
+        if quote.status == "cancelled":
+            raise ValueError(
+                "Ce devis est annulé. Remettez-le en devis avant de le confirmer."
+            )
 
         if quote.status != "draft":
             existing = await self._find_order_for_quote(quote.id)

@@ -24,6 +24,8 @@ export interface InvoiceLine {
   product_id: number | null;
   variant_id?: number | null;
   variant_name?: string | null;
+  /** Titre de la section du document. */
+  section_name?: string | null;
   description: string | null;
   quantity: number;
   sell_by_length: boolean;

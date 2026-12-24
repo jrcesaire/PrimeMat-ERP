@@ -9,7 +9,16 @@
 /** Longueur d'un compte auxiliaire, identique à celle du serveur. */
 export const AUXILIARY_ACCOUNT_LENGTH = 7;
 
-export type PartnerAccountKind = "customer" | "supplier";
+export type PartnerAccountKind = "customer" | "supplier" | "other";
+
+/** Classes de bilan où un « autre tiers » peut avoir son compte. */
+export const ACCOUNT_CLASSES: Record<string, string> = {
+  "1": "Ressources durables",
+  "2": "Actif immobilisé",
+  "3": "Stocks",
+  "4": "Tiers",
+  "5": "Trésorerie",
+};
 
 /** Rôles d'un tiers, tels que saisis (deux cases) et tels qu'enregistrés. */
 export function partnerRole(isClient: boolean, isSupplier: boolean) {

@@ -248,6 +248,30 @@ def auxiliary_roots(template: str | Enum | None, kind: str) -> tuple[str, ...]:
     return AUXILIARY_ROOTS[chart_key(template)][kind]
 
 
+#: Classes de bilan : un tiers n'a pas de compte de charge ni de produit.
+_OTHER_PARTNER_CLASSES = "12345"
+
+
+def other_partner_roots(template: str | Enum | None) -> list[str]:
+    """Comptes collectifs ouverts aux tiers ni clients ni fournisseurs.
+
+    Seuls les comptes **de détail** conviennent : sous un compte subdivisé, le
+    numéro 1001 du 421 se confondrait avec le numéro 1 du 4211.
+    """
+    codes = sorted({significant_code(code) for code, _, _ in get_chart(template)})
+    trade = tuple(
+        root for roots in AUXILIARY_ROOTS[chart_key(template)].values() for root in roots
+    )
+    return [
+        code
+        for index, code in enumerate(codes)
+        if code[0] in _OTHER_PARTNER_CLASSES
+        and not (index + 1 < len(codes) and codes[index + 1].startswith(code))
+        and not code.startswith(trade)
+        and not any(root.startswith(code) for root in trade)
+    ]
+
+
 def treasury_kind(payment_method: str | None) -> str:
     """Nature de trésorerie d'un mode de règlement — banque par défaut."""
     return TREASURY_KINDS.get((payment_method or "").strip().lower(), "bank")
@@ -369,6 +393,7 @@ __all__ = [
     "chart_key",
     "expense_key",
     "get_chart",
+    "other_partner_roots",
     "probe_account",
     "resolve_account",
     "resolve_accounts",

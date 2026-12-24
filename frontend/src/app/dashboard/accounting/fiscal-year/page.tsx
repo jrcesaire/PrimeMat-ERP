@@ -16,6 +16,7 @@
  */
 "use client";
 
+import { FormDialog } from "@/components/ui/form-dialog";
 import { useEffect, useState } from "react";
 import { Card, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -75,8 +76,7 @@ export default function FiscalYearClosingPage() {
     setSelectedYearId((open ?? sortedYears[0]).id);
   }, [sortedYears, selectedYearId]);
 
-  const handleCreateYear = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleCreateYear = async () => {
     setError(null);
     setNotice(null);
     try {
@@ -154,15 +154,15 @@ export default function FiscalYearClosingPage() {
         <Button
           variant="outline"
           onClick={() => {
-            setOpenCreate((v) => !v);
+            setOpenCreate(true);
             setError(null);
           }}
         >
-          {openCreate ? "Fermer" : "Nouvel exercice"}
+          Nouvel exercice
         </Button>
       </div>
 
-      {error && (
+      {error && !openCreate && (
         <div
           role="alert"
           className="rounded-control border border-danger/35 bg-danger-soft px-4 py-3 text-body text-danger"
@@ -179,16 +179,20 @@ export default function FiscalYearClosingPage() {
         </div>
       )}
 
-      {openCreate && (
-        <Card className="border border-line">
-          <div className="mb-4 border-b border-line pb-3">
-            <h2 className="font-semibold text-ink">Nouvel exercice</h2>
-          </div>
-          <form
-            onSubmit={handleCreateYear}
-            className="grid grid-cols-1 gap-4 md:grid-cols-4"
-          >
-            <div className="md:col-span-2">
+      <FormDialog
+        open={openCreate}
+        onOpenChange={(open) => {
+          setOpenCreate(open);
+          if (!open) setForm(newYearForm());
+        }}
+        title="Nouvel exercice"
+        error={error}
+        pending={createYear.isPending}
+        submitLabel="Créer l'exercice"
+        onSubmit={handleCreateYear}
+      >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
               <label htmlFor="accounting-fiscal-year-1" className="mb-1 block text-small text-muted">
                 Libellé *
               </label>
@@ -221,24 +225,8 @@ export default function FiscalYearClosingPage() {
                 required
               />
             </div>
-            <div className="flex items-end gap-2 md:col-span-4">
-              <Button type="submit" disabled={createYear.isPending}>
-                {createYear.isPending ? "Création…" : "Créer l'exercice"}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setOpenCreate(false);
-                  setForm(newYearForm());
-                }}
-              >
-                Annuler
-              </Button>
-            </div>
-          </form>
-        </Card>
-      )}
+        </div>
+      </FormDialog>
 
       <Card className="p-0">
         <div className="border-b border-line px-4 py-3">

@@ -13,7 +13,6 @@ from app.core.dependencies.auth import get_current_active_user
 from app.core.dependencies.permissions import require_permission
 from app.core.models.user import User
 from app.core.services.copy_on_write import (
-    ensure_local_copy,
     hide_overridden,
     local_override,
     overridden_socle_ids,
@@ -86,7 +85,7 @@ async def export_partners(
 
     - ``format`` : ``xlsx`` (défaut) ou ``csv`` ;
     - ``template=1`` : en‑têtes seuls → modèle vierge à remplir ;
-    - ``role`` : filtre repris de l'écran (``client`` / ``supplier``).
+    - ``role`` : filtre repris de l'écran (``client`` / ``supplier`` / ``other``).
     """
     headers, rows = await CrmExportService(session).partners(
         include_rows=not template, role=role
@@ -97,7 +96,7 @@ async def export_partners(
 @router.get("/partners/auxiliary-account")
 async def suggest_auxiliary_account(
     session: SessionDep,
-    kind: Literal["customer", "supplier"] = "customer",
+    kind: Literal["customer", "supplier", "other"] = "customer",
     root: str | None = None,
     user: User = Depends(get_current_active_user),
 ):
@@ -127,9 +126,10 @@ async def import_partners(
     """Import de clients/fournisseurs depuis un fichier .xlsx ou .csv.
 
     Colonnes attendues (première ligne d'en-têtes) ::
-        nom | code | role (client/fournisseur) | telephone | email | ville
+        nom | code | role (client/fournisseur/autre) | telephone | email | ville
         | adresse | type_entite (particulier/entreprise) | ncc | limite_credit
         | compte_client (ex. 4111001) | compte_fournisseur (ex. 4011001)
+        | type_tiers (ex. Associé) | compte_autre (ex. 4711001)
 
     Upsert par nom : les partenaires existants sont mis à jour.
     """
@@ -180,7 +180,7 @@ async def update_partner(
     agency_id = get_current_agency()
     target_id = partner.id
     if agency_id is not None and partner.agency_id is None:
-        copy = await ensure_local_copy(session, Partner, partner, agency_id)
+        copy = await service.local_copy(partner, agency_id)
         target_id = copy.id
 
     try:
@@ -214,7 +214,7 @@ async def override_partner(
     if partner is None:
         raise HTTPException(status_code=404, detail="Partenaire introuvable")
 
-    copy = await ensure_local_copy(session, Partner, partner, agency_id)
+    copy = await service.local_copy(partner, agency_id)
     await session.commit()
     await session.refresh(copy)
     return copy

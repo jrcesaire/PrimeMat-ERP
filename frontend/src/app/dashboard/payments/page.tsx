@@ -2,11 +2,15 @@
  * Page Paiements — encaissements, reçus imprimables.
  */
 "use client";
+import { findSocleRow } from "@/lib/socle";
+import { useNewForm } from "@/hooks/useNewForm";
+import { Select } from "@/components/ui/select";
+import { Field } from "@/components/ui/field";
+import { FormDialog } from "@/components/ui/form-dialog";
 import { NumberInput } from "@/components/ui/number-input";
-import { RowsSkeleton } from "@/components/ui/skeleton";
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { CheckCircle2, Printer, Receipt, RotateCcw, Trash2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -31,9 +35,8 @@ import {
   confirmDeleteOptions,
 } from "@/components/ui/confirm";
 import { printReceipt } from "@/lib/api/pdf";
-import { ViewSwitcher } from "@/components/shared/view-switcher";
 import { pageCountOf, NO_SORT, type SortState } from "@/lib/table";
-import { cn, formatCurrency, formatDate, lastRouteSegment, StatusBadge } from "@/lib/utils";
+import { formatCurrency, formatDate, StatusBadge } from "@/lib/utils";
 
 function apiDetail(err: unknown, fallback: string): string {
   const detail = (err as { response?: { data?: { detail?: string } } })
@@ -48,14 +51,6 @@ const METHOD_LABELS: Record<string, string> = {
   check: "Chèque",
 };
 
-/** Vue du module Paiements (sous-routes « Encaisser » / « Liste »). */
-export type PaymentsView = "new" | "list";
-
-/** Sous-route → vue : /dashboard/payments/new ouvre l'encaissement. */
-function viewFromPath(pathname: string | null): PaymentsView {
-  return lastRouteSegment(pathname) === "new" ? "new" : "list";
-}
-
 export default function PaymentsPage() {
   return (
     <Suspense fallback={null}>
@@ -66,7 +61,7 @@ export default function PaymentsPage() {
 
 function PaymentsPageInner() {
   const router = useRouter();
-  const pathname = usePathname();
+  const form = useNewForm("/dashboard/payments");
   const [page, setPage] = useState(1);
   const pageSize = 20;
   const [search, setSearch] = useState("");
@@ -110,7 +105,6 @@ function PaymentsPageInner() {
   const [method, setMethod] = useState("cash");
   const [amount, setAmount] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<PaymentsView>(viewFromPath(pathname));
 
   const searchParams = useSearchParams();
   const invoiceParam = searchParams.get("invoice");
@@ -141,7 +135,6 @@ function PaymentsPageInner() {
     if (appliedInvoiceRef.current === invoiceParam) return;
     appliedInvoiceRef.current = invoiceParam;
     const defaults = buildPaymentDefaults(invoices, invoiceParam);
-    setView("new");
     setInvoiceId(defaults.invoiceId);
     setAmount(defaults.amount);
     setMethod(defaults.method);
@@ -204,8 +197,8 @@ function PaymentsPageInner() {
       if (invoiceParam) {
         // Le préremplissage ne doit pas se rejouer après un encaissement.
         appliedInvoiceRef.current = null;
-        router.replace("/dashboard/payments");
       }
+      form.onOpenChange(false);
     } catch (err: unknown) {
       const detail =
         (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
@@ -214,7 +207,7 @@ function PaymentsPageInner() {
   };
 
   const partnerName = (p: Payment) =>
-    clients.find((c) => c.id === p.partner_id)?.name ?? `#${p.partner_id ?? "?"}`;
+    findSocleRow(clients, p.partner_id)?.name ?? `#${p.partner_id ?? "?"}`;
 
   /** Colonnes de la liste (lot L1). */
   const paymentColumns: EntityColumn<Payment>[] = [
@@ -246,69 +239,86 @@ function PaymentsPageInner() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-page font-semibold leading-tight text-ink">Paiements</h1>
-        <p className="text-body text-muted">Encaissements clients</p>
-      </div>
-
-      <ViewSwitcher
-        value={view}
-        onChange={setView}
-        options={[
-          { key: "new", label: "Encaisser" },
-          { key: "list", label: "Liste des paiements" },
-        ]}
-      />
-
-      {/* Nouveau paiement */}
-      <Card className={cn("space-y-3 p-4", view !== "new" && "hidden")}>
-        <h2 className="font-semibold text-ink">Encaisser un paiement</h2>
-        {error && <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-          <select aria-label="Facture à encaisser"
-            className="rounded-control border border-line px-3 py-2 text-body"
-            value={invoiceId ?? ""}
-            onChange={(e) => {
-              const id = e.target.value ? Number(e.target.value) : null;
-              setInvoiceId(id);
-              const inv = invoices.find((i) => i.id === id);
-              if (inv) setAmount(Math.max(inv.amount_total - inv.paid_amount, 0));
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-page font-semibold leading-tight text-ink">Paiements</h1>
+          <p className="text-body text-muted">Encaissements clients</p>
+        </div>
+        {can("payment:create") && (
+          <Button
+            onClick={() => {
+              setError(null);
+              form.onOpenChange(true);
             }}
           >
-            <option value="">— Facture —</option>
-            {unpaid.map((i) => (
-              <option key={i.id} value={i.id}>
-                {i.reference} — reste {formatCurrency(i.amount_total - i.paid_amount)}
-              </option>
-            ))}
-          </select>
-          <select aria-label="Mode de paiement"
-            className="rounded-control border border-line px-3 py-2 text-body"
-            value={method}
-            onChange={(e) => setMethod(e.target.value)}
-          >
-            <option value="cash">Espèces</option>
-            <option value="mobile_money">Mobile Money</option>
-            <option value="bank">Virement</option>
-            <option value="check">Chèque</option>
-          </select>
-          <NumberInput aria-label="Montant encaissé"
-            min={0}
-            value={amount || ""}
-            onChange={(v) => setAmount(v)}
-            placeholder="Montant"
-          />
-          <Button onClick={handleCreate} disabled={createPayment.isPending}>
-            {createPayment.isPending ? "…" : "Encaisser"}
+            Encaisser un paiement
           </Button>
-        </div>
-        {unpaid.length === 0 && (
-          <p className="text-small text-faint">Aucune facture en attente de paiement.</p>
         )}
-      </Card>
+      </div>
+
+      {/* Nouveau paiement */}
+      <FormDialog
+        open={form.open}
+        onOpenChange={form.onOpenChange}
+        title="Encaisser un paiement"
+        error={error}
+        pending={createPayment.isPending}
+        submitLabel="Encaisser"
+        onSubmit={handleCreate}
+      >
+        <Field
+          label="Facture à encaisser"
+          required
+          hint={unpaid.length === 0 ? "Aucune facture en attente de paiement." : undefined}
+        >
+          {({ id, describedBy }) => (
+            <Select
+              id={id}
+              aria-describedby={describedBy}
+              value={invoiceId ?? ""}
+              onChange={(e) => {
+                const next = e.target.value ? Number(e.target.value) : null;
+                setInvoiceId(next);
+                const inv = invoices.find((i) => i.id === next);
+                if (inv) setAmount(Math.max(inv.amount_total - inv.paid_amount, 0));
+              }}
+            >
+              <option value="">— Facture —</option>
+              {unpaid.map((i) => (
+                <option key={i.id} value={i.id}>
+                  {i.reference} — reste {formatCurrency(i.amount_total - i.paid_amount)}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Mode de paiement">
+            {({ id }) => (
+              <Select id={id} value={method} onChange={(e) => setMethod(e.target.value)}>
+                <option value="cash">Espèces</option>
+                <option value="mobile_money">Mobile Money</option>
+                <option value="bank">Virement</option>
+                <option value="check">Chèque</option>
+              </Select>
+            )}
+          </Field>
+          <Field label="Montant encaissé" required>
+            {({ id }) => (
+              <NumberInput
+                id={id}
+                min={0}
+                value={amount || ""}
+                onChange={(v) => setAmount(v)}
+                placeholder="0"
+              />
+            )}
+          </Field>
+        </div>
+      </FormDialog>
 
       {/* Liste — tableau unifié (lot L1) */}
-      <Card className={cn("overflow-hidden p-0", view !== "list" && "hidden")}>
+      <Card className="overflow-hidden p-0">
         <div className="p-4">
           <EntityTable<Payment>
             columns={paymentColumns}

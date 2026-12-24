@@ -5,14 +5,26 @@
 
 import { useState } from "react";
 import Link from "next/link";
+
+import { AmountTable, DeclarationHeading } from "@/components/payroll/amount-table";
+import { Notice } from "@/components/ui/notice";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { TableShell } from "@/components/ui/data-table";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Field } from "@/components/ui/field";
 import { PageHeader } from "@/components/ui/page-header";
+import { Select } from "@/components/ui/select";
+import { RowsSkeleton } from "@/components/ui/skeleton";
+import { Tabs } from "@/components/ui/tabs";
 import {
   useDascDeclaration,
   useDisaDeclaration,
   useItsRegularization,
+  usePayrollPeriods,
   useState301Declaration,
 } from "@/hooks/usePayroll";
+import { handleApiError } from "@/lib/api/client";
 import {
   downloadAnnualExcel,
   printDascReturn,
@@ -20,282 +32,310 @@ import {
   printItsRegularization,
   printState301Return,
 } from "@/lib/api/pdf";
-import { formatCurrency } from "@/lib/utils";
-
-const inputCls =
-  "rounded-control border border-line px-3 py-2 text-body focus:border-line focus:outline-none";
+import { yearOptions } from "@/lib/payroll";
+import { formatCurrency, formatDate, formatNumber } from "@/lib/utils";
 
 type Tab = "disa" | "dasc" | "state301" | "its";
+
+const TABS: { key: Tab; label: string }[] = [
+  { key: "disa", label: "DISA" },
+  { key: "dasc", label: "DASC" },
+  { key: "state301", label: "État 301" },
+  { key: "its", label: "Régularisation ITS" },
+];
+
+const EXPORT_KEY = {
+  disa: "disa",
+  dasc: "dasc",
+  state301: "state-301",
+  its: "its-regularization",
+} as const;
+
+const PRINT: Record<Tab, (year: number) => Promise<unknown>> = {
+  disa: printDisaReturn,
+  dasc: printDascReturn,
+  state301: printState301Return,
+  its: printItsRegularization,
+};
 
 export default function AnnualDeclarationsPage() {
   const currentYear = new Date().getFullYear();
   const [year, setYear] = useState(currentYear);
   const [tab, setTab] = useState<Tab>("disa");
-  const { data: disa } = useDisaDeclaration(year);
-  const { data: dasc } = useDascDeclaration(year);
-  const { data: state301 } = useState301Declaration(year);
-  const { data: its } = useItsRegularization(year);
+  const [error, setError] = useState<string | null>(null);
 
-  const exportKey = {
-    disa: "disa",
-    dasc: "dasc",
-    state301: "state-301",
-    its: "its-regularization",
-  } as const;
+  const { data: periods = [] } = usePayrollPeriods();
+  const disaQuery = useDisaDeclaration(year);
+  const dascQuery = useDascDeclaration(year);
+  const state301Query = useState301Declaration(year);
+  const itsQuery = useItsRegularization(year);
+  const disa = disaQuery.data;
+  const dasc = dascQuery.data;
+  const state301 = state301Query.data;
+  const its = itsQuery.data;
+  const current = {
+    disa: disaQuery,
+    dasc: dascQuery,
+    state301: state301Query,
+    its: itsQuery,
+  }[tab];
 
-  const printCurrent = () => {
-    if (tab === "disa") return printDisaReturn(year);
-    if (tab === "dasc") return printDascReturn(year);
-    if (tab === "state301") return printState301Return(year);
-    return printItsRegularization(year);
+  const run = async (fn: () => Promise<unknown>) => {
+    setError(null);
+    try {
+      await fn();
+    } catch (err) {
+      setError(handleApiError(err).message);
+    }
   };
-
-  const tabs: { key: Tab; label: string }[] = [
-    { key: "disa", label: "DISA" },
-    { key: "dasc", label: "DASC" },
-    { key: "state301", label: "État 301" },
-    { key: "its", label: "Régularisation ITS" },
-  ];
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Déclarations annuelles"
-        subtitle="DISA, DASC, État 301 et régularisation annuelle de l'ITS."
+        subtitle="DISA, DASC, État 301 et régularisation ITS de l'exercice."
+        actions={
+          <Link
+            href="/dashboard/payroll/declarations"
+            className={buttonVariants({ variant: "outline" })}
+          >
+            Déclarations mensuelles
+          </Link>
+        }
+      />
+      {error && <Notice tone="danger">{error}</Notice>}
+
+      <Card className="flex flex-wrap items-end justify-between gap-4 p-5">
+        <Field label="Exercice" className="w-full sm:w-40">
+          {({ id }) => (
+            <Select
+              id={id}
+              value={year}
+              onChange={(e) => {
+                setError(null);
+                setYear(Number(e.target.value));
+              }}
+            >
+              {yearOptions(periods, currentYear).map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => run(() => PRINT[tab](year))}>
+            Exporter en PDF
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => run(async () => downloadAnnualExcel(EXPORT_KEY[tab], year))}
+          >
+            Exporter en Excel
+          </Button>
+        </div>
+      </Card>
+
+      <Tabs
+        value={tab}
+        onChange={(value) => {
+          setError(null);
+          setTab(value);
+        }}
+        items={TABS}
       />
 
-      <div className="flex flex-wrap items-end gap-3">
-        <div>
-          <label htmlFor="payroll-declarations-annual-1" className="mb-1 block text-small text-muted">Exercice</label>
-          <input id="payroll-declarations-annual-1"
-            className={inputCls}
-            type="number"
-            value={year}
-            onChange={(e) => setYear(Number(e.target.value))}
-          />
-        </div>
-        <Link
-          href="/dashboard/payroll/declarations"
-          className="text-body text-muted underline-offset-2 hover:text-ink hover:underline"
-        >
-          ← Déclarations mensuelles
-        </Link>
-      </div>
+      <TableShell>
+        {current.isLoading && <RowsSkeleton />}
+        {current.error && (
+          <Notice tone="danger" className="m-4">
+            {handleApiError(current.error).message}
+          </Notice>
+        )}
+        {!current.isLoading && !current.error && !current.data && (
+          <EmptyState title="Aucune donnée pour cet exercice." />
+        )}
 
-      <div className="flex flex-wrap gap-2">
-        {tabs.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            onClick={() => setTab(item.key)}
-            className={`rounded-control px-4 py-2 text-body transition ${
-              tab === item.key
-                ? "bg-ink text-white"
-                : "border border-line bg-surface text-muted hover:text-ink"
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={printCurrent}
-          className="rounded-control border border-line px-4 py-2 text-body text-muted hover:text-ink"
-        >
-          Exporter en PDF
-        </button>
-        <button
-          type="button"
-          onClick={() => downloadAnnualExcel(exportKey[tab], year)}
-          className="rounded-control border border-line px-4 py-2 text-body text-muted hover:text-ink"
-        >
-          Exporter en Excel
-        </button>
-      </div>
-
-      {tab === "disa" && disa && (
-        <Card className="p-0">
-          <div className="border-b border-line px-5 py-3">
-            <h3 className="font-semibold">DISA {disa.year}</h3>
-            <p className="text-small text-muted">
+        {tab === "disa" && disa && (
+          <>
+            <DeclarationHeading title={`DISA ${disa.year}`}>
               {disa.employee_count} salarié(s) — brut annuel{" "}
               {formatCurrency(disa.totals.gross_annual)}.
-            </p>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-body">
-              <thead className="bg-subtle text-left text-micro uppercase tracking-[0.06em] text-muted">
-                <tr>
-                  <th className="px-4 py-2">Salarié</th>
-                  <th className="px-4 py-2">CNPS</th>
-                  <th className="px-4 py-2 text-right">Mois</th>
-                  <th className="px-4 py-2 text-right">Brut annuel</th>
-                  <th className="px-4 py-2 text-right">Base retraite</th>
-                  <th className="px-4 py-2 text-right">Base PF/AT/AM</th>
-                </tr>
-              </thead>
-              <tbody>
-                {disa.lines.map((line) => (
-                  <tr key={line.employee_id} className="border-t border-line">
-                    <td className="px-4 py-2">{line.employee}</td>
-                    <td className="px-4 py-2">{line.cnps_number || "—"}</td>
-                    <td className="px-4 py-2 text-right">{line.months_worked}</td>
-                    <td className="px-4 py-2 text-right">{formatCurrency(line.gross_annual)}</td>
-                    <td className="px-4 py-2 text-right">{formatCurrency(line.retirement_base)}</td>
-                    <td className="px-4 py-2 text-right">{formatCurrency(line.other_branches_base)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      )}
+            </DeclarationHeading>
+            <AmountTable
+              label={`DISA ${disa.year}`}
+              emptyLabel="Aucun salaire validé sur cet exercice."
+              rows={disa.lines}
+              rowKey={(line) => line.employee_id}
+              columns={[
+                {
+                  header: "Salarié",
+                  text: true,
+                  render: (line) => line.employee,
+                  total: "Total",
+                },
+                {
+                  header: "N° CNPS",
+                  text: true,
+                  render: (line) => line.cnps_number || "—",
+                },
+                { header: "Mois", render: (line) => line.months_worked },
+                {
+                  header: "Brut annuel",
+                  strong: true,
+                  render: (line) => formatCurrency(line.gross_annual),
+                  total: formatCurrency(disa.totals.gross_annual),
+                },
+                {
+                  header: "Base retraite",
+                  render: (line) => formatCurrency(line.retirement_base),
+                  total: formatCurrency(disa.totals.retirement_base),
+                },
+                {
+                  header: "Base PF/AT/AM",
+                  render: (line) => formatCurrency(line.other_branches_base),
+                  total: formatCurrency(disa.totals.other_branches_base),
+                },
+              ]}
+            />
+          </>
+        )}
 
-      {tab === "disa" && !disa && (
-        <p className="text-body text-faint">Aucune donnée pour cet exercice.</p>
-      )}
-
-      {tab === "dasc" && dasc && (
-        <Card className="p-5">
-          <h3 className="mb-4 text-body font-semibold">DASC {dasc.year}</h3>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {[
-              ["Total I — déclaré", dasc.total_i_declared],
-              ["Total II — payé", dasc.total_ii_paid],
-              ["Total III — dû", dasc.total_iii_due],
-              ["Total IV — régularisation", dasc.total_iv_regularization],
-              ["Total V — solde", dasc.total_v_balance],
-              ["À payer", dasc.amount_due],
-            ].map(([label, value]) => (
-              <div key={String(label)} className="rounded-control bg-subtle p-3">
-                <p className="text-small text-muted">{label}</p>
-                <p className="text-body font-semibold">{formatCurrency(Number(value))}</p>
-              </div>
-            ))}
-          </div>
-          <p className="mt-3 text-small text-muted">{dasc.note}</p>
-        </Card>
-      )}
-
-      {tab === "dasc" && !dasc && (
-        <p className="text-body text-faint">Aucune donnée pour cet exercice.</p>
-      )}
-      {tab === "state301" && state301 && (
-        <Card className="p-0">
-          <div className="border-b border-line px-5 py-3">
-            <h3 className="font-semibold">État 301 — {state301.year}</h3>
-            <p className="text-small text-muted">
-              Seuil {formatCurrency(state301.threshold)} — {state301.employee_count} salarié(s).
-            </p>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-body">
-              <thead className="bg-subtle text-left text-micro uppercase tracking-[0.06em] text-muted">
-                <tr>
-                  <th className="px-4 py-2">Salarié</th>
-                  <th className="px-4 py-2">Emploi</th>
-                  <th className="px-4 py-2">CNPS</th>
-                  <th className="px-4 py-2 text-right">Enfants</th>
-                  <th className="px-4 py-2 text-right">Brut avant retraite</th>
-                  <th className="px-4 py-2 text-right">Brut après retraite</th>
-                  <th className="px-4 py-2 text-right">ITS retenu</th>
-                </tr>
-              </thead>
-              <tbody>
-                {state301.lines.map((line) => (
-                  <tr key={line.employee_id} className="border-t border-line">
-                    <td className="px-4 py-2">{line.last_name} {line.first_name}</td>
-                    <td className="px-4 py-2">{line.job_title || "—"}</td>
-                    <td className="px-4 py-2">{line.cnps_number || "—"}</td>
-                    <td className="px-4 py-2 text-right">{line.children}</td>
-                    <td className="px-4 py-2 text-right">{formatCurrency(line.gross_before_retirement)}</td>
-                    <td className="px-4 py-2 text-right">{formatCurrency(line.gross_after_retirement)}</td>
-                    <td className="px-4 py-2 text-right font-semibold">{formatCurrency(line.its_withheld)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {state301.departed.length > 0 && (
-            <div className="border-t border-line p-5">
-              <h4 className="mb-2 text-body font-semibold">Salariés sortis</h4>
-              <table className="w-full text-body">
-                <thead className="text-left text-micro uppercase tracking-[0.06em] text-muted">
-                  <tr>
-                    <th className="py-2">Salarié</th>
-                    <th className="py-2">Départ</th>
-                    <th className="py-2 text-right">Salaire</th>
-                    <th className="py-2 text-right">Indemnités</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {state301.departed.map((line) => (
-                    <tr key={line.employee_id} className="border-t border-line">
-                      <td className="py-2">{line.employee}</td>
-                      <td className="py-2">{line.departure_date}</td>
-                      <td className="py-2 text-right">{formatCurrency(line.salary)}</td>
-                      <td className="py-2 text-right">{formatCurrency(line.termination_amount)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Card>
-      )}
-
-      {tab === "state301" && !state301 && (
-        <p className="text-body text-faint">Aucune donnée pour cet exercice.</p>
-      )}
-
-      {tab === "its" && its && (
-        <Card className="p-0">
-          <div className="border-b border-line px-5 py-3">
-            <h3 className="font-semibold">Régularisation ITS — {its.year}</h3>
-            <p className="text-small text-muted">
-              Retenu {formatCurrency(its.total_withheld)} — dû{" "}
-              {formatCurrency(its.total_due)} — ajustement{" "}
-              {formatCurrency(its.total_adjustment)}.
-            </p>
-          </div>
-          <table className="w-full text-body">
-            <thead className="bg-subtle text-left text-micro uppercase tracking-[0.06em] text-muted">
-              <tr>
-                <th className="px-4 py-2">Salarié</th>
-                <th className="px-4 py-2 text-right">Parts</th>
-                <th className="px-4 py-2 text-right">Mois</th>
-                <th className="px-4 py-2 text-right">Brut annuel</th>
-                <th className="px-4 py-2 text-right">Retenu</th>
-                <th className="px-4 py-2 text-right">Dû</th>
-                <th className="px-4 py-2 text-right">Ajustement</th>
-              </tr>
-            </thead>
-            <tbody>
-              {its.lines.map((line) => (
-                <tr key={line.employee_id} className="border-t border-line">
-                  <td className="px-4 py-2">{line.employee}</td>
-                  <td className="px-4 py-2 text-right">{line.parts}</td>
-                  <td className="px-4 py-2 text-right">{line.months}</td>
-                  <td className="px-4 py-2 text-right">{formatCurrency(line.gross_annual)}</td>
-                  <td className="px-4 py-2 text-right">{formatCurrency(line.its_withheld)}</td>
-                  <td className="px-4 py-2 text-right">{formatCurrency(line.its_due)}</td>
-                  <td className="px-4 py-2 text-right font-semibold">{formatCurrency(line.adjustment)}</td>
-                </tr>
+        {tab === "dasc" && dasc && (
+          <>
+            <DeclarationHeading title={`DASC ${dasc.year}`}>{dasc.note}</DeclarationHeading>
+            <dl className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
+              {[
+                { label: "Total I — déclaré", value: dasc.total_i_declared },
+                { label: "Total II — payé", value: dasc.total_ii_paid },
+                { label: "Total III — dû", value: dasc.total_iii_due },
+                { label: "Total IV — régularisation", value: dasc.total_iv_regularization },
+                { label: "Total V — solde", value: dasc.total_v_balance },
+                { label: "À payer", value: dasc.amount_due },
+              ].map(({ label, value }) => (
+                <div key={label} className="rounded-control bg-subtle p-3">
+                  <dt className="text-small text-muted">{label}</dt>
+                  <dd className="text-body font-semibold tabular-nums text-ink">
+                    {formatCurrency(value)}
+                  </dd>
+                </div>
               ))}
-            </tbody>
-          </table>
-          <p className="border-t border-line px-4 py-2 text-small text-muted">
-            Méthode : {its.method}. À valider avec la DGI avant production.
-          </p>
-        </Card>
-      )}
+            </dl>
+          </>
+        )}
 
-      {tab === "its" && !its && (
-        <p className="text-body text-faint">Aucune donnée pour cet exercice.</p>
-      )}
+        {tab === "state301" && state301 && (
+          <>
+            <DeclarationHeading title={`État 301 — ${state301.year}`}>
+              Seuil {formatCurrency(state301.threshold)} — {state301.employee_count}{" "}
+              salarié(s).
+            </DeclarationHeading>
+            <AmountTable
+              label={`État 301 ${state301.year}`}
+              emptyLabel="Aucun salarié au-dessus du seuil sur cet exercice."
+              rows={state301.lines}
+              rowKey={(line) => line.employee_id}
+              columns={[
+                {
+                  header: "Salarié",
+                  text: true,
+                  render: (line) => `${line.last_name} ${line.first_name}`,
+                },
+                { header: "Emploi", text: true, render: (line) => line.job_title || "—" },
+                {
+                  header: "N° CNPS",
+                  text: true,
+                  render: (line) => line.cnps_number || "—",
+                },
+                { header: "Enfants", render: (line) => line.children },
+                {
+                  header: "Brut avant retraite",
+                  render: (line) => formatCurrency(line.gross_before_retirement),
+                },
+                {
+                  header: "Brut après retraite",
+                  render: (line) => formatCurrency(line.gross_after_retirement),
+                },
+                {
+                  header: "ITS retenu",
+                  strong: true,
+                  render: (line) => formatCurrency(line.its_withheld),
+                },
+              ]}
+            />
+            {state301.departed.length > 0 && (
+              <div className="border-t border-line">
+                <h3 className="px-4 py-3 text-body font-semibold text-ink">
+                  Salariés sortis
+                </h3>
+                <AmountTable
+                  label="Salariés sortis"
+                  rows={state301.departed}
+                  rowKey={(line) => line.employee_id}
+                  columns={[
+                    { header: "Salarié", text: true, render: (line) => line.employee },
+                    {
+                      header: "Départ",
+                      text: true,
+                      render: (line) => formatDate(line.departure_date),
+                    },
+                    { header: "Salaire", render: (line) => formatCurrency(line.salary) },
+                    {
+                      header: "Indemnités",
+                      render: (line) => formatCurrency(line.termination_amount),
+                    },
+                  ]}
+                />
+              </div>
+            )}
+          </>
+        )}
+
+        {tab === "its" && its && (
+          <>
+            <DeclarationHeading title={`Régularisation ITS — ${its.year}`}>
+              Méthode : {its.method}. À valider avec la DGI avant production.
+            </DeclarationHeading>
+            <AmountTable
+              label={`Régularisation ITS ${its.year}`}
+              emptyLabel="Aucun salaire validé sur cet exercice."
+              rows={its.lines}
+              rowKey={(line) => line.employee_id}
+              columns={[
+                {
+                  header: "Salarié",
+                  text: true,
+                  render: (line) => line.employee,
+                  total: "Total",
+                },
+                { header: "Parts", render: (line) => formatNumber(line.parts, 1) },
+                { header: "Mois", render: (line) => line.months },
+                {
+                  header: "Brut annuel",
+                  render: (line) => formatCurrency(line.gross_annual),
+                },
+                {
+                  header: "Retenu",
+                  render: (line) => formatCurrency(line.its_withheld),
+                  total: formatCurrency(its.total_withheld),
+                },
+                {
+                  header: "Dû",
+                  render: (line) => formatCurrency(line.its_due),
+                  total: formatCurrency(its.total_due),
+                },
+                {
+                  header: "Ajustement",
+                  strong: true,
+                  render: (line) => formatCurrency(line.adjustment),
+                  total: formatCurrency(its.total_adjustment),
+                },
+              ]}
+            />
+          </>
+        )}
+      </TableShell>
     </div>
   );
 }

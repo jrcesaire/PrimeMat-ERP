@@ -5,6 +5,7 @@
  * forfaitaires (position ≥ 9998) : l'éditeur les extrait pour les présenter
  * comme deux champs, puis les renvoie séparément — le serveur les reconstruit.
  */
+import { sectionNames } from "./document-sections";
 import type { Product } from "./types";
 import type { PricedLine } from "./sales-lines";
 
@@ -60,6 +61,8 @@ export function splitInvoiceLines<T extends PositionedLine>(
 
 /** Ligne éditable (compatible `LineState` de l'éditeur de lignes). */
 export interface EditableInvoiceLine extends PricedLine {
+  key: number;
+  section?: string;
   variant_id: number | null;
   variant_value_ids?: number[];
   description: string;
@@ -70,6 +73,7 @@ export interface InvoiceLinePayload {
   product_id: number;
   variant_id: number | null;
   variant_value_ids: number[];
+  section_name: string | null;
   description: string | null;
   quantity: number;
   unit: string | null;
@@ -90,6 +94,7 @@ export function buildInvoiceLinesPayload<T extends EditableInvoiceLine>(
   lines: T[],
   productOf: (line: T) => Product | null,
 ): InvoiceLinePayload[] {
+  const sections = sectionNames(lines);
   return lines
     .filter((line): line is T & { product_id: number } =>
       line.product_id != null,
@@ -104,6 +109,7 @@ export function buildInvoiceLinesPayload<T extends EditableInvoiceLine>(
         product_id: line.product_id,
         variant_id: line.variant_id,
         variant_value_ids: line.variant_value_ids ?? [],
+        section_name: sections.get(line.key) ?? null,
         description: line.description?.trim() || null,
         unit_price: line.unit_price,
         discount_percent: line.discount_percent,

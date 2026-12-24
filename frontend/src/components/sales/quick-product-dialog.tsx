@@ -6,10 +6,11 @@
  * la référence étant générée automatiquement par le backend.
  */
 "use client";
+import { Field } from "@/components/ui/field";
+import { FormDialog } from "@/components/ui/form-dialog";
 import { NumberInput } from "@/components/ui/number-input";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCreateProduct } from "@/hooks/useCatalogue";
 import type { Product } from "@/lib/types";
@@ -49,37 +50,33 @@ export function QuickProductDialog({ initialName, onClose, onCreated }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-      <div className="w-full max-w-sm rounded-card bg-surface p-5 shadow-xl">
-        <h3 className="mb-1 text-title font-semibold text-ink">Ajout rapide de produit</h3>
-        <p className="mb-4 text-small text-muted">
-          La référence est générée automatiquement. Complétez la fiche plus tard dans le Catalogue.
-        </p>
-        <div className="space-y-3">
-          <div>
-            <label htmlFor="sales-quick-product-dialog-1" className="mb-1 block text-small font-medium text-muted">Nom *</label>
-            <Input id="sales-quick-product-dialog-1" value={name} onChange={(e) => setName(e.target.value)} />
-          </div>
-          <div>
-            <label htmlFor="sales-quick-product-dialog-2" className="mb-1 block text-small font-medium text-muted">Prix de vente *</label>
-            <NumberInput id="sales-quick-product-dialog-2"
-              min={0}
-              value={price}
-              onChange={(v, raw) => setPrice(raw === "" ? "" : String(v))}
-              placeholder="0"
-            />
-          </div>
-          {error && <p className="text-body text-danger">{error}</p>}
-        </div>
-        <div className="mt-5 flex justify-end gap-2">
-          <Button variant="outline" onClick={onClose} disabled={busy}>
-            Annuler
-          </Button>
-          <Button onClick={save} disabled={busy}>
-            {busy ? "Création…" : "Créer et ajouter"}
-          </Button>
-        </div>
-      </div>
-    </div>
+    <FormDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title="Ajout rapide de produit"
+      description="La référence est générée automatiquement. Complétez la fiche plus tard dans le Catalogue."
+      size="sm"
+      error={error}
+      pending={busy}
+      submitLabel="Créer et ajouter"
+      onSubmit={save}
+    >
+      <Field label="Nom" required>
+        {({ id }) => (
+          <Input id={id} value={name} onChange={(e) => setName(e.target.value)} />
+        )}
+      </Field>
+      <Field label="Prix de vente" required>
+        {({ id }) => (
+          <NumberInput
+            id={id}
+            min={0}
+            value={price}
+            onChange={(v, raw) => setPrice(raw === "" ? "" : String(v))}
+            placeholder="0"
+          />
+        )}
+      </Field>
+    </FormDialog>
   );
 }

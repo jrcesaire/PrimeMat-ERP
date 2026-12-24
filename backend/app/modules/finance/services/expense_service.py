@@ -19,10 +19,17 @@ class ExpenseService:
         self.session = session
         self.sequences = SequenceService(session)
 
-    async def create_expense(self, data: ExpenseCreate) -> Expense:
+    async def create_expense(
+        self, data: ExpenseCreate, company_id: int | None = None
+    ) -> Expense:
+        """Crée et comptabilise une dépense.
+
+        ``company_id`` vient de l'utilisateur connecté : le contexte seul ne
+        suffit pas, il est vide pour un superadministrateur.
+        """
         from app.core.tenant import get_current_company
 
-        company_id = get_current_company()
+        company_id = company_id or get_current_company()
         if company_id is None:
             raise ValueError("Entreprise courante introuvable")
         if data.supplier_id:

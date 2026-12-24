@@ -17,6 +17,7 @@ from sqlalchemy.orm import selectinload
 from app.modules.catalogue.models.product import Product, ProductSupplier
 from app.modules.crm.models.partner import Partner, PartnerCategory
 from app.modules.crm.services.auxiliary_account_service import AuxiliaryAccountService
+from app.modules.crm.services.crm_service import set_main_address
 from app.modules.purchases.schemas import (
     PriceHistoryEntry,
     SupplierCreate,
@@ -137,6 +138,10 @@ class SupplierService:
             )
             self.session.add(link)
 
+        await self.session.refresh(supplier, ["addresses"])
+        set_main_address(
+            supplier, [a.model_dump(exclude_unset=True) for a in data.addresses]
+        )
         await self._save(supplier, {"supplier_account": data.supplier_account})
         return supplier
 
@@ -185,6 +190,9 @@ class SupplierService:
                     )
                 )
 
+        set_main_address(
+            supplier, data.model_dump(include={"addresses"}, exclude_unset=True).get("addresses")
+        )
         await self._save(
             supplier, data.model_dump(include={"supplier_account"}, exclude_unset=True)
         )
@@ -326,7 +334,7 @@ class SupplierService:
         result = await self.session.execute(stmt)
         prices: dict[int, float] = {}
         for line, order in result.all():
-            if order.supplier_id not in prices:
+            if order.supplier_id is not None and order.supplier_id not in prices:
                 prices[order.supplier_id] = float(line.unit_price)
         return prices
 

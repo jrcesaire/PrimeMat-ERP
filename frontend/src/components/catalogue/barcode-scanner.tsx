@@ -6,8 +6,9 @@
  */
 "use client";
 
+import { FormDialog } from "@/components/ui/form-dialog";
 import { useEffect, useRef, useState } from "react";
-import { Camera, Keyboard, X } from "lucide-react";
+import { Camera, Keyboard } from "lucide-react";
 import type { Html5Qrcode } from "html5-qrcode";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -126,22 +127,12 @@ export function BarcodeScanner({
         <Camera className="h-4 w-4" /> {label}
       </Button>
 
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-md space-y-3 rounded-card bg-surface p-4 shadow-xl">
-            <div className="flex items-center justify-between">
-              <h3 className="text-body font-semibold text-ink">
-                Scanner un code
-              </h3>
-              <button
-                onClick={close}
-                className="text-faint hover:text-muted"
-                aria-label="Fermer le scanner"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
+      <FormDialog
+        open={open}
+        onOpenChange={(next) => !next && void close()}
+        title="Scanner un code"
+        size="sm"
+      >
             {!manualMode ? (
               <>
                 <div
@@ -190,9 +181,7 @@ export function BarcodeScanner({
                 </Button>
               </div>
             )}
-          </div>
-        </div>
-      )}
+      </FormDialog>
     </>
   );
 }

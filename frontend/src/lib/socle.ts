@@ -83,3 +83,19 @@ export function canRestoreGroupVersion(
 ): boolean {
   return socleState(row) === "personalized";
 }
+
+/**
+ * Retrouve une fiche par son identifiant dans une liste d'établissement.
+ *
+ * Une surcharge y remplace la ligne du groupe, alors que les documents déjà
+ * enregistrés désignent toujours cette dernière.
+ */
+export function findSocleRow<
+  T extends { id: number; override_of_id?: number | null },
+>(rows: readonly T[], id: number | null | undefined): T | undefined {
+  if (id == null) return undefined;
+  return (
+    rows.find((row) => row.id === id) ??
+    rows.find((row) => row.override_of_id === id)
+  );
+}

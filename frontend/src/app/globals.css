@@ -187,6 +187,14 @@ fieldset {
 }
 
 /* Cases à cocher et boutons radio : 13 px par défaut, trop petit. */
+/* Champs sans fond déclaré : sans cette règle, le navigateur leur donne un noir
+   pur en mode sombre. `:where` laisse toute classe utilitaire l'emporter. */
+@layer base {
+  :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea) {
+    background-color: hsl(var(--surface));
+  }
+}
+
 input[type="checkbox"],
 input[type="radio"] {
   width: 1.125rem;

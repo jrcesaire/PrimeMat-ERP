@@ -85,6 +85,9 @@ body {
   padding: 2.6mm 2.6mm; border-bottom: 0.25mm solid #ececf2;
   vertical-align: top; font-size: 8.8pt; color: #1f2430;
 }
+.m2-table tbody tr.m2-section td { font-weight: 700; padding-top: 4mm; }
+.m2-table tbody tr.m2-section { page-break-after: avoid; }
+.m2-table tbody tr.m2-section-total td { text-align: right; }
 .m2-table td.num { text-align: right; white-space: nowrap; }
 .m2-table td.ctr { text-align: center; }
 .m2-prod { font-weight: 700; color: #1f2430; }
@@ -281,7 +284,15 @@ body {
       </tr>
     </thead>
     <tbody>
+    {% set sec = namespace(name=none, total=0) %}
     {% for line in lines %}
+      {% set section = line.section_name or none %}
+      {% if section != sec.name %}
+        {% if sec.name %}<tr class="m2-section-total"><td colspan="4">Sous-total {{ sec.name }}</td><td class="num"><b>{{ fmt_num(sec.total) }}</b></td></tr>{% endif %}
+        {% if section %}<tr class="m2-section"><td colspan="5">{{ section }}</td></tr>{% endif %}
+        {% set sec.name = section %}{% set sec.total = 0 %}
+      {% endif %}
+      {% set sec.total = sec.total + (line.subtotal or 0) | float %}
       {% set ns.qty = ns.qty + (line.quantity | float) %}
       <tr>
         <td>
@@ -299,6 +310,7 @@ body {
         <td class="num"><span class="m2-prod">{{ fmt_num(line.subtotal) }}</span></td>
       </tr>
     {% endfor %}
+    {% if sec.name %}<tr class="m2-section-total"><td colspan="4">Sous-total {{ sec.name }}</td><td class="num"><b>{{ fmt_num(sec.total) }}</b></td></tr>{% endif %}
     </tbody>
   </table>
 

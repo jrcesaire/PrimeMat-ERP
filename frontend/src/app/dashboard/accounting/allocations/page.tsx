@@ -5,17 +5,17 @@
  * et de créer des lettrages (allocations) liant un paiement à une facture.
  */
 "use client";
+import { handleApiError } from "@/lib/api/client";
+import { FormDialog } from "@/components/ui/form-dialog";
 import { NumberInput } from "@/components/ui/number-input";
 
 import { useState } from "react";
 import {
   ArrowRight,
-  CheckCircle2,
   Clock,
   CreditCard,
   FileText,
   Loader2,
-  Plus,
   Search,
   User,
   Wallet,
@@ -25,7 +25,6 @@ import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -68,6 +67,8 @@ export default function AllocationsPage() {
     new Date().toISOString().split("T")[0]
   );
   const [notes, setNotes] = useState("");
+  const [formOpen, setFormOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const summary = useAllocationSummary();
   const data = summary.data ?? EMPTY_SUMMARY;
@@ -81,9 +82,11 @@ export default function AllocationsPage() {
   const allocationsQuery = useAllocationsForInvoice(selectedInvoiceId);
   const allocations = allocationsQuery.data ?? [];
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedInvoiceId || !paymentId || !allocatedAmount) return;
+  const handleCreate = async () => {
+    if (!selectedInvoiceId) return;
+    if (!paymentId) return setError("Indiquez le paiement à lettrer.");
+    if (!allocatedAmount) return setError("Indiquez le montant à allouer.");
+    setError(null);
     try {
       await createAllocation.mutateAsync({
         invoice_id: selectedInvoiceId,
@@ -95,8 +98,9 @@ export default function AllocationsPage() {
       setPaymentId(null);
       setAllocatedAmount(null);
       setNotes("");
-    } catch {
-      // L'erreur est déjà affichée par react-query / API
+      setFormOpen(false);
+    } catch (err) {
+      setError(handleApiError(err).message);
     }
   };
 
@@ -127,7 +131,7 @@ export default function AllocationsPage() {
           </p>
         </div>
         <Button
-          className="bg-[#0a2a6b] text-white hover:bg-[#0d3a8f]"
+          variant="outline"
           onClick={() => setSelectedInvoiceId(null)}
         >
           <FileText className="mr-2 h-4 w-4" /> Toutes les factures
@@ -198,9 +202,12 @@ export default function AllocationsPage() {
                         onClick={(e) => {
                           e.stopPropagation();
                           setSelectedInvoiceId(inv.invoice_id);
+                          setAllocatedAmount(inv.remaining_amount);
+                          setError(null);
+                          setFormOpen(true);
                         }}
                       >
-                        {inv.remaining_amount <= 0 ? "Soldé" : "Lettre"}
+                        {inv.remaining_amount <= 0 ? "Soldé" : "Lettrer"}
                       </Button>
                     </TableCell>
                   </TableRow>
@@ -218,19 +225,20 @@ export default function AllocationsPage() {
         </CardContent>
       </Card>
 
-      {/* Section 2 : Formulaire de lettrage (si une facture est sélectionnée) */}
-      {selectedInvoiceId && (
-        <Card className="border-info/35">
-          <CardHeader className="flex flex-row items-center justify-between pb-3">
-            <CardTitle className="flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-info" />
-              Créer un lettrage
-            </CardTitle>
-            <CardDescription className="text-body text-muted">
-              Facture sélectionnée : #{selectedInvoiceId}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      {/* Section 2 : saisie d'un lettrage */}
+      <FormDialog
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        title={`Lettrer la facture ${
+          data.find((inv) => inv.invoice_id === selectedInvoiceId)?.invoice_reference ?? ""
+        }`}
+        description="Rattachez un paiement à cette facture."
+        error={error}
+        pending={isCreating}
+        submitLabel="Confirmer le lettrage"
+        onSubmit={handleCreate}
+      >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="space-y-2">
               <Label htmlFor="accounting-allocations-1">ID du paiement</Label>
               <NumberInput id="accounting-allocations-1"
@@ -247,7 +255,7 @@ export default function AllocationsPage() {
                 placeholder="0,00"
               />
             </div>
-            <div className="space-y-2 flex items-end">
+            <div className="space-y-2">
               <Label htmlFor="accounting-allocations-3">Date</Label>
               <Input id="accounting-allocations-3"
                 type="date"
@@ -255,7 +263,7 @@ export default function AllocationsPage() {
                 onChange={(e) => setAllocationDate(e.target.value)}
               />
             </div>
-            <div className="space-y-2 md:col-span-3">
+            <div className="space-y-2 sm:col-span-3">
               <Label htmlFor="accounting-allocations-4">Notes (optionnel)</Label>
               <Input id="accounting-allocations-4"
                 value={notes}
@@ -263,29 +271,8 @@ export default function AllocationsPage() {
                 placeholder="Référence chèque, numéro de virement…"
               />
             </div>
-          </CardContent>
-          <CardFooter>
-            <Button
-              type="submit"
-              onClick={handleCreate}
-              disabled={isCreating || !selectedInvoiceId || !paymentId || !allocatedAmount}
-              className="bg-[#0a2a6b] text-white w-full hover:bg-[#0d3a8f] flex items-center justify-center gap-2"
-            >
-              {isCreating ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Enregistrement…
-                </>
-              ) : (
-                <>
-                  <Plus className="mr-2 h-4 w-4" />
-                  Confirmer le lettrage
-                </>
-              )}
-            </Button>
-          </CardFooter>
-        </Card>
-      )}
+        </div>
+      </FormDialog>
 
       {/* Section 3 : Lettrages existants pour la facture sélectionnée */}
       {selectedInvoiceId && allocations.length > 0 && (

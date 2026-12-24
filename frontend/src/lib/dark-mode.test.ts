@@ -40,6 +40,15 @@ const COULEUR_INTERDITE =
   /(?<![\w-])(?:bg-white|bg-black(?!\/)|(?:bg|text|border|divide|ring|from|to|via)-(?:gray|slate|zinc|neutral|stone|red|rose|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink)-\d{2,3})(?![\w-])/;
 
 describe("mode sombre", () => {
+  it("n'écrit jamais en blanc sur `bg-ink`, qui devient presque blanc en sombre", () => {
+    const fautifs = sourceFiles(SRC).filter(
+      (file) =>
+        !file.endsWith("dark-mode.test.ts") &&
+        /\bbg-ink(?!\/)[^"'`\n]*\btext-white\b/.test(readFileSync(file, "utf8")),
+    );
+    expect(fautifs).toEqual([]);
+  });
+
   it("est piloté par la classe `dark`, pas par la préférence système", () => {
     expect(config).toMatch(/darkMode:\s*["']class["']/);
     expect(css).not.toContain("prefers-color-scheme");

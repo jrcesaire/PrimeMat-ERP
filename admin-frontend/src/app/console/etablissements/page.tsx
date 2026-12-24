@@ -8,11 +8,12 @@
  */
 "use client";
 
-import Link from "next/link";
 import { Plus } from "lucide-react";
 
 import { AgencyTable } from "@/components/agencies/agency-table";
+import { NewAgencyDialog } from "@/components/agencies/new-agency-dialog";
 import { PageHeader } from "@/components/console/page-header";
+import { Button } from "@/components/ui/button";
 import { ErrorAlert } from "@/components/ui/error-alert";
 import { LoadingBlock } from "@/components/ui/skeleton";
 import {
@@ -21,6 +22,7 @@ import {
   useRestoreAgency,
 } from "@/hooks/useAgenciesAdmin";
 import { useAvailabilitySummary } from "@/hooks/useAvailability";
+import { useNewForm } from "@/hooks/useNewForm";
 import { activeAgencyCount, sortAgencies } from "@/lib/agencies";
 import { handleApiError } from "@/lib/api/client";
 import { formatCount } from "@/lib/format";
@@ -30,6 +32,7 @@ export default function AgenciesPage() {
   const archive = useArchiveAgency();
   const restore = useRestoreAgency();
   const availability = useAvailabilitySummary();
+  const newForm = useNewForm("/console/etablissements");
 
   const agencies = sortAgencies(data ?? []);
   // Compteur fourni par le module catalogue (il possède `product_agencies`) :
@@ -62,13 +65,10 @@ export default function AgenciesPage() {
             : undefined
         }
         actions={
-          <Link
-            href="/console/etablissements/new"
-            className="inline-flex h-10 items-center gap-2 rounded-control bg-primary px-3.5 text-body font-medium text-surface hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--btn-ring)]"
-          >
+          <Button type="button" onClick={newForm.show}>
             <Plus className="h-4 w-4" aria-hidden="true" />
             Nouvel établissement
-          </Link>
+          </Button>
         }
       />
 
@@ -105,6 +105,8 @@ export default function AgenciesPage() {
           )}
         </>
       )}
+
+      {newForm.open && <NewAgencyDialog onClose={newForm.close} />}
     </>
   );
 }

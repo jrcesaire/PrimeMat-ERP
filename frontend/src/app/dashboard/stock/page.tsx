@@ -2,6 +2,11 @@
  * Page Stock — entrepôts, niveaux (réel / réservé / disponible), mouvements.
  */
 "use client";
+import { handleApiError } from "@/lib/api/client";
+import { usePermission } from "@/hooks/useAuth";
+import { Select } from "@/components/ui/select";
+import { Field } from "@/components/ui/field";
+import { FormDialog } from "@/components/ui/form-dialog";
 import { NumberInput } from "@/components/ui/number-input";
 
 import { useState, useEffect } from "react";
@@ -32,6 +37,14 @@ export default function StockPage() {
   const { data: products = [] } = useProducts();
   const createWarehouse = useCreateWarehouse();
   const createMovement = useCreateMovement();
+
+  const can = usePermission();
+  const [form, setForm] = useState<"warehouse" | "movement" | null>(null);
+  const openForm = (next: "warehouse" | "movement") => {
+    setError(null);
+    setForm(next);
+  };
+  const closeForm = (open: boolean) => !open && setForm(null);
 
   const [whName, setWhName] = useState("");
   const [mvProduct, setMvProduct] = useState<number | null>(null);
@@ -135,12 +148,14 @@ export default function StockPage() {
     products.find((p) => p.id === id)?.name ?? `Produit #${id}`;
 
   const handleAddWarehouse = async () => {
-    if (!whName.trim()) return;
+    setError(null);
+    if (!whName.trim()) return setError("Le nom de l'entrepôt est obligatoire.");
     try {
       await createWarehouse.mutateAsync({ name: whName.trim() });
       setWhName("");
-    } catch {
-      alert("Erreur lors de la création de l'entrepôt");
+      setForm(null);
+    } catch (err) {
+      setError(handleApiError(err).message);
     }
   };
 
@@ -156,6 +171,7 @@ export default function StockPage() {
         quantity: mvType === "in" ? mvQty : -mvQty,
       });
       setMvQty(0);
+      setForm(null);
     } catch (err: unknown) {
       const detail =
         (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
@@ -165,9 +181,21 @@ export default function StockPage() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-page font-semibold leading-tight text-ink">Stock</h1>
-        <p className="text-body text-muted">Entrepôts, niveaux et mouvements</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-page font-semibold leading-tight text-ink">Stock</h1>
+          <p className="text-body text-muted">Entrepôts, niveaux et mouvements</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {can("warehouse:create") && (
+            <Button variant="outline" onClick={() => openForm("warehouse")}>
+              Ajouter un entrepôt
+            </Button>
+          )}
+          {can("stock_movement:create") && (
+            <Button onClick={() => openForm("movement")}>Nouveau mouvement</Button>
+          )}
+        </div>
       </div>
 
       {/* Entrepôts */}
@@ -179,48 +207,93 @@ export default function StockPage() {
               {w.name}
             </span>
           ))}
-          <Input aria-label="Nom du nouvel entrepôt" value={whName} onChange={(e) => setWhName(e.target.value)} placeholder="Nouvel entrepôt…" className="w-48" />
-          <Button size="sm" variant="outline" onClick={handleAddWarehouse} disabled={createWarehouse.isPending}>
-            Ajouter
-          </Button>
+          {warehouses.length === 0 && (
+            <p className="text-body text-muted">Aucun entrepôt.</p>
+          )}
         </div>
       </Card>
 
-      {/* Mouvement rapide */}
-      <Card className="space-y-3 p-4">
-        <h2 className="font-semibold text-ink">Mouvement rapide</h2>
-        {error && <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-5">
-          <select aria-label="Type de mouvement" className="rounded-control border border-line px-3 py-2 text-body" value={mvType} onChange={(e) => setMvType(e.target.value)}>
-            <option value="in">Entrée</option>
-            <option value="out">Sortie</option>
-          </select>
-          <select aria-label="Produit"
-            className="rounded-control border border-line px-3 py-2 text-body sm:col-span-2"
-            value={mvProduct ?? ""}
-            onChange={(e) => setMvProduct(e.target.value ? Number(e.target.value) : null)}
-          >
-            <option value="">— Produit —</option>
-            {products.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
-          <select aria-label="Entrepôt"
-            className="rounded-control border border-line px-3 py-2 text-body"
-            value={mvWarehouse ?? ""}
-            onChange={(e) => setMvWarehouse(e.target.value ? Number(e.target.value) : null)}
-          >
-            <option value="">— Entrepôt —</option>
-            {warehouses.map((w) => (
-              <option key={w.id} value={w.id}>{w.name}</option>
-            ))}
-          </select>
-          <NumberInput aria-label="Quantité" min={0} value={mvQty || ""} onChange={(v) => setMvQty(v)} placeholder="Qté" />
+      <FormDialog
+        open={form === "warehouse"}
+        onOpenChange={closeForm}
+        title="Ajouter un entrepôt"
+        size="sm"
+        error={error}
+        pending={createWarehouse.isPending}
+        submitLabel="Ajouter"
+        onSubmit={handleAddWarehouse}
+      >
+        <Field label="Nom" required>
+          {({ id }) => (
+            <Input
+              id={id}
+              value={whName}
+              onChange={(e) => setWhName(e.target.value)}
+              placeholder="Ex. : Dépôt Yopougon"
+            />
+          )}
+        </Field>
+      </FormDialog>
+
+      <FormDialog
+        open={form === "movement"}
+        onOpenChange={closeForm}
+        title="Nouveau mouvement de stock"
+        error={error}
+        pending={createMovement.isPending}
+        submitLabel="Enregistrer le mouvement"
+        onSubmit={handleAddMovement}
+      >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Type de mouvement">
+            {({ id }) => (
+              <Select id={id} value={mvType} onChange={(e) => setMvType(e.target.value)}>
+                <option value="in">Entrée</option>
+                <option value="out">Sortie</option>
+              </Select>
+            )}
+          </Field>
+          <Field label="Quantité" required>
+            {({ id }) => (
+              <NumberInput
+                id={id}
+                min={0}
+                value={mvQty || ""}
+                onChange={(v) => setMvQty(v)}
+                placeholder="0"
+              />
+            )}
+          </Field>
+          <Field label="Produit" required className="sm:col-span-2">
+            {({ id }) => (
+              <Select
+                id={id}
+                value={mvProduct ?? ""}
+                onChange={(e) => setMvProduct(e.target.value ? Number(e.target.value) : null)}
+              >
+                <option value="">— Produit —</option>
+                {products.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label="Entrepôt" required className="sm:col-span-2">
+            {({ id }) => (
+              <Select
+                id={id}
+                value={mvWarehouse ?? ""}
+                onChange={(e) => setMvWarehouse(e.target.value ? Number(e.target.value) : null)}
+              >
+                <option value="">— Entrepôt —</option>
+                {warehouses.map((w) => (
+                  <option key={w.id} value={w.id}>{w.name}</option>
+                ))}
+              </Select>
+            )}
+          </Field>
         </div>
-        <Button onClick={handleAddMovement} disabled={createMovement.isPending}>
-          {createMovement.isPending ? "Enregistrement…" : "Enregistrer le mouvement"}
-        </Button>
-      </Card>
+      </FormDialog>
 
       {/* Niveaux */}
       <div className="space-y-3">

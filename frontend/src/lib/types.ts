@@ -393,6 +393,8 @@ export interface QuoteLine {
   product_id: number | null;
   variant_id: number | null;
   variant_name: string | null;
+  /** Titre de la section du document. */
+  section_name?: string | null;
   description: string | null;
   quantity: number;
   unit: string | null;
@@ -482,6 +484,8 @@ export interface OrderLine {
   product_id: number | null;
   variant_id: number | null;
   variant_name: string | null;
+  /** Titre de la section du document. */
+  section_name?: string | null;
   description: string | null;
   quantity_ordered: number;
   quantity_reserved: number;
@@ -622,6 +626,11 @@ export interface Partner {
   /** Comptes auxiliaires : compte collectif + numéro (4111001, 4011001). */
   customer_account?: string | null;
   supplier_account?: string | null;
+  /** « Autre tiers » (`role: "other"`) : sa nature et son compte (4711001). */
+  other_type?: string | null;
+  other_account?: string | null;
+  /** Délai d'approvisionnement habituel d'un fournisseur, en jours. */
+  delivery_days?: number | null;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -650,6 +659,9 @@ export interface PartnerCreate {
   /** Vide : aucun compte (retiré s'il existait). Absent : inchangé. */
   customer_account?: string;
   supplier_account?: string;
+  other_type?: string;
+  other_account?: string;
+  delivery_days?: number;
   contacts?: ContactCreate[];
   addresses?: PartnerAddressCreate[];
 }
@@ -904,6 +916,7 @@ export interface Supplier {
   rating: number | null;
   delivery_days: number | null;
   category_ids: number[];
+  addresses?: PartnerAddress[];
   created_at: string;
   updated_at: string;
 }
@@ -922,6 +935,7 @@ export interface SupplierCreate {
   rating?: number | null;
   delivery_days?: number | null;
   category_ids?: number[];
+  addresses?: PartnerAddressCreate[];
 }
 
 export type SupplierUpdate = Partial<SupplierCreate>;
@@ -1012,8 +1026,11 @@ export interface PurchaseOrder {
   id: number;
   company_id: number;
   number: string;
-  supplier_id: number;
+  supplier_id: number | null;
   origin_request_id: number | null;
+  origin_quote_id: number | null;
+  /** Référence interne du devis d'origine — jamais imprimée. */
+  origin_quote_reference: string | null;
   status: string;
   order_date: string;
   expected_date: string | null;
@@ -1803,6 +1820,8 @@ export interface PayrollPayslip {
   run_id: number | null;
   period_id: number | null;
   employee_id: number;
+  /** Renseigné par la liste des bulletins. */
+  employee_name?: string | null;
   contract_id: number | null;
   structure_id: number | null;
   parameter_set_id?: number | null;
@@ -1824,6 +1843,16 @@ export interface PayrollPeriod {
   date_end: string;
   payment_date: string | null;
   state: string;
+  /** Lot de la période, absent tant qu'il n'est pas généré. */
+  run?: PayrollRunSummary | null;
+}
+
+export interface PayrollRunSummary {
+  id: number;
+  reference: string;
+  state: string;
+  payslip_count: number;
+  total_net: number;
 }
 
 export interface PayrollRun {

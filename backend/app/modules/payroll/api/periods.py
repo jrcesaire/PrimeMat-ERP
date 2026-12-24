@@ -4,14 +4,20 @@ from __future__ import annotations
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import noload
 
 from app.api.deps import SessionDep
 from app.core.dependencies.permissions import require_permission
 from app.core.models.user import User
-from app.modules.payroll.models.period import PayrollPeriod
-from app.modules.payroll.schemas import PeriodCreate, PeriodRead, RunRead
+from app.modules.payroll.models.period import PayrollPeriod, PayrollRun
+from app.modules.payroll.models.payslip import Payslip
+from app.modules.payroll.schemas import (
+    PeriodCreate,
+    PeriodRead,
+    RunRead,
+    RunSummary,
+)
 from app.modules.payroll.services.payslip_service import PayslipService
 
 router = APIRouter()
@@ -24,11 +30,42 @@ async def list_periods(
 ):
     result = await session.execute(
         select(PayrollPeriod)
-        # Liste : les lots ne sont pas nécessaires à l'affichage.
+        # Les lots chargeraient tous leurs bulletins : le résumé est agrégé en SQL.
         .options(noload(PayrollPeriod.runs))
         .order_by(PayrollPeriod.date_start.desc())
     )
-    return list(result.scalars().all())
+    periods = [PeriodRead.model_validate(p) for p in result.scalars().all()]
+
+    runs = await session.execute(
+        select(
+            PayrollRun.period_id,
+            PayrollRun.id,
+            PayrollRun.reference,
+            PayrollRun.state,
+            func.count(Payslip.id),
+            func.coalesce(func.sum(Payslip.net_wage), 0),
+        )
+        .outerjoin(Payslip, Payslip.run_id == PayrollRun.id)
+        .group_by(
+            PayrollRun.period_id,
+            PayrollRun.id,
+            PayrollRun.reference,
+            PayrollRun.state,
+        )
+    )
+    summaries = {
+        period_id: RunSummary(
+            id=run_id,
+            reference=reference,
+            state=state,
+            payslip_count=count,
+            total_net=float(total),
+        )
+        for period_id, run_id, reference, state, count, total in runs.all()
+    }
+    for period in periods:
+        period.run = summaries.get(period.id)
+    return periods
 
 
 @router.post(

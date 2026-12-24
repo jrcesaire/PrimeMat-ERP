@@ -15,6 +15,7 @@ import {
   SalesOrderCreate,
   SalesOrderUpdate,
 } from "@/lib/types";
+import { PURCHASES_KEYS } from "@/hooks/usePurchases";
 import { STOCK_KEYS } from "@/hooks/useStock";
 
 export const SALES_KEYS = {
@@ -135,19 +136,31 @@ export function useDeleteQuote() {
 }
 
 /** Remet un devis au brouillon (annule la commande, libère le stock réservé). */
-export function useQuoteBackToDraft() {
+/** Transition d'un devis qui touche aussi sa commande, le stock et les achats. */
+function useQuoteTransition(path: "cancel" | "back-to-draft") {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (quoteId: number): Promise<Quote> => {
-      const res = await apiClient.post(`/sales/quotes/${quoteId}/back-to-draft`);
+      const res = await apiClient.post(`/sales/quotes/${quoteId}/${path}`);
       return res.data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [STOCK_KEYS.levels] });
       queryClient.invalidateQueries({ queryKey: [SALES_KEYS.quotes] });
       queryClient.invalidateQueries({ queryKey: [SALES_KEYS.orders] });
+      queryClient.invalidateQueries({ queryKey: [PURCHASES_KEYS.orders] });
     },
   });
+}
+
+/** Annule un devis confirmé, non facturé. */
+export function useCancelQuote() {
+  return useQuoteTransition("cancel");
+}
+
+/** Remet un devis annulé au brouillon. */
+export function useQuoteBackToDraft() {
+  return useQuoteTransition("back-to-draft");
 }
 
 export function useUpdateOrder() {

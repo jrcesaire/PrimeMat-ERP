@@ -7,9 +7,10 @@
  */
 "use client";
 
+import { FormDialog } from "@/components/ui/form-dialog";
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Download, FileSpreadsheet, Loader2, Upload, X } from "lucide-react";
+import { Download, Loader2, Upload } from "lucide-react";
 
 import { apiClient } from "@/lib/api/client";
 import { downloadFile } from "@/lib/api/download";
@@ -121,37 +122,19 @@ export function ImportDialog({
     : 0;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onClick={handleClose}
+    <FormDialog
+      open
+      onOpenChange={(next) => !next && handleClose()}
+      title={title}
+      description="Fichier Excel (.xlsx) ou CSV — première ligne = en-têtes"
+      error={result ? null : error}
+      pending={busy}
+      submitLabel="Importer"
+      submitOnEnter={false}
+      onSubmit={result ? undefined : onSubmit}
     >
-      <div
-        className="w-full max-w-lg rounded-card bg-surface p-6 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-card bg-info-soft">
-              <FileSpreadsheet className="h-5 w-5 text-info" />
-            </div>
-            <div>
-              <h3 className="text-title font-semibold text-ink">{title}</h3>
-              <p className="text-small text-muted">
-                Fichier Excel (.xlsx) ou CSV — première ligne = en-têtes
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={handleClose}
-            className="rounded-control p-1 text-faint hover:bg-subtle hover:text-muted"
-            aria-label="Fermer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
         {result ? (
-          <div className="mt-5 space-y-3">
+          <div className="space-y-3">
             <div className="rounded-control bg-success-soft px-4 py-3 text-body text-success">
               <p className="font-semibold">Import terminé</p>
               <p className="mt-1">
@@ -193,7 +176,7 @@ export function ImportDialog({
           </div>
         ) : (
           <>
-            <div className="mt-5 rounded-control bg-subtle px-4 py-3 text-small text-muted">
+            <div className="rounded-control bg-subtle px-4 py-3 text-small text-muted">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="font-medium text-muted">Colonnes attendues :</p>
@@ -228,31 +211,8 @@ export function ImportDialog({
               />
             </label>
 
-            {error && (
-              <p className="mt-3 rounded-control bg-danger-soft px-3 py-2 text-body text-danger">
-                {error}
-              </p>
-            )}
-
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                onClick={handleClose}
-                className="rounded-control border border-line px-4 py-2 text-body hover:bg-subtle"
-              >
-                Annuler
-              </button>
-              <button
-                onClick={onSubmit}
-                disabled={busy}
-                className="flex items-center gap-2 rounded-control bg-primary px-4 py-2 text-body text-white hover:bg-primary-hover disabled:opacity-60"
-              >
-                {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-                Importer
-              </button>
-            </div>
           </>
         )}
-      </div>
-    </div>
+    </FormDialog>
   );
 }

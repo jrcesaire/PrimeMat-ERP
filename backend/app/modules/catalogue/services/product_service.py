@@ -198,14 +198,14 @@ class CatalogueService:
             if not ppm:
                 raise ValueError(
                     "Un produit de cette catégorie se vend au mètre linéaire : "
-                    "'price_per_meter' est requis."
+                    "renseignez le prix au mètre."
                 )
             data_dict["selling_price"] = None
         elif mode == SaleMode.UNIT:
             if not sp:
                 raise ValueError(
                     "Un produit de cette catégorie se vend à l'unité : "
-                    "'selling_price' est requis."
+                    "renseignez le prix de vente."
                 )
             data_dict["price_per_meter"] = None
             data_dict["sell_by_length"] = False
@@ -213,7 +213,7 @@ class CatalogueService:
             if not ppm:
                 raise ValueError(
                     "Un produit de cette catégorie se vend au mètre linéaire "
-                    "(et à la pièce au prorata) : 'price_per_meter' est requis."
+                    "(et à la pièce au prorata) : renseignez le prix au mètre."
                 )
         return data_dict
 

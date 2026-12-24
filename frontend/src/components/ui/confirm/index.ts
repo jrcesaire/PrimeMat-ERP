@@ -5,6 +5,7 @@ export { ConfirmContext } from "./ConfirmContext";
 export { ConfirmProvider } from "./ConfirmProvider";
 export {
   confirmBackToDraftOptions,
+  confirmCancelQuoteOptions,
   confirmCloseOptions,
   confirmDeleteOptions,
   confirmHardDeleteOptions,

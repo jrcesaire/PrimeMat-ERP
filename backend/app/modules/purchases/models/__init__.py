@@ -22,13 +22,21 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    select,
 )
-from sqlalchemy.orm import Mapped, MappedColumn, mapped_column, relationship
+from sqlalchemy.orm import (
+    Mapped,
+    MappedColumn,
+    column_property,
+    mapped_column,
+    relationship,
+)
 
 from app.core.database import AgencyMixin, Base, TenantMixin
 from app.core.models.user import User
 from app.modules.crm.models.partner import Partner
 from app.modules.catalogue.models.product import Product
+from app.modules.sales.models.quote import Quote
 from app.modules.stock.models.inventory import Warehouse
 from app.shared.enums import (
     PurchaseOrderStatus,
@@ -131,11 +139,17 @@ class PurchaseOrder(Base, TenantMixin, AgencyMixin):
     )
 
     number: Mapped[str] = MappedColumn(String(30), index=True)
-    supplier_id: Mapped[int] = mapped_column(
-        ForeignKey("partners.id", ondelete="RESTRICT"), nullable=False, index=True
+    # Absent quand le bon, tiré d'un devis, se répartit entre plusieurs
+    # fournisseurs : chacun est alors choisi à l'édition de son PDF.
+    supplier_id: Mapped[int | None] = mapped_column(
+        ForeignKey("partners.id", ondelete="RESTRICT"), nullable=True, index=True
     )
     origin_request_id: Mapped[int | None] = mapped_column(
         ForeignKey("purchase_requests.id", ondelete="SET NULL"), nullable=True
+    )
+    # Référence interne : jamais imprimée sur le document.
+    origin_quote_id: Mapped[int | None] = mapped_column(
+        ForeignKey("quotes.id", ondelete="SET NULL"), nullable=True, index=True
     )
 
     status: Mapped[str] = mapped_column(
@@ -160,13 +174,21 @@ class PurchaseOrder(Base, TenantMixin, AgencyMixin):
         "PurchaseOrderLine", back_populates="order",
         cascade="all, delete-orphan", lazy="selectin",
     )
-    supplier: Mapped["Partner"] = relationship(Partner, lazy="selectin")
+    supplier: Mapped["Partner | None"] = relationship(Partner, lazy="selectin")
     receptions: Mapped[list["PurchaseReception"]] = relationship(
         "PurchaseReception", back_populates="order", lazy="selectin"
     )
 
     def __repr__(self) -> str:
         return f"<PurchaseOrder {self.number} [{self.status}]>"
+
+
+PurchaseOrder.origin_quote_reference = column_property(
+    select(Quote.reference)
+    .where(Quote.id == PurchaseOrder.origin_quote_id)
+    .correlate_except(Quote)
+    .scalar_subquery()
+)
 
 
 class PurchaseOrderLine(Base, TenantMixin, AgencyMixin):

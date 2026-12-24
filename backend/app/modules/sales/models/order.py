@@ -90,6 +90,7 @@ class SalesOrder(Base, TenantMixin, AgencyMixin):
     lines: Mapped[list["SalesOrderLine"]] = relationship(
         "SalesOrderLine", back_populates="order",
         cascade="all, delete-orphan", lazy="selectin",
+        order_by="SalesOrderLine.id",
     )
 
     partner: Mapped["Partner"] = relationship("Partner")
@@ -119,6 +120,8 @@ class SalesOrderLine(Base, TenantMixin, AgencyMixin):
         index=True,
     )
     variant_name: Mapped[str | None] = MappedColumn(String(300))
+    # Titre de la section du document (lignes consécutives de même titre).
+    section_name: Mapped[str | None] = MappedColumn(String(200))
 
     description: Mapped[str | None] = MappedColumn(String(500))
     quantity_ordered: Mapped[float] = MappedColumn(Numeric(14, 4), default=1)

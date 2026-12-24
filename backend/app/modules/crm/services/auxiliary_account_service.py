@@ -1,6 +1,7 @@
 """Comptes auxiliaires des tiers.
 
-Le compte auxiliaire identifie le grand livre d'un client ou d'un fournisseur.
+Le compte auxiliaire identifie le grand livre d'un client, d'un fournisseur ou d'un
+autre tiers (associé, bailleur, organisme…).
 Il se forme du compte collectif suivi du numéro du tiers, sur une longueur fixe :
 client n° 1 au compte 4111 → ``4111001``. Les écritures restent centralisées au compte collectif (411,
 401) ; le tiers porté par chaque ligne les rattache à son grand livre.
@@ -17,24 +18,34 @@ from app.modules.accounting.data import (
     AUXILIARY_ACCOUNT_LENGTH,
     auxiliary_roots,
     get_chart,
+    other_partner_roots,
     significant_code,
 )
 from app.modules.crm.models.partner import Partner
 from app.modules.crm.services.partner_family import partner_family
 
-PartnerKind = Literal["customer", "supplier"]
+PartnerKind = Literal["customer", "supplier", "other"]
 
 #: Champ du tiers, nature et rôles concernés, par type de compte.
 FIELDS: dict[str, PartnerKind] = {
     "customer_account": "customer",
     "supplier_account": "supplier",
+    "other_account": "other",
 }
 _COLUMNS = {
     "customer": Partner.customer_account,
     "supplier": Partner.supplier_account,
+    "other": Partner.other_account,
 }
-_ROLES = {"customer": ("client", "both"), "supplier": ("supplier", "both")}
-_NOUNS = {"customer": "client", "supplier": "fournisseur"}
+_ROLES = {
+    "customer": ("client", "both"),
+    "supplier": ("supplier", "both"),
+    "other": ("other",),
+}
+_NOUNS = {"customer": "client", "supplier": "fournisseur", "other": "autre tiers"}
+
+#: Rôles qui justifient chaque champ de compte.
+ROLES_BY_FIELD = {field: _ROLES[kind] for field, kind in FIELDS.items()}
 
 _EVERYWHERE = {INCLUDE_ALL_AGENCIES: True}
 
@@ -62,6 +73,11 @@ class AuxiliaryAccountService:
 
         template = await AccountService(self.session).company_template(company_id)
         labels = {significant_code(code): label for code, label, _ in get_chart(template)}
+        if kind == "other":
+            return [
+                {"code": code, "label": labels[code]}
+                for code in other_partner_roots(template)
+            ]
         return [
             {"code": code, "label": labels.get(code, code)}
             for code in auxiliary_roots(template, kind)
@@ -73,6 +89,12 @@ class AuxiliaryAccountService:
         """Prochain numéro libre pour un compte collectif."""
         roots = await self._roots(company_id, kind)
         codes = [item["code"] for item in roots]
+        if kind == "other" and root not in codes:
+            # Aucun compte ne s'impose pour un « autre tiers » : il se choisit.
+            return {
+                "kind": kind, "roots": roots, "root": "",
+                "length": AUXILIARY_ACCOUNT_LENGTH, "number": None, "account": None,
+            }
         chosen = root if root in codes else codes[0]
         column = _COLUMNS[kind]
         used = await self.session.execute(
@@ -130,6 +152,12 @@ class AuxiliaryAccountService:
         roots = [item["code"] for item in await self._roots(partner.company_id, kind)]
         root = next((code for code in roots if account.startswith(code)), None)
         number = account[len(root):] if root else ""
+        if root is None and kind == "other":
+            raise ValueError(
+                f"Compte « {account} » invalide pour un autre tiers : choisissez un "
+                "compte de détail des classes 1 à 5, hors comptes clients et "
+                "fournisseurs, par exemple 4711001."
+            )
         if not (number.isascii() and number.isdigit() and int(number) > 0):
             raise ValueError(
                 f"Compte auxiliaire {noun} « {account} » invalide : il se compose du "

@@ -218,6 +218,7 @@ export function ProductPicker({
       {open ? (
         <Input aria-label="Rechercher un produit (nom ou référence)"
           ref={inputRef}
+          data-escape-local
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={onKeyDown}
@@ -316,7 +317,8 @@ export function ProductPicker({
               </div>
             )}
           </div>,
-          document.body,
+          // Dans une fenêtre modale, tout ce qui est hors d'elle est inerte.
+          boxRef.current?.closest<HTMLElement>("[role=dialog]") ?? document.body,
         )}
 
       {quickOpen && (

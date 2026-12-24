@@ -321,6 +321,16 @@ class PeriodCreate(BaseModel):
     payment_date: date | None = None
 
 
+class RunSummary(BaseModel):
+    """Résumé du lot d'une période, pour les listes."""
+
+    id: int
+    reference: str
+    state: str
+    payslip_count: int = 0
+    total_net: float = 0
+
+
 class PeriodRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -330,6 +340,8 @@ class PeriodRead(BaseModel):
     date_end: date
     payment_date: date | None
     state: str
+    #: Lot de la période (un seul par période), absent tant qu'il n'est pas généré.
+    run: RunSummary | None = None
 
 
 class RunCreate(BaseModel):
@@ -382,6 +394,8 @@ class PayslipRead(BaseModel):
     run_id: int | None
     period_id: int | None
     employee_id: int
+    #: Renseigné par la liste des bulletins.
+    employee_name: str | None = None
     contract_id: int | None
     structure_id: int | None
     parameter_set_id: int | None = None

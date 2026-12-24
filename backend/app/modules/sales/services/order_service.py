@@ -96,6 +96,7 @@ class OrderService:
             product_id=data.product_id,
             variant_id=variant.id if variant is not None else data.variant_id,
             variant_name=variant.name_suffix if variant is not None else None,
+            section_name=data.section_name or None,
             description=data.description,
             quantity_ordered=data.quantity_ordered,
             unit=data.unit,

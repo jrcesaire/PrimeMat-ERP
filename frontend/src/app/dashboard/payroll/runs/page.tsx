@@ -1,184 +1,318 @@
 /**
  * Périodes de paie & lots de bulletins — création, génération, validation, paiement.
+ *
+ * Le lot est renvoyé avec sa période : son état et l'étape suivante restent
+ * affichés après un rechargement. Une seule action est proposée à la fois.
  */
 "use client";
 
 import { useState } from "react";
-import { Card } from "@/components/ui/card";
+import Link from "next/link";
+
+import { Notice } from "@/components/ui/notice";
+import { PeriodFormDialog } from "@/components/payroll/period-form-dialog";
+import { StatePill } from "@/components/payroll/state-pill";
 import { Button } from "@/components/ui/button";
-import { PageHeader } from "@/components/ui/page-header";
+import { useConfirm } from "@/components/ui/confirm";
 import {
-  useCreatePeriod,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { EntityTable, type EntityColumn } from "@/components/ui/entity-table";
+import { Field } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { PageHeader } from "@/components/ui/page-header";
+import { Select } from "@/components/ui/select";
+import {
   useGenerateRun,
   usePayRun,
   usePayrollPeriods,
   useValidateRun,
 } from "@/hooks/usePayroll";
-import { formatDate } from "@/lib/utils";
-import type { PayrollRun } from "@/lib/types";
+import { handleApiError } from "@/lib/api/client";
+import { RUN_STATES } from "@/lib/payroll";
+import type { PayrollPeriod } from "@/lib/types";
+import { formatCurrency, formatDate } from "@/lib/utils";
 
-function apiDetail(err: unknown, fallback: string): string {
-  const detail = (err as { response?: { data?: { detail?: string } } })
-    ?.response?.data?.detail;
-  return typeof detail === "string" ? detail : fallback;
-}
-
-const inputCls =
-  "w-full rounded-control border border-line px-3 py-2 text-body focus:border-line focus:outline-none";
-
-const RUN_STATE: Record<string, string> = {
-  draft: "Brouillon",
-  validated: "Validé",
-  paid: "Payé",
-  cancelled: "Annulé",
-};
+/** Date du jour au format des champs `date`, dans le fuseau de l'utilisateur. */
+const today = () => new Date().toLocaleDateString("sv-SE");
 
 export default function RunsPage() {
-  const { data: periods = [], isLoading } = usePayrollPeriods();
-  const createPeriod = useCreatePeriod();
+  const { data: periods = [], isLoading, error: loadError } = usePayrollPeriods();
   const generateRun = useGenerateRun();
   const validateRun = useValidateRun();
   const payRun = usePayRun();
+  const confirm = useConfirm();
 
-  const [form, setForm] = useState({
-    name: "",
-    date_start: "",
-    date_end: "",
-    payment_date: "",
-  });
-  const [runs, setRuns] = useState<Record<number, PayrollRun>>({});
+  const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const run = async (fn: () => Promise<unknown>) => {
+  const [paying, setPaying] = useState<PayrollPeriod | null>(null);
+  const [payment, setPayment] = useState<{ treasury: "bank" | "cash"; date: string }>({
+    treasury: "bank",
+    date: "",
+  });
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+
+  const run = async (fn: () => Promise<string>) => {
     setError(null);
     setNotice(null);
     try {
-      await fn();
+      setNotice(await fn());
     } catch (err) {
-      setError(apiDetail(err, "Action impossible."));
+      setError(handleApiError(err).message);
     }
   };
 
-  const submitPeriod = async () => {
-    if (!form.name || !form.date_start || !form.date_end) {
-      setError("Nom, début et fin de période sont obligatoires.");
-      return;
-    }
+  const generate = (period: PayrollPeriod) =>
+    run(async () => {
+      const created = await generateRun.mutateAsync(period.id);
+      return `Lot ${created.reference} généré pour « ${period.name} ».`;
+    });
+
+  const validate = async (period: PayrollPeriod) => {
+    const lot = period.run;
+    if (!lot) return;
+    const { confirmed } = await confirm({
+      title: `Valider le lot ${lot.reference} ?`,
+      description: `${lot.payslip_count} bulletin(s) seront validés et comptabilisés, pour un net à payer de ${formatCurrency(lot.total_net)}.`,
+      confirmLabel: "Valider le lot",
+      cancelLabel: "Annuler",
+      tone: "warning",
+    });
+    if (!confirmed) return;
     await run(async () => {
-      await createPeriod.mutateAsync({
-        name: form.name,
-        date_start: form.date_start,
-        date_end: form.date_end,
-        payment_date: form.payment_date || null,
-      });
-      setForm({ name: "", date_start: "", date_end: "", payment_date: "" });
+      await validateRun.mutateAsync(lot.id);
+      return `Lot ${lot.reference} validé et comptabilisé.`;
     });
   };
 
-  const generate = (periodId: number) =>
-    run(async () => {
-      const created = await generateRun.mutateAsync(periodId);
-      setRuns((prev) => ({ ...prev, [periodId]: created }));
-      setNotice(`Lot ${created.reference} généré pour la période.`);
-    });
+  const openPayment = (period: PayrollPeriod) => {
+    setPaymentError(null);
+    setPayment({ treasury: "bank", date: period.payment_date || today() });
+    setPaying(period);
+  };
 
-  const validate = (periodId: number, runId: number) =>
-    run(async () => {
-      const updated = await validateRun.mutateAsync(runId);
-      setRuns((prev) => ({ ...prev, [periodId]: updated }));
-    });
+  const submitPayment = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const lot = paying?.run;
+    if (!lot) return;
+    setPaymentError(null);
+    setNotice(null);
+    try {
+      await payRun.mutateAsync({
+        runId: lot.id,
+        treasury: payment.treasury,
+        paymentDate: payment.date,
+      });
+      setPaying(null);
+      setError(null);
+      setNotice(`Lot ${lot.reference} payé : ${formatCurrency(lot.total_net)}.`);
+    } catch (err) {
+      setPaymentError(handleApiError(err).message);
+    }
+  };
 
-  const pay = (periodId: number, runId: number) =>
-    run(async () => {
-      const updated = await payRun.mutateAsync(runId);
-      setRuns((prev) => ({ ...prev, [periodId]: updated }));
-    });
+  const columns: EntityColumn<PayrollPeriod>[] = [
+    {
+      key: "name",
+      header: "Période",
+      render: (period) => (
+        <>
+          <span className="font-medium">{period.name}</span>
+          <span className="block whitespace-nowrap text-small text-muted">
+            {formatDate(period.date_start)} → {formatDate(period.date_end)}
+          </span>
+        </>
+      ),
+    },
+    {
+      key: "payment_date",
+      header: "Paiement prévu",
+      render: (period) => formatDate(period.payment_date),
+    },
+    {
+      key: "run",
+      header: "Lot",
+      render: ({ run: lot }) =>
+        lot ? (
+          <>
+            <span className="whitespace-nowrap font-mono text-small text-muted">
+              {lot.reference}
+            </span>
+            <span className="block whitespace-nowrap text-small text-muted">
+              {lot.payslip_count} bulletin(s)
+            </span>
+          </>
+        ) : (
+          <span className="text-muted">Non généré</span>
+        ),
+    },
+    {
+      key: "total_net",
+      header: "Net à payer",
+      align: "right",
+      render: ({ run: lot }) => (
+        <span className="whitespace-nowrap font-semibold tabular-nums">
+          {lot ? formatCurrency(lot.total_net) : "—"}
+        </span>
+      ),
+    },
+    {
+      key: "state",
+      header: "État",
+      render: ({ run: lot }) =>
+        lot ? <StatePill states={RUN_STATES} state={lot.state} /> : "—",
+    },
+    {
+      key: "actions",
+      header: "Étape suivante",
+      align: "right",
+      render: (period) => {
+        const lot = period.run;
+        if (!lot) {
+          return (
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label={`Générer le lot de ${period.name}`}
+              loading={generateRun.isPending && generateRun.variables === period.id}
+              onClick={() => generate(period)}
+            >
+              Générer le lot
+            </Button>
+          );
+        }
+        if (lot.state === "draft") {
+          return (
+            <Button
+              size="sm"
+              aria-label={`Valider le lot ${lot.reference}`}
+              loading={validateRun.isPending && validateRun.variables === lot.id}
+              onClick={() => validate(period)}
+            >
+              Valider
+            </Button>
+          );
+        }
+        if (lot.state === "validated") {
+          return (
+            <Button
+              size="sm"
+              aria-label={`Payer le lot ${lot.reference}`}
+              onClick={() => openPayment(period)}
+            >
+              Payer
+            </Button>
+          );
+        }
+        return <span className="text-muted">Terminé</span>;
+      },
+    },
+  ];
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Périodes & lots de paie"
-        subtitle="Créez une période puis générez le lot : un bulletin par contrat actif."
+        subtitle="Créez une période, générez son lot (un bulletin par contrat actif), validez-le puis payez-le."
+        actions={<Button onClick={() => setAdding(true)}>Nouvelle période</Button>}
       />
-      {error && (
-        <div className="rounded-control bg-danger-soft px-4 py-2 text-body text-danger">{error}</div>
-      )}
-      {notice && (
-        <div className="rounded-control bg-success-soft px-4 py-2 text-body text-success">
-          {notice}
-        </div>
-      )}
+      {error && <Notice tone="danger">{error}</Notice>}
+      {notice && <Notice tone="success">{notice}</Notice>}
 
-      <Card className="p-5">
-        <h3 className="mb-4 text-body font-semibold">Nouvelle période</h3>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <input aria-label="Nom (ex. Paie Janvier 2026)" className={inputCls} placeholder="Nom (ex. Paie Janvier 2026)"
-            value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          <input aria-label="Du" className={inputCls} type="date" value={form.date_start}
-            onChange={(e) => setForm({ ...form, date_start: e.target.value })} />
-          <input aria-label="Au" className={inputCls} type="date" value={form.date_end}
-            onChange={(e) => setForm({ ...form, date_end: e.target.value })} />
-          <input aria-label="Date de paiement" className={inputCls} type="date" value={form.payment_date}
-            onChange={(e) => setForm({ ...form, payment_date: e.target.value })} />
-        </div>
-        <div className="mt-4">
-          <Button onClick={submitPeriod} disabled={createPeriod.isPending}>
-            Créer la période
-          </Button>
-        </div>
-      </Card>
+      <PeriodFormDialog
+        open={adding}
+        onOpenChange={setAdding}
+        onCreated={(period) => {
+          setError(null);
+          setNotice(`Période « ${period.name} » créée. Générez son lot de bulletins.`);
+        }}
+      />
 
-      <Card className="p-0">
-        {isLoading ? (
-          <div className="p-6 text-body text-muted">Chargement…</div>
-        ) : periods.length === 0 ? (
-          <div className="p-6 text-body text-muted">Aucune période.</div>
-        ) : (
-          <table className="w-full text-body">
-            <thead className="bg-subtle text-left text-micro uppercase tracking-[0.06em] text-muted">
-              <tr>
-                <th className="px-4 py-2">Période</th>
-                <th className="px-4 py-2">Du</th>
-                <th className="px-4 py-2">Au</th>
-                <th className="px-4 py-2">Lot</th>
-                <th className="px-4 py-2 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {periods.map((p) => {
-                const lot = runs[p.id];
-                return (
-                  <tr key={p.id} className="border-t border-line">
-                    <td className="px-4 py-2">{p.name}</td>
-                    <td className="px-4 py-2">{formatDate(p.date_start)}</td>
-                    <td className="px-4 py-2">{formatDate(p.date_end)}</td>
-                    <td className="px-4 py-2">
-                      {lot
-                        ? `${lot.reference} — ${RUN_STATE[lot.state] ?? lot.state}`
-                        : "—"}
-                    </td>
-                    <td className="px-4 py-2">
-                      <div className="flex justify-end gap-2">
-                        <Button variant="outline" onClick={() => generate(p.id)}>
-                          Générer le lot
-                        </Button>
-                        {lot && lot.state === "draft" && (
-                          <Button onClick={() => validate(p.id, lot.id)}>Valider</Button>
-                        )}
-                        {lot && lot.state === "validated" && (
-                          <Button onClick={() => pay(p.id, lot.id)}>Payer</Button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </Card>
+      <EntityTable
+        columns={columns}
+        rows={periods}
+        rowKey={(period) => period.id}
+        loading={isLoading}
+        error={loadError ? handleApiError(loadError).message : null}
+        emptyLabel="Aucune période. Créez la première avec « Nouvelle période »."
+      />
+      <p className="text-small text-muted">
+        Le détail de chaque bulletin se consulte dans{" "}
+        <Link
+          href="/dashboard/payroll/payslips"
+          className="text-primary underline underline-offset-2"
+        >
+          Bulletins de paie
+        </Link>
+        .
+      </p>
+
+      <Dialog
+        open={paying !== null}
+        onOpenChange={(open) => {
+          if (!open) setPaying(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Payer le lot {paying?.run?.reference}</DialogTitle>
+            <DialogDescription>
+              Net à payer : {formatCurrency(paying?.run?.total_net)} pour{" "}
+              {paying?.run?.payslip_count} bulletin(s). L&apos;écriture de paiement est
+              passée en comptabilité.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={submitPayment} className="space-y-4">
+            <Field label="Payé depuis">
+              {({ id }) => (
+                <Select
+                  id={id}
+                  value={payment.treasury}
+                  onChange={(e) =>
+                    setPayment({
+                      ...payment,
+                      treasury: e.target.value === "cash" ? "cash" : "bank",
+                    })
+                  }
+                >
+                  <option value="bank">Banque</option>
+                  <option value="cash">Caisse</option>
+                </Select>
+              )}
+            </Field>
+            <Field label="Date de paiement" required>
+              {({ id }) => (
+                <Input
+                  id={id}
+                  type="date"
+                  required
+                  value={payment.date}
+                  onChange={(e) => setPayment({ ...payment, date: e.target.value })}
+                />
+              )}
+            </Field>
+            {paymentError && <Notice tone="danger">{paymentError}</Notice>}
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" variant="outline">
+                  Annuler
+                </Button>
+              </DialogClose>
+              <Button type="submit" loading={payRun.isPending}>
+                Enregistrer le paiement
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
-

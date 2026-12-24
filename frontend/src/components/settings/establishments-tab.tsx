@@ -8,6 +8,7 @@
  */
 "use client";
 
+import { FormDialog } from "@/components/ui/form-dialog";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, Check, Loader2, Pencil, Plus, Star, Users, X } from "lucide-react";
@@ -210,6 +211,7 @@ export function EstablishmentsTab({
     setMode({ type: "create" });
     setDraft({ ...EMPTY_AGENCY_DRAFT });
     setErrors({});
+    setFeedback(null);
     setUsersAgencyId(null);
   };
 
@@ -218,6 +220,7 @@ export function EstablishmentsTab({
     setMode({ type: "edit", id: agency.id });
     setDraft(agencyToDraft(agency));
     setErrors({});
+    setFeedback(null);
     setUsersAgencyId(null);
   };
 
@@ -281,7 +284,7 @@ export function EstablishmentsTab({
 
   return (
     <div className="space-y-6">
-      {feedback && (
+      {feedback && mode.type === "idle" && (
         <div
           className={
             feedback.tone === "success"
@@ -294,14 +297,18 @@ export function EstablishmentsTab({
       )}
 
       {/* ---------------- Création / modification ---------------- */}
-      {mode.type !== "idle" && (
-        <Card className="p-6">
-          <h2 className="mb-4 flex items-center gap-2 text-title font-semibold">
-            <Building2 className="h-5 w-5 text-primary" />
-            {mode.type === "create"
-              ? "Nouvel établissement"
-              : `Modifier « ${editing?.name ?? ""} »`}
-          </h2>
+      <FormDialog
+        open={mode.type !== "idle"}
+        onOpenChange={(open) => !open && setMode({ type: "idle" })}
+        title={
+          mode.type === "edit"
+            ? `Modifier « ${editing?.name ?? ""} »`
+            : "Nouvel établissement"
+        }
+        error={feedback?.tone === "danger" ? feedback.text : null}
+        pending={busy}
+        onSubmit={submit}
+      >
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="settings-establishments-tab-1" className="mb-1 block text-small font-medium text-ink">
@@ -411,18 +418,7 @@ export function EstablishmentsTab({
               </span>
             </div>
           </div>
-          <div className="mt-6 flex gap-2">
-            <Button onClick={submit} disabled={busy}>
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-              Enregistrer
-            </Button>
-            <Button variant="outline" onClick={() => setMode({ type: "idle" })}>
-              <X className="h-4 w-4" />
-              Annuler
-            </Button>
-          </div>
-        </Card>
-      )}
+      </FormDialog>
 
       {/* ---------------- Affectation des utilisateurs ---------------- */}
       {usersAgency && canAssign && (
@@ -554,7 +550,7 @@ export function EstablishmentsTab({
               ({agencies.length})
             </span>
           </h2>
-          <Button onClick={startCreate} disabled={mode.type === "create"}>
+          <Button onClick={startCreate}>
             <Plus className="h-4 w-4" />
             Nouvel établissement
           </Button>

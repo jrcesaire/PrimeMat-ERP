@@ -56,7 +56,15 @@
       <td style="width:17%" class="num">Total</td>
     </tr></thead>
     <tbody>
+    {% set sec = namespace(name=none, total=0) %}
     {% for line in lines %}
+      {% set section = line.section_name or none %}
+      {% if section != sec.name %}
+        {% if sec.name %}<tr class="section-total"><td colspan="4">Sous-total {{ sec.name }}</td><td class="num"><b>{{ fmt_num(sec.total) }}</b></td></tr>{% endif %}
+        {% if section %}<tr class="section"><td colspan="5">{{ section }}</td></tr>{% endif %}
+        {% set sec.name = section %}{% set sec.total = 0 %}
+      {% endif %}
+      {% set sec.total = sec.total + (line.subtotal or 0) | float %}
       <tr class="{% if loop.index0 % 2 == 1 %}alt{% endif %}">
         <td class="ctr">{{ '%03d' % loop.index }}</td>
         <td>
@@ -72,6 +80,7 @@
         <td class="num"><b>{{ fmt_num(line.subtotal) }}</b></td>
       </tr>
     {% endfor %}
+    {% if sec.name %}<tr class="section-total"><td colspan="4">Sous-total {{ sec.name }}</td><td class="num"><b>{{ fmt_num(sec.total) }}</b></td></tr>{% endif %}
     </tbody>
   </table>
 
@@ -84,7 +93,6 @@
       {% if company.email %}<span class="k">Email :</span> {{ company.email }}<br>{% endif %}
       {% if company.ncc %}<span class="k">NCC :</span> {{ company.ncc }}{% endif %}
       {% endif %}
-      {% if quote.notes %}<br><br><span class="k">Note :</span> {{ quote.notes }}{% endif %}
     </div>
     <div class="model-totals">
       <div class="row"><span>Sous-total HT</span><b>{{ fmt_num(quote.amount_untaxed if quote.amount_untaxed is not none else quote.amount_total) }}</b></div>

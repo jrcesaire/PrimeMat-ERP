@@ -141,6 +141,7 @@ export function useCreatePartner() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [CRM_KEYS.partners] });
+      queryClient.invalidateQueries({ queryKey: ["purchases-suppliers"] });
     },
   });
 }
@@ -160,6 +161,7 @@ export function useUpdatePartner() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [CRM_KEYS.partners] });
+      queryClient.invalidateQueries({ queryKey: ["purchases-suppliers"] });
     },
   });
 }
@@ -178,6 +180,7 @@ export function useRestorePartnerOverride() {
     },
     onSuccess: (_d, id) => {
       queryClient.invalidateQueries({ queryKey: [CRM_KEYS.partners] });
+      queryClient.invalidateQueries({ queryKey: ["purchases-suppliers"] });
       queryClient.removeQueries({ queryKey: [CRM_KEYS.partners, id] });
     },
   });
@@ -199,6 +202,7 @@ export function useDeletePartner() {
     },
     onSuccess: (_d, id) => {
       queryClient.invalidateQueries({ queryKey: [CRM_KEYS.partners] });
+      queryClient.invalidateQueries({ queryKey: ["purchases-suppliers"] });
       queryClient.removeQueries({ queryKey: [CRM_KEYS.partners, id] });
     },
   });

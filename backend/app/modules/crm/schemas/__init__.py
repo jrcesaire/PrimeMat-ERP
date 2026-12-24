@@ -71,9 +71,14 @@ class PartnerBase(BaseModel):
     credit_limit: float | None = None
     payment_terms_days: int | None = None
     default_discount: float | None = None
+    #: Délai d'approvisionnement habituel d'un fournisseur, en jours.
+    delivery_days: int | None = None
     #: Comptes auxiliaires : compte collectif suivi du numéro du tiers (4111001).
     customer_account: str | None = None
     supplier_account: str | None = None
+    #: « Autre tiers » (``role="other"``) : sa nature et son compte (4711001).
+    other_type: str | None = Field(default=None, max_length=60)
+    other_account: str | None = None
 
 
 class PartnerCreate(PartnerBase):
@@ -91,11 +96,16 @@ class PartnerUpdate(BaseModel):
     website: str | None = None
     credit_limit: float | None = None
     payment_terms_days: int | None = None
+    delivery_days: int | None = None
     is_active: bool | None = None
     #: Comptes auxiliaires : compte collectif suivi du numéro du tiers (4111001).
     #: Absents de la requête, ils sont conservés ; vides, ils sont retirés.
     customer_account: str | None = None
     supplier_account: str | None = None
+    other_type: str | None = Field(default=None, max_length=60)
+    other_account: str | None = None
+    #: Seule l'adresse principale est mise à jour, champ par champ.
+    addresses: list[PartnerAddressCreate] | None = None
 
 
 class PartnerRead(PartnerBase):

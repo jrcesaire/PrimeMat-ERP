@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.api.deps import SessionDep
-from app.core.dependencies.auth import get_current_active_user
+from app.core.dependencies.auth import get_current_active_user, get_current_company_id
 from app.core.dependencies.permissions import require_permission
 from app.core.models.user import User
 from app.modules.finance.schemas import ExpenseCreate, ExpenseRead
@@ -45,9 +45,10 @@ async def create_expense(
     body: ExpenseCreate,
     session: SessionDep,
     _: User = Depends(require_permission("expense", "create")),
+    company_id: int = Depends(get_current_company_id),
 ):
     service = ExpenseService(session)
     try:
-        return await service.create_expense(body)
+        return await service.create_expense(body, company_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))

@@ -132,7 +132,7 @@ function ModuleBlock({
                 >
                   <span className="flex items-center gap-2">
                     {row.label}
-                    <span className="font-mono text-micro text-ghost">
+                    <span className="font-mono text-micro text-faint">
                       {row.resource}
                     </span>
                   </span>

@@ -4,9 +4,15 @@ Schémas du module Ventes — devis, lignes de devis, commandes, vente comptoir.
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+#: Titre de section d'une ligne ; les lignes consécutives de même titre forment
+#: la section. Vide = hors section.
+SectionName = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=200)
+] | None
 
 
 class CutBase(BaseModel):
@@ -37,6 +43,7 @@ class QuoteLineCreate(BaseModel):
     #: puis applique le prix (base + écarts, sauf prix absolu sur variante).
     variant_value_ids: list[int] = Field(default_factory=list)
     description: str | None = None
+    section_name: SectionName = None
     quantity: float = Field(default=1, gt=0)
     unit: str | None = None
     sell_by_length: bool = False
@@ -54,6 +61,7 @@ class QuoteLineRead(BaseModel):
     variant_id: int | None = None
     variant_name: str | None = None
     description: str | None = None
+    section_name: str | None = None
     quantity: float
     unit: str | None = None
     sell_by_length: bool
@@ -180,6 +188,7 @@ class OrderLineCreate(BaseModel):
     #: résolue — ou créée — côté serveur, comme sur une ligne de devis.
     variant_value_ids: list[int] = Field(default_factory=list)
     description: str | None = None
+    section_name: SectionName = None
     quantity_ordered: float = Field(default=1, gt=0)
     unit: str | None = None
     sell_by_length: bool = False
@@ -198,6 +207,7 @@ class OrderLineRead(BaseModel):
     variant_id: int | None = None
     variant_name: str | None = None
     description: str | None = None
+    section_name: str | None = None
     quantity_ordered: float
     quantity_reserved: float
     quantity_available: float

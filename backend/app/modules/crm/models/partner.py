@@ -5,6 +5,7 @@ Un ``Partner`` peut être :
 - un client (particulier, entreprise, professionnel)
 - un fournisseur
 - les deux (client ET fournisseur)
+- un autre tiers (associé, bailleur, transporteur…), dont le type est libre
 
 Le CRM gère les chantiers (Sites) attachés aux clients.
 """
@@ -25,7 +26,7 @@ class Partner(Base, TenantMixin, AgencyMixin):
     """
     Partenaire commercial : client ou fournisseur.
 
-    - ``role`` : client, supplier, ou les deux (both)
+    - ``role`` : client, supplier, les deux (both) ou autre tiers (other)
     - ``entity_type`` : individual / company / professional
     - ``credit_limit`` : limite de crédit
 
@@ -47,7 +48,7 @@ class Partner(Base, TenantMixin, AgencyMixin):
             sqlite_where=text("override_of_id IS NULL"),
             postgresql_where=text("override_of_id IS NULL"),
         )
-        for column in ("customer_account", "supplier_account")
+        for column in ("customer_account", "supplier_account", "other_account")
     )
 
     #: Socle partagé : aucune estampille automatique à la création (D-06).
@@ -81,6 +82,10 @@ class Partner(Base, TenantMixin, AgencyMixin):
     customer_account: Mapped[str | None] = MappedColumn(String(20))
     #: Numéro du grand livre fournisseur (4011 + 1 = 4011001).
     supplier_account: Mapped[str | None] = MappedColumn(String(20))
+    #: Numéro du grand livre d'un autre tiers (4711 + 1 = 4711001).
+    other_account: Mapped[str | None] = MappedColumn(String(20))
+    #: Nature d'un « autre tiers », en toutes lettres : associé, bailleur…
+    other_type: Mapped[str | None] = MappedColumn(String(60))
 
     # Conditions commerciales
     credit_limit: Mapped[float | None] = MappedColumn(Numeric(14, 4))

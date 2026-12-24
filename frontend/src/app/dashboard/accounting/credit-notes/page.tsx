@@ -1,4 +1,7 @@
 "use client";
+import { usePartners } from "@/hooks/useCRM";
+import { Select } from "@/components/ui/select";
+import { FormDialog } from "@/components/ui/form-dialog";
 import { NumberInput } from "@/components/ui/number-input";
 
 import { useState } from "react";
@@ -59,12 +62,14 @@ export default function CreditNotesPage() {
     status: statusFilter || undefined,
     type: typeFilter || undefined,
   });
+  const { data: partners = [] } = usePartners(
+    cnType === "customer" ? "client" : "supplier",
+  );
   const createCn = useCreateCreditNote();
   const issueCn = useIssueCreditNote();
   const applyCn = useApplyCreditNote();
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleCreate = async () => {
     setError(null);
     const payload: CreditNoteCreate = {
       type: cnType,
@@ -99,8 +104,7 @@ export default function CreditNotesPage() {
     }
   };
 
-  const handleApply = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleApply = async () => {
     setError(null);
     if (!applyId || !applyInvoiceId) {
       setError("Choisissez un avoir et une facture.");
@@ -137,14 +141,16 @@ export default function CreditNotesPage() {
           </p>
         </div>
         <Button
-          onClick={() => setOpenCreate(true)}
-          disabled={createCn.isPending}
+          onClick={() => {
+            setError(null);
+            setOpenCreate(true);
+          }}
         >
-          {createCn.isPending ? "Création…" : "Nouvel avoir"}
+          Nouvel avoir
         </Button>
       </div>
 
-      {error && (
+      {error && !openCreate && !openApply && (
         <div className="rounded-control border border-danger/35 bg-danger-soft px-4 py-3 text-body text-danger">
           {error}
         </div>
@@ -307,39 +313,49 @@ export default function CreditNotesPage() {
           </table>
         </div>
       </Card>
-      {openCreate && (
-        <Card className="border border-line">
-          <div className="border-b border-line px-4 py-3 flex items-center justify-between">
-            <h2 className="font-semibold text-ink">Nouvel avoir (brouillon)</h2>
-            <Button
-              size="sm"
-              onClick={() => setOpenCreate(false)}
-              className="text-muted hover:text-ink"
-            >
-              Fermer
-            </Button>
-          </div>
-          <form onSubmit={handleCreate} className="p-4 grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="col-span-1 md:col-span-1">
+      <FormDialog
+        open={openCreate}
+        onOpenChange={setOpenCreate}
+        title="Nouvel avoir"
+        description="Enregistré en brouillon, à valider ensuite."
+        error={error}
+        pending={createCn.isPending}
+        submitLabel="Créer l'avoir"
+        onSubmit={handleCreate}
+      >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
               <label htmlFor="accounting-credit-notes-1" className="block text-small text-muted mb-1">Type</label>
               <select id="accounting-credit-notes-1"
                 value={cnType}
-                onChange={(e) => setCnType(e.target.value as CnType)}
+                onChange={(e) => {
+                  setCnType(e.target.value as CnType);
+                  setPartnerId("");
+                }}
                 className="w-full h-10 rounded-control border border-line bg-surface px-3 text-body"
               >
                 <option value="customer">Client</option>
                 <option value="supplier">Fournisseur</option>
               </select>
             </div>
-            <div className="col-span-1 md:col-span-1">
-              <label htmlFor="accounting-credit-notes-2" className="block text-small text-muted mb-1">ID partenaire</label>
-              <Input id="accounting-credit-notes-2"
+            <div>
+              <label htmlFor="accounting-credit-notes-2" className="block text-small text-muted mb-1">
+                {cnType === "customer" ? "Client" : "Fournisseur"}
+              </label>
+              <Select
+                id="accounting-credit-notes-2"
                 value={partnerId}
                 onChange={(e) => setPartnerId(e.target.value)}
-                placeholder="ex. 42"
-              />
+              >
+                <option value="">— Choisir —</option>
+                {partners.map((partner) => (
+                  <option key={partner.id} value={partner.id}>
+                    {partner.name}
+                  </option>
+                ))}
+              </Select>
             </div>
-            <div className="col-span-1 md:col-span-1">
+            <div>
               <label htmlFor="accounting-credit-notes-3" className="block text-small text-muted mb-1">Montant HT</label>
               <NumberInput id="accounting-credit-notes-3"
                 value={amountUntaxed}
@@ -347,7 +363,7 @@ export default function CreditNotesPage() {
                 placeholder="0,00"
               />
             </div>
-            <div className="col-span-1 md:col-span-1">
+            <div>
               <label htmlFor="accounting-credit-notes-4" className="block text-small text-muted mb-1">TVA</label>
               <NumberInput id="accounting-credit-notes-4"
                 value={taxAmount}
@@ -355,7 +371,7 @@ export default function CreditNotesPage() {
                 placeholder="0,00"
               />
             </div>
-            <div className="col-span-1 md:col-span-1">
+            <div>
               <label htmlFor="accounting-credit-notes-5" className="block text-small text-muted mb-1">Montant TTC</label>
               <NumberInput id="accounting-credit-notes-5"
                 value={amountTotal}
@@ -363,7 +379,7 @@ export default function CreditNotesPage() {
                 placeholder="0,00"
               />
             </div>
-            <div className="col-span-1 md:col-span-1">
+            <div>
               <label htmlFor="accounting-credit-notes-6" className="block text-small text-muted mb-1">Date</label>
               <Input id="accounting-credit-notes-6"
                 type="date"
@@ -371,7 +387,7 @@ export default function CreditNotesPage() {
                 onChange={(e) => setCreditDate(e.target.value)}
               />
             </div>
-            <div className="col-span-4">
+            <div className="sm:col-span-2">
               <label htmlFor="accounting-credit-notes-7" className="block text-small text-muted mb-1">Motif</label>
               <Input id="accounting-credit-notes-7"
                 value={reason}
@@ -379,38 +395,24 @@ export default function CreditNotesPage() {
                 placeholder="Retour marchandise, facture erronée…"
               />
             </div>
-            <div className="col-span-4 flex items-end gap-2">
-              <Button type="button" onClick={() => setOpenCreate(false)} variant="outline">
-                Annuler
-              </Button>
-              <Button type="submit" disabled={createCn.isPending}>
-                {createCn.isPending ? "Création…" : "Créer l'avoir"}
-              </Button>
-            </div>
-          </form>
-        </Card>
-      )}
+        </div>
+      </FormDialog>
 
-      {openApply && (
-        <Card className="border border-line">
-          <div className="border-b border-line px-4 py-3 flex items-center justify-between">
-            <h2 className="font-semibold text-ink">
-              Imputer un avoir sur une facture
-            </h2>
-            <Button
-              size="sm"
-              onClick={() => setOpenApply(false)}
-              className="text-muted hover:text-ink"
-            >
-              Fermer
-            </Button>
-          </div>
-          <form onSubmit={handleApply} className="p-4 grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="col-span-1 md:col-span-1">
+      <FormDialog
+        open={openApply}
+        onOpenChange={setOpenApply}
+        title="Imputer un avoir sur une facture"
+        error={error}
+        pending={applyCn.isPending}
+        submitLabel="Imputer"
+        onSubmit={handleApply}
+      >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
               <label htmlFor="accounting-credit-notes-8" className="block text-small text-muted mb-1">Avoir (ID)</label>
               <Input id="accounting-credit-notes-8" value={applyId} readOnly className="bg-subtle" />
             </div>
-            <div className="col-span-1 md:col-span-1">
+            <div>
               <label htmlFor="accounting-credit-notes-9" className="block text-small text-muted mb-1">Facture (ID)</label>
               <Input id="accounting-credit-notes-9"
                 value={applyInvoiceId}
@@ -418,7 +420,7 @@ export default function CreditNotesPage() {
                 placeholder="ex. 105"
               />
             </div>
-            <div className="col-span-1 md:col-span-1">
+            <div>
               <label htmlFor="accounting-credit-notes-10" className="block text-small text-muted mb-1">
                 Montant à imputer
               </label>
@@ -428,23 +430,11 @@ export default function CreditNotesPage() {
                 placeholder="vide = total"
               />
             </div>
-            <div className="col-span-1 md:col-span-1">
-              <label className="block text-small text-muted mb-1">‎</label>
-              <span className="text-small text-muted">
-                Par défaut le montant total de l’avoir est imputé (plafonné par le solde de la facture).
-              </span>
-            </div>
-            <div className="col-span-4 flex items-end gap-2">
-              <Button type="button" onClick={() => setOpenApply(false)} variant="outline">
-                Annuler
-              </Button>
-              <Button type="submit" disabled={applyCn.isPending}>
-                {applyCn.isPending ? "Imputation…" : "Imputer"}
-              </Button>
-            </div>
-          </form>
-        </Card>
-      )}
+            <p className="text-small text-muted sm:col-span-2">
+              Par défaut le montant total de l’avoir est imputé (plafonné par le solde de la facture).
+            </p>
+        </div>
+      </FormDialog>
     </div>
   );
 }

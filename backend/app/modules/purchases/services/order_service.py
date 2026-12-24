@@ -11,12 +11,13 @@ La conversion d'une demande approuvée crée un BC brouillon pré-rempli
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.documents.engine import cut_label
 from app.core.services.sequence_service import SequenceService
 from app.modules.purchases.models import (
     PurchaseOrder,
@@ -27,6 +28,7 @@ from app.modules.purchases.schemas import (
     PurchaseOrderCreate,
     PurchaseOrderUpdate,
 )
+from app.modules.sales.models.quote import Quote, QuoteLine
 from app.shared.enums import PurchaseOrderStatus, PurchaseRequestStatus
 from app.shared.query import apply_sort, count_query
 
@@ -40,6 +42,31 @@ def _recompute_totals(order: PurchaseOrder) -> None:
     order.amount_untaxed = untaxed
     order.amount_total = untaxed + tax
     order.tax_amount = tax
+
+
+def _line_from_quote(line: QuoteLine, company_id: int) -> PurchaseOrderLine:
+    """Ligne de BC : désignation complète, longueurs à couper et prix d'achat."""
+    product, variant = line.product, line.variant
+    by_length = bool(line.sell_by_length)
+    name = " ".join(
+        part for part in (product.name if product else None, line.variant_name) if part
+    )
+    parts = [name, line.description if line.description != name else None]
+    if by_length:
+        parts.append(", ".join(cut_label(cut) for cut in line.cuts))
+    price = (variant.purchase_price if variant else None) or (
+        product.purchase_price if product else None
+    )
+    return PurchaseOrderLine(
+        product_id=line.product_id,
+        description=" — ".join(part for part in parts if part)[:500],
+        quantity=(line.total_length or line.quantity) if by_length else line.quantity,
+        unit=line.unit or ("ml" if by_length else None),
+        unit_price=price or 0,
+        tax_rate=0,
+        discount_percent=0,
+        company_id=company_id,
+    )
 
 
 class OrderService:
@@ -58,6 +85,7 @@ class OrderService:
         limit: int = 100,
         status: str | None = None,
         supplier_id: int | None = None,
+        origin_quote_id: int | None = None,
         sort: str | None = None,
         order: str = "desc",
     ) -> list[PurchaseOrder]:
@@ -65,7 +93,7 @@ class OrderService:
             selectinload(PurchaseOrder.lines),
             selectinload(PurchaseOrder.supplier),
         )
-        stmt = self._filtered(stmt, status, supplier_id)
+        stmt = self._filtered(stmt, status, supplier_id, origin_quote_id)
         if sort:
             stmt = apply_sort(
                 stmt,
@@ -86,18 +114,30 @@ class OrderService:
         return list(result.scalars().all())
 
     async def count_orders(
-        self, status: str | None = None, supplier_id: int | None = None
+        self,
+        status: str | None = None,
+        supplier_id: int | None = None,
+        origin_quote_id: int | None = None,
     ) -> int:
         """Nombre total de bons de commande (mêmes filtres que `list_orders`)."""
-        stmt = self._filtered(select(PurchaseOrder.id), status, supplier_id)
+        stmt = self._filtered(
+            select(PurchaseOrder.id), status, supplier_id, origin_quote_id
+        )
         return int(await self.session.scalar(count_query(stmt)) or 0)
 
     @staticmethod
-    def _filtered(stmt, status: str | None, supplier_id: int | None):
+    def _filtered(
+        stmt,
+        status: str | None,
+        supplier_id: int | None,
+        origin_quote_id: int | None,
+    ):
         if status:
             stmt = stmt.where(PurchaseOrder.status == status)
         if supplier_id:
             stmt = stmt.where(PurchaseOrder.supplier_id == supplier_id)
+        if origin_quote_id:
+            stmt = stmt.where(PurchaseOrder.origin_quote_id == origin_quote_id)
         return stmt
 
     async def get_order(self, order_id: int) -> PurchaseOrder | None:
@@ -302,6 +342,68 @@ class OrderService:
         await self.session.commit()
         await self.session.refresh(order)
         logger.info("Demande %s convertie en BC %s", request.number, number)
+        return order
+
+    # ------------------------------------------------------------------ #
+    # Création depuis un devis confirmé
+    # ------------------------------------------------------------------ #
+    async def create_from_quote(self, quote_id: int) -> PurchaseOrder:
+        """Bon de commande reprenant tous les produits d'un devis confirmé.
+
+        Un devis ne donne qu'un bon actif : s'il existe déjà, il est renvoyé.
+        Les prix de vente ne sont jamais repris ; le prix unitaire est le prix
+        d'achat du catalogue.
+        """
+        quote = await self.session.scalar(
+            select(Quote)
+            .options(
+                selectinload(Quote.lines).options(
+                    selectinload(QuoteLine.product),
+                    selectinload(QuoteLine.variant),
+                    selectinload(QuoteLine.cuts),
+                )
+            )
+            .where(Quote.id == quote_id)
+            .execution_options(populate_existing=True)
+        )
+        if quote is None:
+            raise ValueError("Devis introuvable.")
+        if quote.status != "confirmed":
+            raise ValueError("Confirmez le devis avant de créer son bon de commande.")
+
+        existing = await self.session.scalar(
+            select(PurchaseOrder)
+            .where(
+                PurchaseOrder.origin_quote_id == quote.id,
+                PurchaseOrder.status != PurchaseOrderStatus.CANCELLED.value,
+            )
+            .order_by(PurchaseOrder.id.desc())
+            .limit(1)
+        )
+        if existing is not None:
+            return existing
+
+        lines = [line for line in quote.lines if line.product_id or line.description]
+        if not lines:
+            raise ValueError("Le devis ne comporte aucun produit.")
+
+        order = PurchaseOrder(
+            number=await self.sequences.next_value(
+                "purchase_order", "BC", company_id=quote.company_id
+            ),
+            origin_quote_id=quote.id,
+            status=PurchaseOrderStatus.DRAFT.value,
+            order_date=date.today(),
+            currency_code=quote.currency_code,
+            company_id=quote.company_id,
+        )
+        for line in lines:
+            order.lines.append(_line_from_quote(line, quote.company_id))
+        self.session.add(order)
+        _recompute_totals(order)
+        await self.session.commit()
+        await self.session.refresh(order)
+        logger.info("BC %s créé depuis le devis %s", order.number, quote.reference)
         return order
 
     # ------------------------------------------------------------------ #

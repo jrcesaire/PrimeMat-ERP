@@ -7,7 +7,6 @@
  */
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Plus, Search, X } from "lucide-react";
@@ -29,10 +28,12 @@ export function UserFilters({
   filters,
   roles,
   agencies,
+  onCreate,
 }: {
   filters: UserFilters;
   roles: Role[];
   agencies: Agency[];
+  onCreate: () => void;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState(filters.q);
@@ -156,13 +157,10 @@ export function UserFilters({
         </Button>
       )}
 
-      <Link
-        href="/console/utilisateurs/new"
-        className="inline-flex h-10 items-center gap-2 rounded-control bg-[var(--btn-primary-bg)] px-4 text-body font-medium text-white transition-colors hover:bg-[var(--btn-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--btn-ring)] focus-visible:ring-offset-1"
-      >
+      <Button type="button" onClick={onCreate}>
         <Plus className="h-4 w-4" aria-hidden="true" />
         Nouveau compte
-      </Link>
+      </Button>
     </div>
   );
 }

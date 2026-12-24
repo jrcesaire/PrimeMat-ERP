@@ -1,4 +1,5 @@
 "use client";
+import { FormDialog } from "@/components/ui/form-dialog";
 import { RowsSkeleton } from "@/components/ui/skeleton";
 
 import { useState } from "react";
@@ -58,6 +59,7 @@ export default function CategoriesTab() {
     setDescription(c.description ?? "");
     setParentId(c.parent_id ?? null);
     setSaleMode(c.sale_mode ?? "unit");
+    setError(null);
     setShowForm(true);
   };
 
@@ -125,23 +127,28 @@ export default function CategoriesTab() {
             variant="outline"
             onClick={() => {
               resetForm();
-              setShowForm((v) => !v);
+              setError(null);
+              setShowForm(true);
             }}
           >
-            {showForm ? "Fermer" : "+ Nouvelle catégorie"}
+            + Nouvelle catégorie
           </Button>
         )}
       </div>
 
-      {error && (
+      {error && !showForm && (
         <div className="rounded-control bg-danger-soft p-3 text-body text-danger">{error}</div>
       )}
 
-      {showForm && (
-        <Card className="space-y-3 p-4">
-          <h2 className="font-semibold text-ink">
-            {editId ? "Modifier la catégorie" : "Nouvelle catégorie"}
-          </h2>
+      <FormDialog
+        open={showForm}
+        onOpenChange={setShowForm}
+        title={editId ? "Modifier la catégorie" : "Nouvelle catégorie"}
+        error={error}
+        pending={createCategory.isPending || updateCategory.isPending}
+        submitLabel={editId ? "Mettre à jour" : "Créer la catégorie"}
+        onSubmit={handleSave}
+      >
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="col-span-1 sm:col-span-2">
               <label htmlFor="settings-categories-tab-1" className="mb-1 block text-body font-medium text-muted">Nom *</label>
@@ -157,7 +164,7 @@ export default function CategoriesTab() {
             </div>
             <div>
               <label htmlFor="settings-categories-tab-4" className="mb-1 block text-body font-medium text-muted">Catégorie parente</label>
-              <select id="settings-categories-tab-4" value={parentId ?? ""} onChange={(e) => setParentId(e.target.value ? Number(e.target.value) : null)} className="rounded-control border border-line bg-surface px-3 py-2 text-body">
+              <select id="settings-categories-tab-4" value={parentId ?? ""} onChange={(e) => setParentId(e.target.value ? Number(e.target.value) : null)} className="h-10 w-full rounded-control border border-line bg-surface px-3 text-body">
                 <option value="">— Aucune (racine) —</option>
                 {parentOptions.map((c) => (
                   <option key={c.id} value={c.id}>{c.name}</option>
@@ -166,21 +173,14 @@ export default function CategoriesTab() {
             </div>
             <div>
               <label htmlFor="settings-categories-tab-5" className="mb-1 block text-body font-medium text-muted">Mode de vente</label>
-              <select id="settings-categories-tab-5" value={saleMode} onChange={(e) => setSaleMode(e.target.value)} className="rounded-control border border-line bg-surface px-3 py-2 text-body">
+              <select id="settings-categories-tab-5" value={saleMode} onChange={(e) => setSaleMode(e.target.value)} className="h-10 w-full rounded-control border border-line bg-surface px-3 text-body">
                 <option value="unit">À l'unité</option>
                 <option value="length">Au mètre linéaire</option>
                 <option value="dual">Au ml ou à la pièce</option>
               </select>
             </div>
           </div>
-          <div className="mt-3 flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setShowForm(false)}>Annuler</Button>
-            <Button onClick={handleSave} disabled={createCategory.isPending || updateCategory.isPending}>
-              {editId ? "Mettre à jour" : "Créer la catégorie"}
-            </Button>
-          </div>
-        </Card>
-      )}
+      </FormDialog>
 
       <Card className="overflow-x-auto p-0">
         {loadingCategories ? (

@@ -196,7 +196,8 @@ class SupplierInvoiceService:
             order = await self.session.get(PurchaseOrder, data.order_id)
             if order is None:
                 raise ValueError(f"Bon de commande {data.order_id} introuvable.")
-            if order.supplier_id != data.supplier_id:
+            # Un bon sans fournisseur se répartit entre plusieurs.
+            if order.supplier_id not in (None, data.supplier_id):
                 raise ValueError(
                     "Le fournisseur de la facture ne correspond pas au "
                     "fournisseur du bon de commande."

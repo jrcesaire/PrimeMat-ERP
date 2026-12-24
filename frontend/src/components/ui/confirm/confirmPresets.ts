@@ -32,6 +32,18 @@ export function confirmHardDeleteOptions(
   };
 }
 
+/** Annulation d'un devis confirmé, pas encore facturé. */
+export function confirmCancelQuoteOptions(reference: string): ConfirmOptions {
+  return {
+    title: `Annuler le devis ${reference} ?`,
+    description:
+      "Sa commande sera supprimée et les quantités réservées seront libérées. Un bon de commande fournisseur non confirmé sera annulé. Vous pourrez ensuite remettre le devis en préparation.",
+    confirmLabel: "Annuler le devis",
+    cancelLabel: "Garder le devis",
+    tone: "danger",
+  };
+}
+
 /** Remise au brouillon (le document pourra être modifié puis confirmé à nouveau). */
 export function confirmBackToDraftOptions(label: string): ConfirmOptions {
   return {
