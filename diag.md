@@ -1,7 +1,7 @@
 # Diagnostic de l'ERP Matériaux de construction
 
 Date : 23/12/2026. Version analysée : commit `1e4c8ec`, branche `main`.
-Statut : **lots 1 à 4 réalisés (sections 10 et 12). Lot 5 en attente de décision.**
+Statut : **lots 1 à 4 réalisés (sections 10 et 12), plan comptable mis en conformité (section 13). Lot 5 en attente de décision.**
 
 Les sections 1 à 9 décrivent l'état **avant** correction.
 
@@ -405,3 +405,55 @@ Défaut découvert et corrigé : dans l'onglet Commandes, « Confirmer » valida
 - Lecteur d'écran, navigation complète au clavier et zoom à 200 % : non vérifiés. Le contrôle automatique ne couvre qu'une partie des critères.
 - Les écrans de détail et les fenêtres de saisie n'ont pas été mesurés un par un.
 - La console d'administration n'a pas été modifiée.
+
+## 13. Plan comptable et comptes auxiliaires
+
+### Comparaison avec la liste fournie
+
+La liste (1 315 comptes) ne peut pas servir seule de référence : les classes 71 à 76 y manquent presque entièrement et une vingtaine de comptes y portent un mauvais numéro (TVA en 4334 au lieu de 4434, banques en devises en 5212 au lieu de 5215…). Chaque écart a donc été arbitré selon la structure du SYSCOHADA révisé et recoupé avec le plan SYCEBNL quand c'était possible. Ces arbitrages ont ensuite été contrôlés avec deux autres documents (voir ci-dessous).
+
+| Correction du plan implémenté | Nombre |
+|---|---:|
+| Intitulés qui désignaient un autre compte | 21 |
+| Comptes manquants ajoutés | 11 |
+| Comptes étrangers au plan retirés | 15 |
+| Intitulés corrigés au total, coquilles et accents compris | 724 |
+
+Exemples d'intitulés faux : 4452 (« TVA récupérable sur achats » portait un autre nom), 194 (pertes de **change**), 711 (à l'**exportation**), 754 (cessions **courantes**), 6515, 6714, 4731.
+
+Détail complet et justification : [chart_corrections.py](backend/scripts/chart_corrections.py).
+
+### Contrôle avec les documents fournis ensuite
+
+| Document | Nature | Résultat |
+|---|---|---|
+| « Ohada_syscohada_plan_comptable.pdf », janvier 2007 | **Ancien** SYSCOHADA de 2000, abrogé par l'article 112 de l'AUDCIF ; ne s'applique plus depuis le 01/01/2018 | Ne peut pas servir de référence |
+| « Exemple application états financiers.pdf » | Guide d'application du SYSCOHADA **révisé** | Plan conforme pour tous les comptes employés dans le guide, après deux corrections : 2714 « Créances de location-financement » et ajout du 4856 |
+
+Le document de 2007 contient notamment les comptes 20 (charges immobilisées), 201, 202, 206, 486 et 687, supprimés par la réforme. Il lui manque les instruments de monnaie électronique (55), les actifs biologiques et la location-acquisition. Le reprendre aurait rendu le plan non conforme. 1 170 comptes sont communs aux deux versions, dont 521 (banques) et 571 (caisse).
+
+**Le plan n'est donc pas encore marqué comme définitif** : le comptable doit valider la version révisée.
+
+### Défauts corrigés dans les états financiers
+
+- Le bilan **ajoutait** les amortissements et dépréciations à l'actif au lieu de les déduire.
+- Il ignorait les clients créditeurs (419), les dettes hors activités ordinaires (48) et les pertes reportées (129).
+- Le compte de résultat ignorait toute la classe 8.
+- La TVA récupérable était classée en dette.
+
+Un test vérifie désormais, compte par compte, que le bilan s'équilibre.
+
+### Comptes auxiliaires des tiers
+
+- Compte collectif suivi du numéro, sur **sept chiffres fixes** : client n° 1 au 4111 → **4111001** ; fournisseur n° 1 au 4011 → **4011001**. Une saisie courte (41111) est complétée automatiquement.
+- Chaque compte collectif accepte donc 999 numéros. Au-delà, il faut allonger le format (`AUXILIARY_ACCOUNT_LENGTH`) avant d'atteindre la limite.
+- Saisie facultative à la création et à la modification : Contacts, Achats, caisse et devis. Le prochain numéro libre est proposé.
+- Un numéro n'appartient qu'à un tiers. Il est présent dans l'import, l'export, la recherche et le grand livre auxiliaire.
+- Un tiers peut être client **et** fournisseur : il a alors deux grands livres.
+- Les écritures restent centralisées au 411 et au 401.
+
+### Reste à faire de votre côté
+
+- Faire valider par le comptable le plan **révisé** (1 407 comptes).
+- En production, vérifier que chaque compte de trésorerie pointe sur 521000 (banque) ou 571000 (caisse). C'est fait sur la base de développement.
+- D'anciennes écritures utilisent encore l'ancienne codification (411, 4431, 511, 531…). Elles ne sont pas modifiées ; leur reprise relève du lot 5.

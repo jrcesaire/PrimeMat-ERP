@@ -71,6 +71,9 @@ class PartnerBase(BaseModel):
     credit_limit: float | None = None
     payment_terms_days: int | None = None
     default_discount: float | None = None
+    #: Comptes auxiliaires : compte collectif suivi du numéro du tiers (4111001).
+    customer_account: str | None = None
+    supplier_account: str | None = None
 
 
 class PartnerCreate(PartnerBase):
@@ -89,6 +92,10 @@ class PartnerUpdate(BaseModel):
     credit_limit: float | None = None
     payment_terms_days: int | None = None
     is_active: bool | None = None
+    #: Comptes auxiliaires : compte collectif suivi du numéro du tiers (4111001).
+    #: Absents de la requête, ils sont conservés ; vides, ils sont retirés.
+    customer_account: str | None = None
+    supplier_account: str | None = None
 
 
 class PartnerRead(PartnerBase):

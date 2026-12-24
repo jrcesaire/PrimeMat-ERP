@@ -240,6 +240,17 @@ export default function ContactsPage() {
       sortable: true,
       render: (partner) => <RoleChip role={partner.role} />,
     },
+    {
+      key: "account",
+      header: "Compte auxiliaire",
+      render: (partner) => (
+        <span className="tabular-nums">
+          {[partner.customer_account, partner.supplier_account]
+            .filter(Boolean)
+            .join(" · ") || "—"}
+        </span>
+      ),
+    },
     { key: "phone", header: "Téléphone", render: (partner) => partner.phone || "—" },
     { key: "email", header: "E-mail", render: (partner) => partner.email || "—" },
     {
@@ -279,7 +290,7 @@ export default function ContactsPage() {
         onClose={() => setImportOpen(false)}
         endpoint="/crm/partners/import"
         title="Importer des contacts"
-        columnsHint="nom, code, role (client/fournisseur), telephone, email, ville, adresse, type_entite (particulier/entreprise), ncc, limite_credit, delai_paiement"
+        columnsHint="nom, code, role (client/fournisseur), telephone, email, ville, adresse, type_entite (particulier/entreprise), ncc, limite_credit, delai_paiement, compte_client (ex. 4111001), compte_fournisseur (ex. 4011001)"
         invalidateKeys={[CRM_KEYS.partners]}
       />
 
@@ -368,6 +379,17 @@ export default function ContactsPage() {
                   </p>
                   <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
                     <RoleChip role={partner.role} />
+                    {[partner.customer_account, partner.supplier_account]
+                      .filter(Boolean)
+                      .map((account) => (
+                        <span
+                          key={account}
+                          title="Compte auxiliaire"
+                          className="rounded-chip bg-subtle px-1.5 py-0.5 text-tiny font-medium tabular-nums text-muted"
+                        >
+                          {account}
+                        </span>
+                      ))}
                     <SocleBadge row={partner} />
                   </span>
                 </div>

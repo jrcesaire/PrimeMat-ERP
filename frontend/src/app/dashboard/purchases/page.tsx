@@ -64,6 +64,7 @@ import {
   usePaySupplierInvoice,
 } from "@/hooks/usePurchases";
 import { printPurchaseOrder } from "@/lib/api/pdf";
+import { AuxiliaryAccountField } from "@/components/crm/auxiliary-account-field";
 import { useWarehouses } from "@/hooks/useStock";
 import { formatCurrency, formatDate, lastRouteSegment, StatusBadge } from "@/lib/utils";
 import { usePathname } from "next/navigation";
@@ -2095,6 +2096,13 @@ function SuppliersTab() {
       ),
     },
     {
+      key: "supplier_account",
+      header: "Compte auxiliaire",
+      render: (supplier) => (
+        <span className="tabular-nums">{supplier.supplier_account ?? "—"}</span>
+      ),
+    },
+    {
       key: "contact",
       header: "Contact",
       render: (supplier) => (
@@ -2161,6 +2169,7 @@ function SuppliersTab() {
   const [email, setEmail] = useState("");
   const [terms, setTerms] = useState("");
   const [delay, setDelay] = useState("");
+  const [account, setAccount] = useState("");
   const [rateId, setRateId] = useState<number | null>(null);
   const [rateValue, setRateValue] = useState("3");
 
@@ -2172,6 +2181,7 @@ function SuppliersTab() {
     setEmail("");
     setTerms("");
     setDelay("");
+    setAccount("");
   };
 
   const openEdit = (supplier: Supplier) => {
@@ -2184,6 +2194,7 @@ function SuppliersTab() {
       supplier.payment_terms_days != null ? String(supplier.payment_terms_days) : "",
     );
     setDelay(supplier.delivery_days != null ? String(supplier.delivery_days) : "");
+    setAccount(supplier.supplier_account ?? "");
     setShowForm(true);
   };
 
@@ -2201,6 +2212,7 @@ function SuppliersTab() {
           email: email.trim() || null,
           payment_terms_days: terms ? Number(terms) : null,
           delivery_days: delay ? Number(delay) : null,
+          supplier_account: account,
         };
         if (editId) {
           await update.mutateAsync({ id: editId, data: payload });
@@ -2308,6 +2320,7 @@ function SuppliersTab() {
               onChange={(v, raw) => setDelay(raw === "" ? "" : String(v))}
             />
           </div>
+          <AuxiliaryAccountField kind="supplier" value={account} onChange={setAccount} />
           <Button onClick={handleSave} disabled={create.isPending || update.isPending}>
             {editId ? "Mettre à jour" : "Créer le fournisseur"}
           </Button>

@@ -1,8 +1,8 @@
 /**
  * Page Trésorerie — comptes de trésorerie (banque, caisse, mobile money).
  *
- * Chaque compte est rattaché à un compte du plan comptable OHADA (511 banque,
- * 531 caisse...) : c'est ce rattachement qui permet le rapprochement entre les
+ * Chaque compte est rattaché à un compte du plan comptable OHADA (521 banque,
+ * 571 caisse...) : c'est ce rattachement qui permet le rapprochement entre les
  * lignes d'un relevé et les écritures publiées. Création et modification
  * passent par la même fenêtre (`TreasuryAccountDialog`), qui permet aussi de
  * désactiver un compte sans perdre ses relevés. Le détail d'un compte

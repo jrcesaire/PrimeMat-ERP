@@ -7,7 +7,7 @@
  * un achat de fourniture / quincaillerie ; l'achat est enregistré comme
  * **facture fournisseur** dans le module Achats global, puis comptabilisé et
  * réglé sur la caisse — il apparaît donc dans le grand livre de l'entreprise
- * (D 601 + D 4452 / C 401, puis D 401 / C 531).
+ * (D 601 + D 4452 / C 401, puis D 401 / C 571).
  */
 "use client";
 import { NumberInput } from "@/components/ui/number-input";
@@ -371,10 +371,10 @@ export function PosQuickPurchase() {
                         )
                       }
                     >
-                      <option value="cash">Espèces (caisse 531)</option>
-                      <option value="mobile_money">Mobile money (banque 511)</option>
-                      <option value="bank_transfer">Virement (banque 511)</option>
-                      <option value="check">Chèque (banque 511)</option>
+                      <option value="cash">Espèces (caisse 571)</option>
+                      <option value="mobile_money">Mobile money (banque 521)</option>
+                      <option value="bank_transfer">Virement (banque 521)</option>
+                      <option value="check">Chèque (banque 521)</option>
                     </select>
                   </div>
                 )}

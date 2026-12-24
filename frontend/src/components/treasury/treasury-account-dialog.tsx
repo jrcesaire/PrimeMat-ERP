@@ -173,7 +173,7 @@ export function TreasuryAccountDialog({
               hint={
                 editing
                   ? "Le modifier change le compte dont les écritures sont rapprochées."
-                  : "Doit exister dans le plan OHADA (511, 512, 531…)."
+                  : "Banque : 521000. Caisse : 571000. Doit exister dans le plan comptable."
               }
             >
               {({ id, describedBy, invalid }) => (
@@ -184,7 +184,7 @@ export function TreasuryAccountDialog({
                   value={form.account_code}
                   onChange={(e) => setField("account_code", e.target.value)}
                   maxLength={10}
-                  placeholder="511"
+                  placeholder="521000"
                   required
                 />
               )}

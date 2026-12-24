@@ -111,8 +111,10 @@ async def create_supplier(
     user = Depends(require_permission("purchase", "create")),
 ):
     service = SupplierService(session)
-    supplier = await service.create_supplier(body, company_id=user.company_id)
-    return supplier
+    try:
+        return await service.create_supplier(body, company_id=user.company_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.put("/suppliers/{supplier_id}", response_model=SupplierRead)

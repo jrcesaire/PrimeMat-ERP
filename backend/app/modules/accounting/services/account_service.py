@@ -3,7 +3,7 @@ Service Comptabilité — plan comptable OHADA.
 
 Fournit :
 - ``seed_ohada_chart`` — insère le plan du référentiel de l'entreprise
-  (SYSCOHADA commercial : 1 411 comptes ; SYCEBNL : 1 103 comptes)
+  (SYSCOHADA commercial : 1 407 comptes ; SYCEBNL : 1 103 comptes)
 - ``seed_default_journals`` — crée les journaux standards (ACH, VTE, BAN, CAI, OD)
 - accès comptes (CRUD léger)
 

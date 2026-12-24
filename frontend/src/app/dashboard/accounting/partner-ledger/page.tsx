@@ -11,6 +11,7 @@
 import { useState } from "react";
 import { Card, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { partnerLabel } from "@/lib/auxiliary-account";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { usePartnerLedger } from "@/hooks/useAccounting";
 import { useClients, useSuppliers } from "@/hooks/useCRM";
@@ -31,6 +32,7 @@ export default function PartnerLedgerPage() {
     partnerId ? Number(partnerId) : null,
     dateFrom,
     dateTo,
+    partnerType,
   );
   const data = query.data ?? null;
 
@@ -75,7 +77,10 @@ export default function PartnerLedgerPage() {
               <option value="">— sélectionner un tiers —</option>
               {partners.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name}
+                  {partnerLabel(
+                    p.name,
+                    partnerType === "customer" ? p.customer_account : p.supplier_account,
+                  )}
                 </option>
               ))}
             </select>
@@ -108,7 +113,9 @@ export default function PartnerLedgerPage() {
             {data ? formatCurrency(data.opening_balance) : "—"}
           </p>
           <p className="mt-1 text-small text-muted">
-            {data ? data.partner_name : "Sélectionnez un tiers"}
+            {data
+              ? partnerLabel(data.partner_name, data.auxiliary_account)
+              : "Sélectionnez un tiers"}
           </p>
         </Card>
         <Card>
@@ -145,10 +152,12 @@ export default function PartnerLedgerPage() {
               ? data.closing_balance > 0
                 ? partnerType === "customer"
                   ? "Créance à recouvrer"
-                  : "Dette fournisseur"
+                  : "Solde débiteur (avance versée)"
                 : data.closing_balance < 0
-                ? "Solde créditeur (avance)"
-                : "Solde soldé"
+                ? partnerType === "customer"
+                  ? "Solde créditeur (avance reçue)"
+                  : "Dette fournisseur"
+                : "Compte soldé"
               : "Ouverture + débit − crédit"}
           </p>
         </Card>
@@ -156,7 +165,11 @@ export default function PartnerLedgerPage() {
 
       <Card className="overflow-x-auto p-0">
         <div className="border-b border-line px-4 py-3">
-          <h2 className="font-semibold text-ink">Mouvements</h2>
+          <h2 className="font-semibold text-ink">
+            {data
+              ? `Grand livre ${partnerLabel(data.partner_name, data.auxiliary_account)}`
+              : "Mouvements"}
+          </h2>
           <p className="text-small text-muted">
             Écritures publiées portant ce tiers, du plus ancien au plus récent.
           </p>

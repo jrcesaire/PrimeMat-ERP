@@ -17,6 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { AuxiliaryAccountField } from "@/components/crm/auxiliary-account-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCreatePartner } from "@/hooks/useCRM";
@@ -28,7 +29,7 @@ interface Props {
   onCreated: (partnerId: number) => void;
 }
 
-const EMPTY = { name: "", phone: "", email: "" };
+const EMPTY = { name: "", phone: "", email: "", account: "" };
 
 export function PosPartnerDialog({ open, onOpenChange, onCreated }: Props) {
   const createPartner = useCreatePartner();
@@ -57,6 +58,7 @@ export function PosPartnerDialog({ open, onOpenChange, onCreated }: Props) {
         role: "client",
         ...(form.phone.trim() ? { phone: form.phone.trim() } : {}),
         ...(form.email.trim() ? { email: form.email.trim() } : {}),
+        ...(form.account ? { customer_account: form.account } : {}),
       });
       onCreated(partner.id);
       setForm(EMPTY);
@@ -133,6 +135,12 @@ export function PosPartnerDialog({ open, onOpenChange, onCreated }: Props) {
               />
             </div>
           </div>
+
+          <AuxiliaryAccountField
+            kind="customer"
+            value={form.account}
+            onChange={(account) => setForm({ ...form, account })}
+          />
 
           {error && (
             <div className="rounded-control bg-danger-soft p-3 text-body text-danger">

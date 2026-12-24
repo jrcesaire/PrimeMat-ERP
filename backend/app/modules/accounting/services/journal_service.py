@@ -29,7 +29,10 @@ from app.modules.accounting.schemas import (
     JournalEntryCreate,
     JournalEntryLineCreate,
 )
-from app.modules.accounting.services.account_service import AccountService
+from app.modules.accounting.services.account_service import (
+    ACCOUNT_FETCH_LIMIT,
+    AccountService,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -159,7 +162,7 @@ class LedgerService:
 
         # Comptes existants
         accounts = {a.code: a for a in await self.accounts.list_accounts(
-            company_id, active_only=False, limit=2000
+            company_id, active_only=False, limit=ACCOUNT_FETCH_LIMIT
         )}
         for line in data.lines:
             if line.account_code not in accounts:

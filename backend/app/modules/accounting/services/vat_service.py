@@ -31,7 +31,10 @@ from app.modules.accounting.models.journal_entry import (
 )
 from app.modules.accounting.models.vat_return import VATLine, VATReturn
 from app.modules.accounting.schemas.vat import VATPayRequest, VATReturnCreate
-from app.modules.accounting.services.account_service import AccountService
+from app.modules.accounting.services.account_service import (
+    ACCOUNT_FETCH_LIMIT,
+    AccountService,
+)
 from app.modules.accounting.services.journal_service import LedgerService
 
 logger = logging.getLogger(__name__)
@@ -86,7 +89,7 @@ class VATService:
         accounts = {
             a.code: a
             for a in await AccountService(self.session).list_accounts(
-                company_id, active_only=False, limit=2000
+                company_id, active_only=False, limit=ACCOUNT_FETCH_LIMIT
             )
         }
         stmt = (

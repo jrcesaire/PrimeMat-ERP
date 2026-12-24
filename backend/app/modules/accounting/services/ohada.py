@@ -296,7 +296,10 @@ class OHADAService:
     async def _closing_codes(self, company_id: int) -> dict[str, str]:
         """Codes des comptes de clôture du référentiel de l'entreprise."""
         from app.modules.accounting.data import resolve_accounts
-        from app.modules.accounting.services.account_service import AccountService
+        from app.modules.accounting.services.account_service import (
+    ACCOUNT_FETCH_LIMIT,
+    AccountService,
+)
 
         template = await AccountService(self.session).company_template(company_id)
         aliases = resolve_accounts(template)
@@ -332,13 +335,13 @@ class OHADAService:
         classes 6/7/8 est l'opposé du résultat (charges débitrices, produits
         créditeurs), d'où ``result = -Σ(soldes)``.
         """
-        from app.modules.accounting.services.account_service import AccountService
+        from app.modules.accounting.services.account_service import ACCOUNT_FETCH_LIMIT, AccountService
 
         balances = await self.year_pnl_balances(company_id, year)
         accounts = {
             a.code: a
             for a in await AccountService(self.session).list_accounts(
-                company_id, active_only=False, limit=2000
+                company_id, active_only=False, limit=ACCOUNT_FETCH_LIMIT
             )
         }
 

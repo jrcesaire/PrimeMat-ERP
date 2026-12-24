@@ -4,11 +4,16 @@ from __future__ import annotations
 import logging
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.crm.models.partner import Partner, Contact, PartnerAddress
 from app.modules.crm.models.site import Site
 from app.modules.crm.schemas import PartnerCreate, PartnerUpdate, SiteCreate
+from app.modules.crm.services.auxiliary_account_service import (
+    FIELDS,
+    AuxiliaryAccountService,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -51,9 +56,25 @@ class CrmService:
                 partner.addresses.append(PartnerAddress(**addr_data.model_dump()))
 
         self.session.add(partner)
-        await self.session.commit()
-        await self.session.refresh(partner)
+        await self.session.flush()
+        await self._save(partner, data.model_dump(include=set(FIELDS)))
         return partner
+
+    async def _save(self, partner: Partner, accounts: dict) -> None:
+        """Attribue les comptes auxiliaires fournis, puis valide l'ensemble."""
+        try:
+            await AuxiliaryAccountService(self.session).assign(partner, accounts)
+            await self.session.commit()
+        except IntegrityError as exc:
+            # Deux saisies simultanées du même numéro : la base tranche.
+            await self.session.rollback()
+            raise ValueError(
+                "Ce compte auxiliaire vient d'être attribué à un autre tiers."
+            ) from exc
+        except ValueError:
+            await self.session.rollback()
+            raise
+        await self.session.refresh(partner)
 
     async def get_partner(self, partner_id: int) -> Partner | None:
         return await self.session.get(Partner, partner_id)
@@ -72,13 +93,15 @@ class CrmService:
 
         stmt = select(Partner)
         if role:
-            stmt = stmt.where(Partner.role == role)
+            stmt = stmt.where(Partner.role.in_((role, "both")))
         if search:
             like = f"%{search}%"
             stmt = stmt.where(
                 (Partner.name.ilike(like))
                 | (Partner.phone.ilike(like))
                 | (Partner.email.ilike(like))
+                | (Partner.customer_account.like(like))
+                | (Partner.supplier_account.like(like))
             )
         stmt = apply_sort(
             stmt,
@@ -100,13 +123,15 @@ class CrmService:
 
         stmt = select(Partner.id)
         if role:
-            stmt = stmt.where(Partner.role == role)
+            stmt = stmt.where(Partner.role.in_((role, "both")))
         if search:
             like = f"%{search}%"
             stmt = stmt.where(
                 (Partner.name.ilike(like))
                 | (Partner.phone.ilike(like))
                 | (Partner.email.ilike(like))
+                | (Partner.customer_account.like(like))
+                | (Partner.supplier_account.like(like))
             )
         return int((await self.session.execute(count_query(stmt))).scalar_one())
 
@@ -114,11 +139,13 @@ class CrmService:
         partner = await self.session.get(Partner, partner_id)
         if partner is None:
             return None
-        for field, value in data.model_dump(exclude_unset=True).items():
+        values = data.model_dump(exclude_unset=True)
+        accounts = {field: values.pop(field) for field in FIELDS if field in values}
+        for field, value in values.items():
             if value is not None:
                 setattr(partner, field, value)
-        await self.session.commit()
-        await self.session.refresh(partner)
+        await self.session.flush()
+        await self._save(partner, accounts)
         return partner
 
     async def delete_partner(self, partner_id: int) -> bool:

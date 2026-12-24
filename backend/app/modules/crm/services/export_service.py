@@ -32,6 +32,8 @@ PARTNER_HEADERS = [
     "delai_paiement",
     "adresse",
     "ville",
+    "compte_client",
+    "compte_fournisseur",
 ]
 
 # Valeur stockée (modèle) → valeur écrite dans le fichier (importable)
@@ -62,7 +64,7 @@ class CrmExportService:
         stmt = select(Partner).order_by(Partner.id)
         if role:
             # Reprend le filtre de l'écran (onglets Clients / Fournisseurs)
-            stmt = stmt.where(Partner.role == role)
+            stmt = stmt.where(Partner.role.in_((role, "both")))
         result = await self.session.execute(stmt)
         partners = list(result.scalars().all())
         if not include_rows:
@@ -86,4 +88,6 @@ class CrmExportService:
             partner.payment_terms_days,
             address.line_1 if address else None,
             address.city if address else None,
+            partner.customer_account,
+            partner.supplier_account,
         ]

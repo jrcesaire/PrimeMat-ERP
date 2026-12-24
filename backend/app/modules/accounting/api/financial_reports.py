@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from datetime import date
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.deps import SessionDep
@@ -189,6 +191,9 @@ async def partner_ledger(
     partner_id: int = Query(..., description="Identifiant du tiers"),
     date_from: str | None = Query(default=None, description="Début (YYYY-MM-DD)"),
     date_to: str | None = Query(default=None, description="Fin (YYYY-MM-DD)"),
+    kind: Literal["customer", "supplier"] | None = Query(
+        default=None, description="Grand livre client ou fournisseur"
+    ),
     _: User = Depends(require_permission("account", "view")),
 ):
     """Grand livre auxiliaire d'un tiers : mouvements et solde progressif."""
@@ -199,6 +204,7 @@ async def partner_ledger(
             partner_id,
             date_from=await _parse_date(date_from),
             date_to=await _parse_date(date_to),
+            kind=kind,
         )
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))

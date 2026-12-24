@@ -11,6 +11,7 @@ import { Layers, PenLine, Undo2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { AuxiliaryAccountField } from "@/components/crm/auxiliary-account-field";
 import { useConfirm } from "@/components/ui/confirm";
 import {
   useCreatePartner,
@@ -18,6 +19,7 @@ import {
   useRestorePartnerOverride,
   useUpdatePartner,
 } from "@/hooks/useCRM";
+import { partnerRole } from "@/lib/auxiliary-account";
 import { canRestoreGroupVersion, socleState } from "@/lib/socle";
 
 export default function NewContactPage() {
@@ -44,7 +46,10 @@ function NewContactPageInner() {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [city, setCity] = useState("");
+  const [isClient, setIsClient] = useState(true);
   const [isSupplier, setIsSupplier] = useState(false);
+  const [customerAccount, setCustomerAccount] = useState("");
+  const [supplierAccount, setSupplierAccount] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
 
@@ -79,17 +84,25 @@ function NewContactPageInner() {
     setPhone(existing.phone ?? "");
     setEmail(existing.email ?? "");
     setCity(existing.addresses?.[0]?.city ?? "");
+    setIsClient(existing.role !== "supplier");
     setIsSupplier(existing.role === "supplier" || existing.role === "both");
+    setCustomerAccount(existing.customer_account ?? "");
+    setSupplierAccount(existing.supplier_account ?? "");
   }, [existing, loaded]);
 
   const handleSubmit = async () => {
     setError(null);
     if (!name.trim()) return setError("Nom requis.");
+    if (!isClient && !isSupplier) {
+      return setError("Indiquez si ce contact est client, fournisseur ou les deux.");
+    }
     const data = {
       name: name.trim(),
       phone: phone || undefined,
       email: email || undefined,
-      role: isSupplier ? "supplier" : "client",
+      role: partnerRole(isClient, isSupplier),
+      customer_account: isClient ? customerAccount : "",
+      supplier_account: isSupplier ? supplierAccount : "",
       addresses: city ? [{ address_type: "main", city }] : undefined,
     };
     try {
@@ -117,7 +130,7 @@ function NewContactPageInner() {
         <h1 className="text-page font-semibold leading-tight text-ink">
           {isEdit ? "Modifier le contact" : "Nouveau contact"}
         </h1>
-        <p className="text-body text-muted">Client ou fournisseur</p>
+        <p className="text-body text-muted">Client, fournisseur ou les deux</p>
       </div>
 
       {/* Socle partagé (D-06) : la nature de la fiche est annoncée avant toute
@@ -175,18 +188,42 @@ function NewContactPageInner() {
             <label htmlFor="contacts-new-4" className="mb-1 block text-body font-medium text-muted">Ville</label>
             <Input id="contacts-new-4" value={city} onChange={(e) => setCity(e.target.value)} />
           </div>
-          <div className="flex items-center pt-6">
-            <label className="flex items-center gap-2 text-body text-muted">
-              <input
-                type="checkbox"
-                checked={isSupplier}
-                onChange={(e) => setIsSupplier(e.target.checked)}
-                className="h-4 w-4 rounded border-line"
-              />
-              Fournisseur
-            </label>
-          </div>
+          <fieldset>
+            <legend className="mb-1 text-body font-medium text-muted">Rôle *</legend>
+            <div className="flex h-10 items-center gap-5">
+              <label className="flex cursor-pointer items-center gap-2 text-body text-ink">
+                <input
+                  type="checkbox"
+                  checked={isClient}
+                  onChange={(e) => setIsClient(e.target.checked)}
+                />
+                Client
+              </label>
+              <label className="flex cursor-pointer items-center gap-2 text-body text-ink">
+                <input
+                  type="checkbox"
+                  checked={isSupplier}
+                  onChange={(e) => setIsSupplier(e.target.checked)}
+                />
+                Fournisseur
+              </label>
+            </div>
+          </fieldset>
         </div>
+        {isClient && (
+          <AuxiliaryAccountField
+            kind="customer"
+            value={customerAccount}
+            onChange={setCustomerAccount}
+          />
+        )}
+        {isSupplier && (
+          <AuxiliaryAccountField
+            kind="supplier"
+            value={supplierAccount}
+            onChange={setSupplierAccount}
+          />
+        )}
         <div className="flex gap-2">
           <Button onClick={handleSubmit} disabled={createPartner.isPending || updatePartner.isPending}>
             {createPartner.isPending || updatePartner.isPending

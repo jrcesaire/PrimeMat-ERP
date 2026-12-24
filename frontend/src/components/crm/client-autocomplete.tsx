@@ -12,7 +12,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, UserPlus, PencilLine } from "lucide-react";
-import { apiClient } from "@/lib/api/client";
+import { AuxiliaryAccountField } from "@/components/crm/auxiliary-account-field";
+import { apiClient, handleApiError } from "@/lib/api/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import type { Partner } from "@/lib/types";
@@ -30,6 +31,7 @@ interface QuickForm {
   email: string;
   city: string;
   line_1: string;
+  account: string;
 }
 
 export function ClientAutocomplete({
@@ -43,8 +45,9 @@ export function ClientAutocomplete({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<Partner | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [form, setForm] = useState<QuickForm>({
-    name: "", phone: "", email: "", city: "", line_1: "",
+    name: "", phone: "", email: "", city: "", line_1: "", account: ""
   });
   const boxRef = useRef<HTMLDivElement>(null);
   const [initialized, setInitialized] = useState(false);
@@ -142,7 +145,7 @@ export function ClientAutocomplete({
         setEditing(p);
         setForm({
           name: p.name, phone: p.phone ?? "", email: p.email ?? "",
-          city: "", line_1: "",
+          city: "", line_1: "", account: p.customer_account ?? "",
         });
       }
     } finally {
@@ -153,11 +156,13 @@ export function ClientAutocomplete({
   const saveDetails = async () => {
     if (!editing || busy) return;
     setBusy(true);
+    setSaveError(null);
     try {
       await apiClient.put(`/crm/partners/${editing.id}`, {
         name: form.name || editing.name,
         phone: form.phone || undefined,
         email: form.email || undefined,
+        customer_account: form.account,
       });
       if (form.line_1 || form.city) {
         await apiClient.post(`/crm/partners/${editing.id}/addresses`, {
@@ -168,6 +173,8 @@ export function ClientAutocomplete({
         });
       }
       setEditing(null);
+    } catch (error: unknown) {
+      setSaveError(handleApiError(error).message);
     } finally {
       setBusy(false);
     }
@@ -285,6 +292,16 @@ export function ClientAutocomplete({
                 <Input id="crm-client-autocomplete-5" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
               </div>
             </div>
+            <div className="mt-3">
+              <AuxiliaryAccountField
+                kind="customer"
+                value={form.account}
+                onChange={(account) => setForm({ ...form, account })}
+              />
+            </div>
+            {saveError && (
+              <p role="alert" className="mt-3 text-body text-danger">{saveError}</p>
+            )}
             <div className="mt-5 flex justify-end gap-2">
               <Button variant="outline" onClick={() => setEditing(null)}>Annuler</Button>
               <Button onClick={saveDetails} disabled={busy}>Enregistrer</Button>

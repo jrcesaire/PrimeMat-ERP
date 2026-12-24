@@ -10,11 +10,13 @@ from __future__ import annotations
 import logging
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.modules.catalogue.models.product import Product, ProductSupplier
 from app.modules.crm.models.partner import Partner, PartnerCategory
+from app.modules.crm.services.auxiliary_account_service import AuxiliaryAccountService
 from app.modules.purchases.schemas import (
     PriceHistoryEntry,
     SupplierCreate,
@@ -77,7 +79,11 @@ class SupplierService:
         stmt = stmt.where(Partner.role.in_(ROLES_WITH_SUPPLIER))
         if search:
             like = f"%{search}%"
-            stmt = stmt.where(Partner.name.ilike(like) | Partner.code.ilike(like))
+            stmt = stmt.where(
+                Partner.name.ilike(like)
+                | Partner.code.ilike(like)
+                | Partner.supplier_account.like(like)
+            )
         if is_active is not None:
             stmt = stmt.where(Partner.is_active.is_(is_active))
         if category_id is not None:
@@ -131,9 +137,24 @@ class SupplierService:
             )
             self.session.add(link)
 
-        await self.session.commit()
-        await self.session.refresh(supplier)
+        await self._save(supplier, {"supplier_account": data.supplier_account})
         return supplier
+
+    async def _save(self, supplier: Partner, accounts: dict) -> None:
+        """Attribue le compte auxiliaire fourni, puis valide l'ensemble."""
+        await self.session.flush()
+        try:
+            await AuxiliaryAccountService(self.session).assign(supplier, accounts)
+            await self.session.commit()
+        except IntegrityError as exc:
+            await self.session.rollback()
+            raise ValueError(
+                "Ce compte auxiliaire vient d'être attribué à un autre tiers."
+            ) from exc
+        except ValueError:
+            await self.session.rollback()
+            raise
+        await self.session.refresh(supplier)
 
     async def update_supplier(
         self, supplier_id: int, data: SupplierUpdate
@@ -164,8 +185,9 @@ class SupplierService:
                     )
                 )
 
-        await self.session.commit()
-        await self.session.refresh(supplier)
+        await self._save(
+            supplier, data.model_dump(include={"supplier_account"}, exclude_unset=True)
+        )
         return supplier
 
     async def set_rating(self, supplier_id: int, rating: float) -> Partner | None:

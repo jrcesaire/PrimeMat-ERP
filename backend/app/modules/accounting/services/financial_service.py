@@ -25,9 +25,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.accounting.models.account import Account
 from app.modules.accounting.models.journal_entry import JournalEntry, JournalEntryLine
-from app.modules.accounting.services.account_service import AccountService
+from app.modules.accounting.services.account_service import (
+    ACCOUNT_FETCH_LIMIT,
+    AccountService,
+)
 from app.modules.accounting.services.journal_service import LedgerService
 from app.modules.crm.models.partner import Partner
+from app.modules.crm.services.partner_family import partner_family
 from app.modules.invoicing.models.invoice import Invoice
 from app.modules.invoicing.receivables import RECEIVABLE_STATUSES
 from app.modules.purchases.models import SupplierInvoice
@@ -38,42 +42,53 @@ logger = logging.getLogger(__name__)
 # ------------------------------------------------------------------ #
 # Sections du bilan — (libellé, préfixes de comptes)
 # ------------------------------------------------------------------ #
-# Sections du bilan — (libellé, préfixes de comptes, est une déduction).
+# Sections du bilan — (libellé, préfixes de comptes, règle).
 #
-# Une section « déduction » regroupe les comptes d'amortissements et de
-# dépréciations (soldes normalement créditeurs) : ils réduisent l'actif.
-# Les comptes « mixtes » (42x, 43x, 44x, 46x, 47x) sont classés selon le
-# signe de leur solde : débit → actif, crédit → passif.
-BALANCE_SHEET_ASSETS: list[tuple[str, list[str], bool]] = [
-    ("Charges immobilisées", ["201", "202", "206"], False),
-    ("Immobilisations incorporelles", ["21"], False),
-    ("Immobilisations corporelles", ["22", "23", "24"], False),
-    ("Immobilisations financières", ["25", "26", "27"], False),
-    ("Amortissements et dépréciations des immobilisations", ["28", "29"], True),
-    ("Stocks et encours", ["31", "32", "33", "34", "35", "36", "37", "38"], False),
-    ("Dépréciations des stocks", ["39"], True),
-    ("Clients et comptes rattachés", ["409", "41"], False),
-    ("Autres créances", ["408", "42", "43", "44", "45", "46", "47", "48"], False),
-    ("Dépréciations des comptes de tiers", ["49"], True),
-    ("Trésorerie-actif", ["50", "51", "52", "53", "54", "55", "57", "58"], False),
-    ("Dépréciations de trésorerie", ["59"], True),
+# - ``signed`` : le compte appartient à ce côté du bilan quel que soit le signe
+#   de son solde. Un amortissement (28) vient donc en **moins** à l'actif, un
+#   report à nouveau débiteur (129) en moins au passif ;
+# - ``by_sign`` : compte mixte (tiers, trésorerie), à l'actif s'il est débiteur,
+#   au passif s'il est créditeur. Il figure dans une section de chaque côté.
+#
+# Tout compte des classes 1 à 5 relève d'une section signée ou de deux sections
+# mixtes : c'est ce qui garantit l'équilibre du bilan.
+_DEPRECIATED_THIRD_PARTIES = [f"49{digit}" for digit in range(9)]
+_DEPRECIATED_TREASURY = [f"59{digit}" for digit in range(9)]
+
+BALANCE_SHEET_ASSETS: list[tuple[str, list[str], str]] = [
+    ("Immobilisations incorporelles", ["21"], "signed"),
+    ("Immobilisations corporelles", ["22", "23", "24"], "signed"),
+    ("Avances et acomptes versés sur immobilisations", ["25"], "signed"),
+    ("Immobilisations financières", ["26", "27"], "signed"),
+    ("Amortissements et dépréciations des immobilisations", ["28", "29"], "signed"),
+    ("Stocks et encours", ["31", "32", "33", "34", "35", "36", "37", "38"], "signed"),
+    ("Dépréciations des stocks", ["39"], "signed"),
+    ("Clients et comptes rattachés", ["41"], "by_sign"),
+    ("Fournisseurs débiteurs", ["40"], "by_sign"),
+    ("Autres créances", ["42", "43", "44", "45", "46", "47", "48"], "by_sign"),
+    ("Dépréciations des comptes de tiers", _DEPRECIATED_THIRD_PARTIES, "signed"),
+    ("Trésorerie-actif", ["50", "51", "52", "53", "54", "55", "56", "57", "58"], "by_sign"),
+    ("Dépréciations de trésorerie", _DEPRECIATED_TREASURY, "signed"),
 ]
 
-BALANCE_SHEET_LIABILITIES: list[tuple[str, list[str]]] = [
-    ("Capital ou dotation", ["101", "102", "103", "104", "109"]),
-    ("Primes et écarts de réévaluation", ["105", "106", "107", "108"]),
-    ("Réserves", ["11"]),
-    ("Report à nouveau", ["12"]),
-    ("Résultat net de l'exercice", ["13"]),
-    ("Subventions d'investissement", ["14"]),
-    ("Provisions réglementées", ["15"]),
-    ("Dettes financières et assimilées", ["16", "17", "18"]),
-    ("Provisions financières pour risques et charges", ["19"]),
-    ("Fournisseurs et comptes rattachés", ["40"]),
-    ("Dettes fiscales et sociales", ["42", "43", "44", "45"]),
-    ("Autres dettes", ["46", "47"]),
-    ("Produits constatés d'avance", ["486"]),
-    ("Trésorerie-passif", ["51", "52", "56", "57", "58"]),
+BALANCE_SHEET_LIABILITIES: list[tuple[str, list[str], str]] = [
+    ("Capital ou dotation", ["100", "101", "102", "103", "104", "109"], "signed"),
+    ("Primes et écarts de réévaluation", ["105", "106", "107", "108"], "signed"),
+    ("Réserves", ["11"], "signed"),
+    ("Report à nouveau", ["12"], "signed"),
+    ("Résultat net de l'exercice", ["13"], "signed"),
+    ("Subventions d'investissement", ["14"], "signed"),
+    ("Provisions réglementées", ["15"], "signed"),
+    ("Dettes financières et assimilées", ["16", "17", "18"], "signed"),
+    ("Provisions financières pour risques et charges", ["19"], "signed"),
+    ("Clients, avances reçues", ["41"], "by_sign"),
+    ("Fournisseurs et comptes rattachés", ["40"], "by_sign"),
+    ("Dettes fiscales et sociales", ["42", "43", "44", "45"], "by_sign"),
+    ("Autres dettes", ["46", "471", "472", "473", "474", "475", "476", "478", "479", "470"], "by_sign"),
+    ("Produits constatés d'avance", ["477"], "by_sign"),
+    ("Dettes hors activités ordinaires", ["48"], "by_sign"),
+    ("Provisions pour risques à court terme", ["499", "599"], "signed"),
+    ("Trésorerie-passif", ["50", "51", "52", "53", "54", "55", "56", "57", "58"], "by_sign"),
 ]
 
 
@@ -89,6 +104,8 @@ INCOME_SECTIONS: list[tuple[str, str, list[str]]] = [
     ("Revenus financiers", "income", ["77"]),
     ("Transferts de charges", "income", ["78"]),
     ("Reprises de provisions", "income", ["79"]),
+    ("Produits des cessions d'immobilisations", "income", ["82"]),
+    ("Produits hors activités ordinaires", "income", ["84", "86", "88"]),
 ]
 
 EXPENSE_SECTIONS: list[tuple[str, str, list[str]]] = [
@@ -102,7 +119,54 @@ EXPENSE_SECTIONS: list[tuple[str, str, list[str]]] = [
     ("Frais financiers et charges assimilées", "expense", ["67"]),
     ("Dotations aux amortissements", "expense", ["68"]),
     ("Dotations aux provisions", "expense", ["69"]),
+    ("Valeurs comptables des cessions d'immobilisations", "expense", ["81"]),
+    ("Charges hors activités ordinaires", "expense", ["83", "85"]),
+    ("Participation des travailleurs", "expense", ["87"]),
+    ("Impôts sur le résultat", "expense", ["89"]),
 ]
+
+
+def compute_balance_sheet(balances: list[dict]) -> dict:
+    """Bilan calculé à partir des soldes (``account_code``, ``balance`` signé).
+
+    Le résultat des classes 6 à 8 non soldées est ajouté au résultat net s'il
+    est bénéficiaire, ou présenté à l'actif s'il est déficitaire.
+    """
+
+    def _section(sections: list[tuple[str, list[str], str]], side: int) -> list[dict]:
+        """``side`` : +1 pour l'actif (débit positif), -1 pour le passif."""
+        lines = []
+        for label, prefixes, rule in sections:
+            amounts = [
+                side * row["balance"]
+                for row in balances
+                if row["account_code"].startswith(tuple(prefixes))
+            ]
+            if rule == "by_sign":
+                amounts = [amount for amount in amounts if amount > 0]
+            lines.append({"label": label, "amount": round(sum(amounts), 2)})
+        return lines
+
+    assets = _section(BALANCE_SHEET_ASSETS, 1)
+    liabilities = _section(BALANCE_SHEET_LIABILITIES, -1)
+    result = round(
+        sum(-row["balance"] for row in balances if row["account_code"][:1] in "678"), 2
+    )
+    if result >= 0:
+        for line in liabilities:
+            if line["label"] == "Résultat net de l'exercice":
+                line["amount"] = round(line["amount"] + result, 2)
+    else:
+        assets.append(
+            {"label": "Résultat net de l'exercice (perte)", "amount": -result}
+        )
+    return {
+        "assets": assets,
+        "liabilities": liabilities,
+        "total_assets": round(sum(line["amount"] for line in assets), 2),
+        "total_liabilities": round(sum(line["amount"] for line in liabilities), 2),
+        "net_income": result,
+    }
 
 
 class FinancialService:
@@ -118,7 +182,7 @@ class FinancialService:
     # ------------------------------------------------------------------ #
     async def _account_map(self, company_id: int) -> dict[str, Account]:
         rows = await self.accounts.list_accounts(
-            company_id, active_only=False, limit=2000
+            company_id, active_only=False, limit=ACCOUNT_FETCH_LIMIT
         )
         return {a.code: a for a in rows}
 
@@ -329,77 +393,14 @@ class FinancialService:
     ) -> dict:
         """Bilan SYSCOHADA (actif / passif par grandes masses).
 
-        Règles :
-        - les comptes « mixtes » (42x, 43x, 44x, 46x, 47x…) sont classés
-          selon le signe de leur solde : débiteur → actif, crédititeur → passif ;
-        - les sections « déduction » (amortissements 28x/29x, dépréciations
-          39x/49x/59x) réduisent l'actif ;
-        - le résultat net de l'exercice (classes 6-8 non soldées) est reporté
-          au passif (bénéfice) ou à l'actif (perte) tant que la clôture n'a
-          pas été comptabilisée au compte 12.
+        Règles de présentation : voir ``BALANCE_SHEET_ASSETS`` et
+        ``compute_balance_sheet``.
         """
         balances = await self.ledger.account_balances(company_id, date_to=as_of)
-
-        def _amount(b: dict, prefixes: list[str], mode: str) -> float:
-            if not any(b["account_code"].startswith(p) for p in prefixes):
-                return 0.0
-            bal = b["balance"]
-            if mode == "debit":        # actif : solde débiteur uniquement
-                return max(bal, 0.0)
-            if mode == "credit":       # passif : solde créditeur uniquement
-                return max(-bal, 0.0)
-            return max(-bal, 0.0)      # déduction : solde créditeur déduit
-
-        def _section(
-            sections: list[tuple[str, list[str], bool]] | list[tuple[str, list[str]]],
-            mode: str,
-        ) -> tuple[list[dict], float]:
-            out = []
-            total = 0.0
-            for section in sections:
-                label, prefixes = section[0], section[1]
-                is_deduction = bool(section[2]) if len(section) > 2 else False
-                sec_mode = "deduction" if is_deduction else mode
-                amount = round(
-                    sum(_amount(b, prefixes, sec_mode) for b in balances), 2
-                )
-                total += amount
-                out.append({"label": label, "amount": amount})
-            return out, round(total, 2)
-
-        assets, total_assets = _section(BALANCE_SHEET_ASSETS, mode="debit")
-        liabilities, total_liabilities = _section(
-            BALANCE_SHEET_LIABILITIES, mode="credit"
-        )
-
-        # Résultat net non soldé (classes 6-8) : crédits - débits.
-        closing_result = round(
-            sum(-b["balance"] for b in balances if b["account_code"][:1] in "678"),
-            2,
-        )
-        has_account_12 = any(
-            b["account_code"].startswith("13") and abs(b["balance"]) > 0.005
-            for b in balances
-        )
-        if not has_account_12:
-            if closing_result >= 0:
-                for line in liabilities:
-                    if line["label"] == "Résultat net de l'exercice":
-                        line["amount"] = round(line["amount"] + closing_result, 2)
-                total_liabilities = round(total_liabilities + closing_result, 2)
-            else:
-                loss = round(-closing_result, 2)
-                assets.append({"label": "Résultat net de l'exercice (perte)", "amount": loss})
-                total_assets = round(total_assets + loss, 2)
-
         return {
             "company_id": company_id,
             "as_of": as_of,
-            "assets": assets,
-            "liabilities": liabilities,
-            "total_assets": total_assets,
-            "total_liabilities": total_liabilities,
-            "net_income": closing_result,
+            **compute_balance_sheet(balances),
         }
 
     # ------------------------------------------------------------------ #
@@ -512,12 +513,18 @@ class FinancialService:
         partner_id: int,
         date_from: date | None = None,
         date_to: date | None = None,
+        kind: str | None = None,
     ) -> dict:
         """Grand livre auxiliaire d'un tiers : mouvements + solde progressif.
 
         Les mouvements proviennent des lignes d'écriture portant le tiers
         (``JournalEntryLine.partner_id``), renseigné par la comptabilisation
-        automatique des factures (411/401) et des règlements.
+        automatique des factures (411/401) et des règlements. Toutes les fiches
+        du tiers, commune et locales, sont réunies.
+
+        ``kind`` (``customer`` ou ``supplier``) limite aux comptes de clients
+        (41) ou de fournisseurs (40) : un tiers à la fois client et fournisseur
+        a deux grands livres distincts.
         """
         partner = await self.session.get(Partner, partner_id)
         if partner is None or partner.company_id != company_id:
@@ -526,8 +533,11 @@ class FinancialService:
         base_conditions = [
             JournalEntry.company_id == company_id,
             JournalEntry.status == "posted",
-            JournalEntryLine.partner_id == partner_id,
+            JournalEntryLine.partner_id.in_(await partner_family(self.session, partner)),
         ]
+        if kind is not None:
+            prefix = "41" if kind == "customer" else "40"
+            base_conditions.append(JournalEntryLine.account_code.like(f"{prefix}%"))
 
         async def _rows(*extra) -> list:
             stmt = (
@@ -587,6 +597,11 @@ class FinancialService:
             "partner_id": partner_id,
             "partner_name": partner.name,
             "partner_code": partner.code,
+            "auxiliary_account": (
+                partner.supplier_account
+                if kind == "supplier"
+                else partner.customer_account
+            ),
             "date_from": date_from,
             "date_to": date_to,
             "opening_balance": round(opening, 2),

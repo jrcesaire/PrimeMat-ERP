@@ -341,8 +341,8 @@ export function useApplyCreditNote() {
 // États auxiliaires — grand livre auxiliaire, chéancier, grand livre par compte
 // --------------------------------------------------------------------------- //
 export const AUXILIARY_KEYS = {
-  partnerLedger: (partnerId: number, from: string, to: string) =>
-    ["accounting-partner-ledger", partnerId, from, to] as const,
+  partnerLedger: (partnerId: number, from: string, to: string, kind: string) =>
+    ["accounting-partner-ledger", partnerId, from, to, kind] as const,
   paymentSchedule: (partnerType: string, asOf: string, horizon: number) =>
     ["accounting-payment-schedule", partnerType, asOf, horizon] as const,
   accountLedger: (accountCode: string, from: string, to: string) =>
@@ -368,6 +368,8 @@ export interface PartnerLedger {
   partner_id: number;
   partner_name: string;
   partner_code: string | null;
+  /** Compte auxiliaire du grand livre demandé (4111001, 4011001). */
+  auxiliary_account?: string | null;
   date_from: string | null;
   date_to: string | null;
   opening_balance: number;
@@ -428,14 +430,16 @@ export function usePartnerLedger(
   partnerId: number | null,
   dateFrom = "",
   dateTo = "",
+  kind: "customer" | "supplier" = "customer",
 ) {
   return useQuery({
-    queryKey: AUXILIARY_KEYS.partnerLedger(partnerId ?? 0, dateFrom, dateTo),
+    queryKey: AUXILIARY_KEYS.partnerLedger(partnerId ?? 0, dateFrom, dateTo, kind),
     queryFn: async (): Promise<PartnerLedger | null> => {
       if (!partnerId) return null;
       const res = await apiClient.get("/accounting/financial/partner-ledger", {
         params: {
           partner_id: partnerId,
+          kind,
           ...(dateFrom ? { date_from: dateFrom } : {}),
           ...(dateTo ? { date_to: dateTo } : {}),
         },

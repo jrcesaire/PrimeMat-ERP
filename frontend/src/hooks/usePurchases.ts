@@ -532,7 +532,7 @@ export function usePostSupplierInvoice() {
   });
 }
 
-/** Enregistre un règlement (écriture BAN : D 401 / C 511). */
+/** Enregistre un règlement (écriture BAN : D 401 / C 521). */
 export function usePaySupplierInvoice() {
   const queryClient = useQueryClient();
   return useMutation({

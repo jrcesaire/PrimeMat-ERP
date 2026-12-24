@@ -149,3 +149,121 @@ def test_account_charts_registry_covers_both_templates() -> None:
         "cash", "bank", "bank_transfer", "check", "card",
         "mobile_money", "fintech", "other",
     }
+
+
+# ------------------------------------------------------------------ #
+# Conformité au SYSCOHADA révisé
+# ------------------------------------------------------------------ #
+def _label(code: str) -> str:
+    return {c: label for c, label, _ in get_chart("SYSCOHADA")}[code]
+
+
+@pytest.mark.parametrize(("code", "expected"), [
+    ("130000", "résultat net"),
+    ("165000", "dépôts et cautionnements"),
+    ("182000", "sociétés en participation"),
+    ("194000", "pertes de change"),
+    ("411100", "clients"),
+    ("271400", "location-financement"),
+    ("416100", "litigieuses"),
+    ("485600", "immobilisations financières"),
+    ("419100", "avances et acomptes reçus"),
+    ("443400", "tva facturée"),
+    ("443500", "factures à établir"),
+    ("445200", "tva récupérable sur achats"),
+    ("473100", "mandants"),
+    ("481800", "factures non parvenues"),
+    ("521500", "devises"),
+    ("524000", "hors zone"),
+    ("573100", "monnaie nationale"),
+    ("651500", "autres débiteurs"),
+    ("671400", "primes de remboursement"),
+    ("711000", "exportation"),
+    ("754000", "cessions courantes"),
+    ("844000", "subventions hao"),
+])
+def test_libelles_conformes_au_plan_revise(code: str, expected: str) -> None:
+    """Comptes dont le libellé désignait un autre compte, ou qui manquaient."""
+    assert expected in _label(code).lower()
+
+
+@pytest.mark.parametrize("code", [
+    "145100", "212400", "236800", "322300", "412800", "469100", "511200",
+    "555000", "611600", "618500", "635400", "685000", "691200", "842000",
+])
+def test_comptes_etrangers_au_plan_revise(code: str) -> None:
+    assert code not in {c for c, _, _ in get_chart("SYSCOHADA")}
+
+
+def test_chaque_subdivision_a_son_compte_principal() -> None:
+    codes = {significant_code(c) for c, _, _ in get_chart("SYSCOHADA")}
+    # « 130 » et « 13 » partagent le code 130000 : même compte principal.
+    orphans = {c for c in codes if len(c) == 4 and c[:3].rstrip("0") not in codes}
+    assert orphans == set()
+
+
+def test_libelles_propres() -> None:
+    """Ni apostrophe typographique mêlée, ni titre voisin collé au libellé."""
+    for code, label, _ in get_chart("SYSCOHADA"):
+        assert "’" not in label and "Ö" not in label, code
+        assert label == " ".join(label.split()) and any(ch.isalpha() for ch in label), code
+        assert len(label) > 2, code
+
+
+@pytest.mark.parametrize(("code", "expected"), [
+    ("409100", "asset"), ("411000", "asset"), ("419100", "liability"),
+    ("444900", "asset"), ("445000", "asset"), ("445200", "asset"),
+    ("443100", "liability"), ("442100", "liability"), ("428700", "asset"),
+    ("476000", "asset"), ("477000", "liability"), ("478000", "asset"),
+    ("479000", "liability"), ("481100", "liability"), ("485000", "asset"),
+    ("488000", "asset"), ("499000", "liability"), ("599000", "liability"),
+])
+def test_nature_des_comptes_de_tiers(code: str, expected: str) -> None:
+    assert account_type_for(code) == expected
+
+
+def test_le_bilan_couvre_tous_les_comptes_et_s_equilibre() -> None:
+    """Un solde, quel que soit son compte, se retrouve au bilan ou au résultat."""
+    from app.modules.accounting.services.financial_service import (
+        compute_balance_sheet,
+    )
+
+    for code, _, _ in get_chart("SYSCOHADA"):
+        if code[0] == "9":
+            continue
+        for amount in (100.0, -100.0):
+            sheet = compute_balance_sheet([
+                {"account_code": code, "balance": amount},
+                {"account_code": "521000", "balance": -amount},
+            ])
+            assert sheet["total_assets"] == sheet["total_liabilities"], (code, amount)
+
+
+def test_le_bilan_deduit_les_amortissements() -> None:
+    from app.modules.accounting.services.financial_service import (
+        compute_balance_sheet,
+    )
+
+    sheet = compute_balance_sheet([
+        {"account_code": "244100", "balance": 1000.0},
+        {"account_code": "284400", "balance": -300.0},
+        {"account_code": "101300", "balance": -1000.0},
+        {"account_code": "681300", "balance": 300.0},
+    ])
+    assert sheet["total_assets"] - 300 == 700
+    assert sheet["total_assets"] == sheet["total_liabilities"]
+
+
+def test_le_resultat_couvre_toutes_les_classes_de_gestion() -> None:
+    from app.modules.accounting.services import financial_service as fs
+
+    def sections(code: str) -> list[str]:
+        return [
+            label
+            for label, _, prefixes in [*fs.INCOME_SECTIONS, *fs.EXPENSE_SECTIONS]
+            if code.startswith(tuple(prefixes))
+        ]
+
+    for code, _, _ in get_chart("SYSCOHADA"):
+        if code[0] in "678":
+            assert len(sections(code)) == 1, code

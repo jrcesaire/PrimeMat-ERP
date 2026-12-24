@@ -619,6 +619,9 @@ export interface Partner {
   credit_limit: number | null;
   payment_terms_days: number | null;
   default_discount: number | null;
+  /** Comptes auxiliaires : compte collectif + numéro (4111001, 4011001). */
+  customer_account?: string | null;
+  supplier_account?: string | null;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -644,6 +647,9 @@ export interface PartnerCreate {
   credit_limit?: number;
   payment_terms_days?: number;
   default_discount?: number;
+  /** Vide : aucun compte (retiré s'il existait). Absent : inchangé. */
+  customer_account?: string;
+  supplier_account?: string;
   contacts?: ContactCreate[];
   addresses?: PartnerAddressCreate[];
 }
@@ -891,6 +897,8 @@ export interface Supplier {
   tax_number: string | null;
   registration_number: string | null;
   payment_terms_days: number | null;
+  /** Compte auxiliaire fournisseur (4011001). */
+  supplier_account?: string | null;
   is_active: boolean;
   role: string;
   rating: number | null;
@@ -909,6 +917,7 @@ export interface SupplierCreate {
   tax_number?: string | null;
   registration_number?: string | null;
   payment_terms_days?: number | null;
+  supplier_account?: string | null;
   is_active?: boolean;
   rating?: number | null;
   delivery_days?: number | null;
@@ -1374,7 +1383,7 @@ export interface TreasuryAccount {
   /** Code interne court (ex. `BQ1`, `CAI1`, `OM1`). */
   code: string;
   name: string;
-  /** Compte du plan comptable OHADA rattaché (511, 531...). */
+  /** Compte du plan comptable OHADA rattaché (521 banque, 571 caisse...). */
   account_code: string;
   bank_name: string | null;
   account_number: string | null;

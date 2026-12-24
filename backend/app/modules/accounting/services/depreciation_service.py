@@ -242,12 +242,15 @@ class DepreciationService:
         """Vérifie comptes et journal : sans eux, aucune dotation ne pourrait
         jamais être comptabilisée."""
         from app.modules.accounting.models.journal import Journal
-        from app.modules.accounting.services.account_service import AccountService
+        from app.modules.accounting.services.account_service import (
+    ACCOUNT_FETCH_LIMIT,
+    AccountService,
+)
 
         accounts = {
             a.code
             for a in await AccountService(self.session).list_accounts(
-                company_id, active_only=False, limit=2000
+                company_id, active_only=False, limit=ACCOUNT_FETCH_LIMIT
             )
         }
         for label, code in (

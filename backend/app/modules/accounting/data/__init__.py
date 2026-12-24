@@ -3,7 +3,7 @@
 Deux référentiels sont tenus, tous deux issus de l'acte uniforme OHADA et
 partageant l'arborescence des classes 1 à 9 :
 
-- ``SYSCOHADA`` — plan commercial (``ohada_chart``), 1 411 comptes ;
+- ``SYSCOHADA`` — plan commercial (``ohada_chart``), 1 407 comptes ;
 - ``SYCEBNL`` — entités à but non lucratif (``sycebnl_chart``), 1 103 comptes.
 
 Les modules de données sont **générés** par
@@ -153,6 +153,25 @@ SEMANTIC_ACCOUNTS: dict[str, dict[str, str]] = {
     },
 }
 
+#: Comptes collectifs dont les tiers reçoivent un compte auxiliaire : le code du
+#: tiers est celui du collectif suivi de son numéro. Le premier est proposé par
+#: défaut.
+AUXILIARY_ROOTS: dict[str, dict[str, tuple[str, ...]]] = {
+    "SYSCOHADA": {
+        "customer": ("4111", "4112", "4114", "4115"),
+        "supplier": ("4011", "4012", "4013"),
+    },
+    "SYCEBNL": {
+        "customer": ("412", "411"),
+        "supplier": ("4011", "4013"),
+    },
+}
+
+#: Longueur **fixe** d'un compte auxiliaire : 4111 + n° 1 → ``4111001``. Sans
+#: elle, un logiciel qui complète les comptes par des zéros confondrait 41111
+#: (n° 1) et 411110 (n° 10).
+AUXILIARY_ACCOUNT_LENGTH = 7
+
 #: Mode de règlement → nature de trésorerie (clé de ``SEMANTIC_ACCOUNTS``).
 TREASURY_KINDS: dict[str, str] = {
     "cash": "cash",
@@ -222,6 +241,11 @@ def resolve_account(template: str | Enum | None, key: str) -> str | None:
 def resolve_accounts(template: str | Enum | None) -> dict[str, str]:
     """Table d'alias complète du référentiel (copie modifiable)."""
     return dict(SEMANTIC_ACCOUNTS.get(chart_key(template), {}))
+
+
+def auxiliary_roots(template: str | Enum | None, kind: str) -> tuple[str, ...]:
+    """Comptes collectifs des clients (``customer``) ou fournisseurs (``supplier``)."""
+    return AUXILIARY_ROOTS[chart_key(template)][kind]
 
 
 def treasury_kind(payment_method: str | None) -> str:
@@ -296,21 +320,24 @@ def account_type_for(code: str) -> str:
         return "asset"
 
     if cls == "4":
-        # Clients, TVA déductible, CCA, avances au personnel → actifs.
+        # Créances : fournisseurs débiteurs, clients (hors clients créditeurs),
+        # avances au personnel, TVA récupérable et crédit de TVA, produits à
+        # recevoir, charges constatées d'avance, créances HAO.
+        if key[:3] in ("409", "421", "445", "476", "478", "485", "488"):
+            return "asset"
+        if key in ("4287", "4387", "4449", "4487", "4711", "4721", "4751"):
+            return "asset"
         if key[:2] == "41":
-            return "asset"
-        if key[:4] in ("4421", "4422", "4423"):
-            return "asset"
-        if key[:3] in ("481", "488", "421"):
-            return "asset"
-        # Dépréciations et comptes transitoires → actifs (contre-valeurs).
-        if key[:2] in ("49", "47"):
-            return "asset"
+            return "liability" if key[:3] == "419" else "asset"
+        # Dépréciations → contre-valeur d'actif ; provisions (499) → passif.
+        if key[:2] == "49":
+            return "liability" if key[:3] == "499" else "asset"
         return "liability"
 
     if cls == "5":
-        # Crédits de trésorerie = dettes ; dépréciations = contre-actif.
-        if key[:2] == "56":
+        # Crédits de trésorerie et provisions = passif ; dépréciations =
+        # contre-valeur d'actif.
+        if key[:2] == "56" or key[:3] == "599":
             return "liability"
         return "asset"
 
@@ -328,6 +355,9 @@ def account_type_for(code: str) -> str:
 
 __all__ = [
     "ACCOUNT_CHARTS",
+    "AUXILIARY_ACCOUNT_LENGTH",
+    "AUXILIARY_ROOTS",
+    "auxiliary_roots",
     "CHART_LABELS",
     "DEFAULT_EXPENSE_KEY",
     "EXPENSE_NATURES",

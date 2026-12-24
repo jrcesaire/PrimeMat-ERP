@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, Numeric, String, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
 from app.core.database import AgencyMixin, Base, TenantMixin
@@ -37,6 +37,17 @@ class Partner(Base, TenantMixin, AgencyMixin):
     #: Ligne socle surchargée par cet établissement (``NULL`` = ligne de socle).
     override_of_id: Mapped[int | None] = MappedColumn(
         ForeignKey("partners.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+
+    # Un compte auxiliaire n'appartient qu'à un tiers. Les fiches locales
+    # portent celui de leur fiche commune : elles sont hors de l'index.
+    __table_args__ = tuple(
+        Index(
+            f"uq_partners_{column}", "company_id", column, unique=True,
+            sqlite_where=text("override_of_id IS NULL"),
+            postgresql_where=text("override_of_id IS NULL"),
+        )
+        for column in ("customer_account", "supplier_account")
     )
 
     #: Socle partagé : aucune estampille automatique à la création (D-06).
@@ -64,6 +75,12 @@ class Partner(Base, TenantMixin, AgencyMixin):
     # Informations fiscales
     tax_number: Mapped[str | None] = MappedColumn(String(50))
     registration_number: Mapped[str | None] = MappedColumn(String(50))
+
+    # --- Comptabilité auxiliaire ---------------------------------------- #
+    #: Numéro du grand livre client : compte collectif + n° (4111 + 1 = 4111001).
+    customer_account: Mapped[str | None] = MappedColumn(String(20))
+    #: Numéro du grand livre fournisseur (4011 + 1 = 4011001).
+    supplier_account: Mapped[str | None] = MappedColumn(String(20))
 
     # Conditions commerciales
     credit_limit: Mapped[float | None] = MappedColumn(Numeric(14, 4))

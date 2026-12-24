@@ -31,6 +31,8 @@ class SupplierBase(BaseModel):
     registration_number: str | None = None
     payment_terms_days: int | None = None
     is_active: bool = True
+    #: Compte auxiliaire : compte collectif suivi du numéro (4011001).
+    supplier_account: str | None = None
 
 
 class SupplierCreate(SupplierBase):
@@ -52,6 +54,8 @@ class SupplierUpdate(BaseModel):
     rating: float | None = Field(default=None, ge=1, le=5)
     delivery_days: int | None = None
     category_ids: list[int] | None = None
+    #: Absent de la requête, il est conservé ; vide, il est retiré.
+    supplier_account: str | None = None
 
 
 class SupplierRead(SupplierBase):

@@ -23,7 +23,7 @@ const compte: TreasuryAccount = {
 describe("treasuryFormFromAccount", () => {
   it("renvoie un formulaire vierge sans compte", () => {
     expect(treasuryFormFromAccount(null)).toEqual(EMPTY_TREASURY_ACCOUNT_FORM);
-    expect(treasuryFormFromAccount(undefined).account_code).toBe("511");
+    expect(treasuryFormFromAccount(undefined).account_code).toBe("521000");
   });
 
   it("préremplit tous les champs depuis le compte existant", () => {

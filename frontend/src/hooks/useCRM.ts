@@ -6,6 +6,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import { fetchAll } from "@/lib/api/fetch-all";
+import type { PartnerAccountKind } from "@/lib/auxiliary-account";
 import { Partner, Site, PartnerCreate } from "@/lib/types";
 
 export const CRM_KEYS = {
@@ -84,6 +85,32 @@ export function usePartner(partnerId: number) {
       return res.data;
     },
     enabled: !!partnerId,
+  });
+}
+
+/** Comptes collectifs possibles et prochain numéro auxiliaire libre. */
+export interface AuxiliaryAccountSuggestion {
+  kind: PartnerAccountKind;
+  roots: { code: string; label: string }[];
+  root: string;
+  /** `null` : tous les numéros de ce compte collectif sont attribués. */
+  number: number | null;
+  account: string | null;
+}
+
+export function useAuxiliaryAccountSuggestion(
+  kind: PartnerAccountKind,
+  root?: string,
+) {
+  return useQuery({
+    // Sous la clé des tiers : créer ou modifier une fiche rafraîchit le numéro.
+    queryKey: [CRM_KEYS.partners, "auxiliary-account", kind, root ?? ""],
+    queryFn: async (): Promise<AuxiliaryAccountSuggestion> => {
+      const res = await apiClient.get("/crm/partners/auxiliary-account", {
+        params: { kind, root },
+      });
+      return res.data;
+    },
   });
 }
 

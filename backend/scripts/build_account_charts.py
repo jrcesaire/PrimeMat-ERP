@@ -47,6 +47,8 @@ from pathlib import Path
 import openpyxl
 from pypdf import PdfReader
 
+from chart_corrections import apply as apply_corrections
+
 #: Largeur maximale des libellés dans le PDF de référence (colonne tronquée).
 PDF_LABEL_WIDTH = 35
 
@@ -635,6 +637,8 @@ def main() -> int:
             legacy_technicals,
             dict(chart_inputs[other]),
         )
+        if template == "SYSCOHADA":
+            chart = apply_corrections(chart)
         report(template, chart, origins, duplicates)
         if args.check:
             continue

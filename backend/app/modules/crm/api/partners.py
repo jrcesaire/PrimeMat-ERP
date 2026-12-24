@@ -29,6 +29,7 @@ from app.modules.crm.schemas import (
     SiteCreate,
     SiteRead,
 )
+from app.modules.crm.services.auxiliary_account_service import AuxiliaryAccountService
 from app.modules.crm.services.crm_service import CrmService
 from app.modules.crm.services.export_service import CrmExportService
 from app.modules.crm.services.import_service import CrmImportService
@@ -93,6 +94,17 @@ async def export_partners(
     return export_response(format, "Contacts", headers, rows)
 
 
+@router.get("/partners/auxiliary-account")
+async def suggest_auxiliary_account(
+    session: SessionDep,
+    kind: Literal["customer", "supplier"] = "customer",
+    root: str | None = None,
+    user: User = Depends(get_current_active_user),
+):
+    """Comptes collectifs possibles et prochain numéro libre (4111 + 1 = 4111001)."""
+    return await AuxiliaryAccountService(session).suggest(user.company_id, kind, root)
+
+
 @router.post("/partners", response_model=PartnerRead, status_code=status.HTTP_201_CREATED)
 async def create_partner(
     body: PartnerCreate,
@@ -100,7 +112,10 @@ async def create_partner(
     user: User = Depends(require_permission("partner", "create")),
 ):
     service = CrmService(session)
-    return await service.create_partner(body, company_id=user.company_id)
+    try:
+        return await service.create_partner(body, company_id=user.company_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/partners/import")
@@ -114,6 +129,7 @@ async def import_partners(
     Colonnes attendues (première ligne d'en-têtes) ::
         nom | code | role (client/fournisseur) | telephone | email | ville
         | adresse | type_entite (particulier/entreprise) | ncc | limite_credit
+        | compte_client (ex. 4111001) | compte_fournisseur (ex. 4011001)
 
     Upsert par nom : les partenaires existants sont mis à jour.
     """
@@ -167,7 +183,10 @@ async def update_partner(
         copy = await ensure_local_copy(session, Partner, partner, agency_id)
         target_id = copy.id
 
-    updated = await service.update_partner(target_id, body)
+    try:
+        updated = await service.update_partner(target_id, body)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     if updated is None:
         raise HTTPException(status_code=404, detail="Partenaire introuvable")
     return updated
