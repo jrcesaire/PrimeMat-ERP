@@ -191,7 +191,7 @@ export function SalesTab({
           <div className="flex items-center justify-between gap-4">
             <span className="flex items-center gap-1.5 text-body font-medium text-muted">
               Est publié
-              <HelpTip label="Rend le produit visible sur la boutique en ligne." />
+              <HelpTip label="Sans effet sur le site GEA : les produits affichés se choisissent dans la console du site, page Catalogue." />
             </span>
             <Switch
               checked={values.isPublished}
@@ -204,7 +204,7 @@ export function SalesTab({
           <div>
             <div className="mb-1 flex items-center gap-1.5">
               <span className="text-body font-medium text-muted">Séquence du site web</span>
-              <HelpTip label="Ordre d'affichage dans la boutique (calculé automatiquement à la création)." />
+              <HelpTip label="Sans effet sur le site GEA : l'ordre se règle dans la console du site, page Catalogue." />
             </div>
             <NumberInput aria-label="Séquence du site web"
               min={0}

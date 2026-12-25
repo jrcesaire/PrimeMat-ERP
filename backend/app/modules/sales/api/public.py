@@ -1,11 +1,11 @@
-"""Routes ouvertes sans compte : devis partagé et demandes du site web.
+"""Routes ouvertes sans compte : devis partagé et échanges avec le site web.
 
 - le devis partagé est protégé par le jeton de son lien ;
-- les demandes du site sont signées avec le secret partagé ``SITE_API_SECRET``.
+- les échanges avec le site (demandes de devis, catalogue) sont signés avec le
+  secret partagé ``SITE_API_SECRET``.
 """
 from __future__ import annotations
 
-import hashlib
 import hmac
 import time
 from datetime import datetime, timezone
@@ -18,6 +18,9 @@ from sqlalchemy import select
 from app.api.deps import SessionDep
 from app.core.config import settings
 from app.core.models.company import Company
+from app.core.site_link import sign
+from app.core.storage import storage
+from app.modules.catalogue.services.site_catalogue_service import SiteCatalogueService
 from app.modules.sales.services.quote_share_service import (
     QuoteChangedError,
     QuoteShareService,
@@ -91,9 +94,11 @@ async def accept_shared_quote(
 
 
 # --------------------------------------------------------------------------- #
-# Demandes du site
+# Échanges avec le site
 # --------------------------------------------------------------------------- #
 class SiteRequestItem(BaseModel):
+    #: Identifiant dans l'ERP, absent d'un produit propre au site.
+    product_id: int | None = None
     product_name: str = Field(min_length=1, max_length=300)
     product_reference: str | None = Field(default=None, max_length=50)
     unit_code: str | None = Field(default=None, max_length=20)
@@ -125,9 +130,7 @@ async def _signed_body(request: Request) -> bytes:
         raise HTTPException(status_code=503, detail="Liaison avec le site non configurée.")
     body = await request.body()
     timestamp = request.headers.get("x-gea-timestamp", "")
-    expected = hmac.new(
-        settings.site_api_secret.encode(), timestamp.encode() + b"." + body, hashlib.sha256
-    ).hexdigest()
+    expected = sign(body, timestamp)
     signature = request.headers.get("x-gea-signature", "")
     fresh = timestamp.isdigit() and abs(time.time() - int(timestamp)) <= _MAX_CLOCK_SKEW
     if not hmac.compare_digest(signature.encode(), expected.encode()) or not fresh:
@@ -172,3 +175,27 @@ async def receive_site_request(request: Request, session: SessionDep, response: 
     if not created:
         response.status_code = 200
     return {"id": record.id, "reference": record.reference}
+
+
+@router.get("/site/catalogue")
+async def site_catalogue(request: Request, session: SessionDep, response: Response):
+    """Produits que le site peut proposer, sans prix ni donnée interne."""
+    await _signed_body(request)
+    _private(response)
+    return await SiteCatalogueService(session, await _site_company_id(session)).export()
+
+
+@router.get("/site/products/{product_id}/image")
+async def site_product_image(product_id: int, request: Request, session: SessionDep):
+    await _signed_body(request)
+    found = await SiteCatalogueService(session, await _site_company_id(session)).image(product_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Image introuvable")
+    key, content_type = found
+    try:
+        data = await storage.download(key)
+    except OSError:
+        raise HTTPException(status_code=404, detail="Image introuvable")
+    response = Response(content=data, media_type=content_type or "image/webp")
+    _private(response)
+    return response

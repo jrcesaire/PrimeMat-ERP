@@ -146,6 +146,9 @@ class Settings(BaseSettings):
     # seulement si l'ERP en gère plusieurs.
     site_api_secret: str | None = None
     site_company_code: str | None = None
+    # Adresse du site : il y est prévenu dès qu'un produit change (vide = le
+    # site se met à jour seul, toutes les cinq minutes).
+    site_url: str | None = None
 
     # ------------------------------------------------------------------ #
     # Storage (S3 / MinIO)

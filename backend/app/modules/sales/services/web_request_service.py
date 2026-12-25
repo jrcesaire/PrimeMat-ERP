@@ -7,6 +7,7 @@ from sqlalchemy import Select, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.tenant import get_current_agency
 from app.modules.catalogue.models.product import Product
 from app.modules.crm.models.partner import Partner
 from app.modules.crm.schemas import PartnerCreate
@@ -164,15 +165,30 @@ class WebRequestService:
         )
         return partner.id
 
+    async def _product_by_id(self, company_id: int, product_id: int | None) -> Product | None:
+        """Produit choisi sur le site, dans la version de l'établissement actif."""
+        if not product_id:
+            return None
+        return (await self.session.execute(
+            select(Product).where(
+                Product.company_id == company_id,
+                or_(
+                    Product.id == product_id,
+                    (Product.override_of_id == product_id)
+                    & (Product.agency_id == get_current_agency()),
+                ),
+            ).order_by(Product.override_of_id.is_(None)).limit(1)
+        )).scalar_one_or_none()
+
     async def _line(self, company_id: int, item: dict[str, Any]) -> QuoteLineCreate:
-        """Article de même référence, sinon ligne libre à rattacher à un article."""
+        """Article demandé, sinon celui de même référence, sinon ligne libre."""
         quantity = float(item["quantity"])
         unit = item.get("unit_label") or item.get("unit_code") or ""
         asked = f"Demandé : {quantity:g} {unit}".replace(".", ",").strip()
         note = item.get("note")
         reference = (item.get("product_reference") or "").strip()
-        product = None
-        if reference:
+        product = await self._product_by_id(company_id, item.get("product_id"))
+        if product is None and reference:
             product = (await self.session.execute(
                 select(Product).where(
                     Product.company_id == company_id, Product.reference == reference
