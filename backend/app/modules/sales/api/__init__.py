@@ -3,7 +3,9 @@ from app.modules.sales.api import (
     routes_pos_fund_movement,
     routes_pos_session,
     routes_pos_settings,
+    quote_share,
     sales,
+    web_requests,
 )
 
 routers = [
@@ -11,6 +13,8 @@ routers = [
     routes_pos_session.router,
     routes_pos_fund_movement.router,
     routes_pos_settings.router,
+    quote_share.router,
+    web_requests.router,
 ]
 
 __all__ = [
@@ -18,5 +22,7 @@ __all__ = [
     "routes_pos_fund_movement",
     "routes_pos_session",
     "routes_pos_settings",
+    "quote_share",
+    "web_requests",
     "routers",
 ]

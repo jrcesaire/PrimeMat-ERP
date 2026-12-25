@@ -168,15 +168,19 @@ function PlannedDeliveryRow({ delivery }: { delivery: PlannedDelivery }) {
   );
 }
 
-export function PlannedDeliveries() {
+export function PlannedDeliveries({ className }: { className?: string }) {
   const { data: deliveries = [], isLoading } = usePlannedDeliveries(8);
 
   return (
-    // `self-start` est indispensable : un élément de grille est étiré sur toute
-    // la hauteur de la rangée par défaut, ce qui annule `position: sticky`.
-    <aside className="planned-tile flex flex-col rounded-card bg-surface p-4 xl:sticky xl:top-4 xl:h-[calc(100vh-8.5rem)] xl:self-start">
+    <section
+      aria-labelledby="planned-deliveries-title"
+      className={cn("planned-tile flex flex-col rounded-card bg-surface p-4", className)}
+    >
       <div className="flex shrink-0 items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-body font-semibold text-ink">
+        <h2
+          id="planned-deliveries-title"
+          className="flex items-center gap-2 text-body font-semibold text-ink"
+        >
           <Truck className="h-4 w-4 text-primary" />
           Livraisons prévues
         </h2>
@@ -222,6 +226,6 @@ export function PlannedDeliveries() {
         Voir toutes les livraisons
         <ChevronRight className="h-3 w-3" />
       </Link>
-    </aside>
+    </section>
   );
 }

@@ -119,6 +119,8 @@ export function useUpdateQuote() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [SALES_KEYS.quotes] });
+      // L'accord en ligne du client ne vaut que pour la version qu'il a lue.
+      queryClient.invalidateQueries({ queryKey: ["quote-share"] });
     },
   });
 }

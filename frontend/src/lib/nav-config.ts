@@ -158,6 +158,11 @@ export const NAV_ITEMS: NavItem[] = [
         permission: "quote:view",
       },
       {
+        label: "Demandes du site",
+        href: "/dashboard/sales/requests",
+        permission: "quote:view",
+      },
+      {
         label: "Commandes",
         href: "/dashboard/sales/orders",
         permission: "order:view",

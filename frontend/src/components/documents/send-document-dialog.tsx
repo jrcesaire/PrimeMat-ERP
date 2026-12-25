@@ -1,5 +1,6 @@
 /**
- * Dialogue d'envoi d'un document (lot L3).
+ * Dialogue d'envoi d'une facture (lot L3). Les devis ont leur propre fenêtre,
+ * avec lien public : `share-quote-dialog.tsx`.
  *
  * Principe : **jamais d'impasse**. Si le canal n'est pas configuré (ou si le
  * client n'a pas de coordonnées valides), le dialogue propose le
@@ -23,7 +24,6 @@ import {
 import {
   useNotificationStatus,
   useSendInvoice,
-  useSendQuote,
   type DeliveryChannel,
   type SendResult,
 } from "@/hooks/useDocumentDelivery";
@@ -36,8 +36,6 @@ interface SendDocumentDialogProps {
   /** Identifiant du document envoyé. */
   documentId: number;
   reference: string;
-  /** Type de document : facture (défaut) ou devis. */
-  docType?: "invoice" | "quote";
   /** Téléchargement du PDF (dépend du type de document). */
   onDownload: () => void;
   /** Téléphone du client (normalisé et affiché). */
@@ -56,15 +54,12 @@ export function SendDocumentDialog({
   onClose,
   documentId,
   reference,
-  docType = "invoice",
   onDownload,
   phone,
   email,
 }: SendDocumentDialogProps) {
   const { data: status, isLoading } = useNotificationStatus();
-  const sendInvoice = useSendInvoice();
-  const sendQuote = useSendQuote();
-  const sending = docType === "quote" ? sendQuote : sendInvoice;
+  const sending = useSendInvoice();
 
   const [channel, setChannel] = useState<DeliveryChannel>("whatsapp");
   const [message, setMessage] = useState("");
@@ -90,11 +85,7 @@ export function SendDocumentDialog({
   const handleSend = async () => {
     setResult(null);
     try {
-      const res =
-        docType === "quote"
-          ? await sendQuote.mutateAsync({ quoteId: documentId, channel, message })
-          : await sendInvoice.mutateAsync({ invoiceId: documentId, channel, message });
-      setResult(res);
+      setResult(await sending.mutateAsync({ invoiceId: documentId, channel, message }));
     } catch (err: unknown) {
       const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data
         ?.detail;

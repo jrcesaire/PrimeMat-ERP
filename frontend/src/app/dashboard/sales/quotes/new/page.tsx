@@ -18,6 +18,7 @@ import SalesPage from "../../page";
 
 import { Suspense, Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Plus,
   Trash2,
@@ -45,6 +46,7 @@ import {
   useSites,
 } from "@/hooks/useCRM";
 import {
+  SALES_KEYS,
   useCreateQuote,
   useCancelQuote,
   useConfirmQuote,
@@ -62,9 +64,10 @@ import {
 import { useCurrentUser, usePermission } from "@/hooks/useAuth";
 import { useCreateOrderFromQuote, useQuotePurchaseOrder } from "@/hooks/usePurchases";
 import { PurchaseOrderPdfDialog } from "@/components/purchases/purchase-order-pdf-dialog";
+import { type QuoteShare, useQuoteShare } from "@/hooks/useQuoteShare";
 import { useSalespersons } from "@/hooks/useUsers";
 import { ClientAutocomplete } from "@/components/crm/client-autocomplete";
-import { SendDocumentDialog } from "@/components/documents/send-document-dialog";
+import { ShareQuoteDialog } from "@/components/documents/share-quote-dialog";
 import { ProductPicker } from "@/components/sales/product-picker";
 import { SectionTitleRow, SectionTotalRow } from "@/components/sales/section-rows";
 import type { AttributeSelection } from "@/components/sales/variant-picker";
@@ -86,7 +89,7 @@ import {
   sectionStarts,
 } from "@/lib/document-sections";
 import { lineTotals } from "@/lib/sales-lines";
-import { formatCurrency, formatNumber, StatusBadge } from "@/lib/utils";
+import { formatCurrency, formatDate, formatNumber, StatusBadge } from "@/lib/utils";
 import type { Partner, Product, PurchaseOrder } from "@/lib/types";
 import {
   CutsEditor,
@@ -162,6 +165,29 @@ export default function NewQuotePage() {
   );
 }
 
+/** Accord donné par le client depuis le lien public. */
+function OnlineAgreement({ share, confirmed }: { share: QuoteShare; confirmed: boolean }) {
+  const who = `${share.accepted_name}, le ${formatDate(share.accepted_at)}`;
+  const [tone, text] = confirmed
+    ? ["border-success/35 bg-success-soft text-success", `Validé en ligne par ${who}.`]
+    : share.accepted_current
+      ? [
+          "border-warning/35 bg-warning-soft text-warning",
+          `Validé en ligne par ${who}. À confirmer ici${
+            share.blocked_reason ? ` : ${share.blocked_reason}` : "."
+          }`,
+        ]
+      : [
+          "border-warning/35 bg-warning-soft text-warning",
+          `Validé en ligne par ${who}, puis modifié : partagez-le à nouveau pour un nouvel accord.`,
+        ];
+  return (
+    <div role="status" className={`rounded-control border px-4 py-2 text-body ${tone}`}>
+      {text}
+    </div>
+  );
+}
+
 function NewQuotePageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -193,6 +219,16 @@ function NewQuotePageInner() {
   const cancelledDoc = entity?.status === "cancelled";
   // Un document confirmé ou annulé se lit, mais ne se modifie plus.
   const locked = confirmedDoc || cancelledDoc;
+
+  // --- Partage en ligne : le client a pu valider pendant que l'écran est ouvert ---
+  const queryClient = useQueryClient();
+  const { data: share } = useQuoteShare(editingOrder ? null : editId);
+  const shareStatus = share?.quote_status;
+  useEffect(() => {
+    if (shareStatus !== "confirmed") return;
+    void queryClient.invalidateQueries({ queryKey: [SALES_KEYS.quotes] });
+    void queryClient.invalidateQueries({ queryKey: [SALES_KEYS.orders] });
+  }, [shareStatus, queryClient]);
 
   // --- Bon de commande fournisseur tiré du devis confirmé ---
   const can = usePermission();
@@ -227,7 +263,7 @@ function NewQuotePageInner() {
   const validTouchedRef = useRef(false);
   const [paymentTerm, setPaymentTerm] = useState("Immédiat");
   const [customerReference, setCustomerReference] = useState("");
-  const [sendOpen, setSendOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [deliveryDate, setDeliveryDate] = useState("");
   const [notes, setNotes] = useState("");
   const [terms, setTerms] = useState("");
@@ -577,6 +613,14 @@ function NewQuotePageInner() {
   const [savedSignature, setSavedSignature] = useState<string>("");
   const persistRef = useRef<(silent?: boolean) => Promise<boolean>>(async () => false);
 
+  /** Ligne décrite sans article (demande du site) : elle serait perdue. */
+  const lineWithoutProduct = () => {
+    const index = lines.findIndex((l) => l.product_id == null && l.description?.trim());
+    return index < 0
+      ? null
+      : `Choisissez l'article de la ligne ${index + 1} (« ${lines[index].description.trim()} »), ou supprimez cette ligne.`;
+  };
+
   /** Empreinte du formulaire : sert à ne pas réenregistrer un devis inchangé. */
   const payloadSignature = () =>
     JSON.stringify({
@@ -597,6 +641,8 @@ function NewQuotePageInner() {
       customerReference,
       salesperson: isChooser ? effectiveSalesperson : null,
       lines: buildPayloadLines(),
+      // Retirer une ligne sans article est aussi une modification à enregistrer.
+      withoutProduct: lines.filter((l) => l.product_id == null && l.description?.trim()).length,
     });
 
   /**
@@ -617,6 +663,11 @@ function NewQuotePageInner() {
     }
     if (!lines.some((l) => l.product_id != null)) {
       if (!silent) setError("Ajoutez au moins une ligne avec un produit.");
+      return false;
+    }
+    const missingProduct = lineWithoutProduct();
+    if (missingProduct) {
+      if (!silent) setError(missingProduct);
       return false;
     }
     const signature = payloadSignature();
@@ -721,8 +772,18 @@ function NewQuotePageInner() {
     return () => clearTimeout(timer);
   }, [locked, isDirty, currentSignature]);
 
+  /** Le client doit voir la version à l'écran : elle est d'abord enregistrée. */
+  const handleShare = async () => {
+    const missingProduct = lineWithoutProduct();
+    if (missingProduct) return setError(missingProduct);
+    if (!locked && isDirty && !(await persist(false))) return;
+    setShareOpen(true);
+  };
+
   const handleConfirm = async () => {
     if (!editId) return;
+    const missingProduct = lineWithoutProduct();
+    if (missingProduct) return setError(missingProduct);
     setError(null);
     try {
       const order = await withCreditOverride((creditOverride) =>
@@ -919,24 +980,23 @@ function NewQuotePageInner() {
           </Button>
         )}
 
-        {entity && (
+        {existingQuote && !cancelledDoc && can("quote:send") && (
           <Button
             variant="outline"
             className="flex items-center gap-2"
-            onClick={() => setSendOpen(true)}
+            onClick={() => void handleShare()}
+            disabled={busy}
           >
             <Send className="h-4 w-4" />
-            Envoyer
+            Partager
           </Button>
         )}
-        {entity && (
-          <SendDocumentDialog
-            open={sendOpen}
-            onClose={() => setSendOpen(false)}
-            docType="quote"
-            documentId={entity.id}
-            reference={entity.reference}
-            onDownload={() => printQuote(entity.id)}
+        {existingQuote && shareOpen && (
+          <ShareQuoteDialog
+            quoteId={existingQuote.id}
+            reference={existingQuote.reference}
+            amount={existingQuote.amount_total}
+            onClose={() => setShareOpen(false)}
           />
         )}
 
@@ -994,6 +1054,10 @@ function NewQuotePageInner() {
         <div className="rounded-control border border-success/35 bg-success-soft px-4 py-2 text-body text-success">
           {justSaved}
         </div>
+      )}
+
+      {share?.accepted_at && !cancelledDoc && (
+        <OnlineAgreement share={share} confirmed={confirmedDoc} />
       )}
 
       {/* Formulaire verrouillé si confirmé */}
@@ -1256,7 +1320,8 @@ function NewQuotePageInner() {
                                   </button>
                                 )}
                               </div>
-                              {descOpen[line.key] && (
+                              {(descOpen[line.key] ||
+                                (line.product_id == null && line.description)) && (
                                 <Input aria-label="Ajouter une description (reprise sur le devis et la facture)"
                                   className="mt-1 h-8 text-small"
                                   placeholder="Ajouter une description (reprise sur le devis et la facture)"

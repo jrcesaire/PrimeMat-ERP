@@ -8,11 +8,13 @@
 "use client";
 
 import Link from "next/link";
-import { AlertTriangle, ClipboardList, Truck } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ClipboardList, Truck } from "lucide-react";
 import type { ElementType } from "react";
 import { Card } from "@/components/ui/card";
+import { usePermission } from "@/hooks/useAuth";
+import { useOnlineAcceptances } from "@/hooks/useQuoteShare";
 import { useReportingKpis } from "@/hooks/useReporting";
-import { cn, formatCurrency, formatNumber, TONE_CLASSES, type Tone } from "@/lib/utils";
+import { cn, formatCurrency, formatDate, formatNumber, TONE_CLASSES, type Tone } from "@/lib/utils";
 
 interface Alert {
   icon: ElementType;
@@ -51,6 +53,8 @@ function AlertRow({ alert }: { alert: Alert }) {
 
 export function TodayAlerts() {
   const { data: kpis } = useReportingKpis();
+  const can = usePermission();
+  const { data: acceptances = [] } = useOnlineAcceptances(can("quote:view"));
   // Même montant que l'indicateur « Reste à encaisser » et la Facturation :
   // reste dû des factures validées, brouillons et avoirs exclus.
   const openInvoices = {
@@ -58,7 +62,18 @@ export function TodayAlerts() {
     amount: kpis?.outstanding ?? 0,
   };
 
-  const alerts: Alert[] = [];
+  // Accords donnés en ligne : à facturer, ou à finaliser si un blocage interne
+  // (plafond de crédit…) a empêché la confirmation.
+  const alerts: Alert[] = acceptances.slice(0, 5).map((quote) => ({
+    icon: CheckCircle2,
+    tone: quote.state === "to_invoice" ? "success" : "warning",
+    title: `Devis ${quote.reference} validé en ligne`,
+    detail: `${quote.accepted_name ?? "Client"}, le ${formatDate(quote.accepted_at)}${
+      quote.blocked_reason ? ` — ${quote.blocked_reason}` : ""
+    }`,
+    href: `/dashboard/sales/quotes/new?id=${quote.quote_id}`,
+    action: quote.state === "to_invoice" ? "Créer la facture" : "Finaliser le devis",
+  }));
 
   if (openInvoices.count > 0) {
     alerts.push({

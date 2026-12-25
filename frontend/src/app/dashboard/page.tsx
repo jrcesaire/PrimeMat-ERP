@@ -3,8 +3,8 @@
  *
  * Disposition « GEA ERP » : en-tête, rangée de 4 indicateurs clés, tuile de
  * consolidation, activité commerciale, opérations — et, **à droite**, une
- * colonne flottante (collante) des livraisons prévues. Le padding de la zone
- * principale a été resserré pour lui laisser la place.
+ * colonne flottante (collante) partagée entre les livraisons prévues et les
+ * demandes de devis reçues du site.
  */
 "use client";
 
@@ -21,12 +21,14 @@ import { SalesChannels } from "@/components/dashboard/SalesChannels";
 import { RecentOrders } from "@/components/dashboard/RecentOrders";
 import { TodayAlerts } from "@/components/dashboard/TodayAlerts";
 import { QuickAccessBar } from "@/components/dashboard/QuickAccessBar";
-import { useCurrentUser } from "@/hooks/useAuth";
+import { WebRequestsTile } from "@/components/dashboard/WebRequestsTile";
+import { useCurrentUser, usePermission } from "@/hooks/useAuth";
 
 export default function DashboardPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { data: user } = useCurrentUser();
+  const can = usePermission();
 
   // Salutation personnalisée quand le profil est chargé.
   const firstName =
@@ -88,8 +90,12 @@ export default function DashboardPage() {
         <QuickAccessBar />
       </div>
 
-      {/* Colonne flottante : livraisons prévues (planifiées à l'encaissement). */}
-      <PlannedDeliveries />
+      {/* Colonne flottante. `self-start` est indispensable : un élément de
+          grille est étiré sur toute la rangée, ce qui annule `sticky`. */}
+      <aside className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-4 xl:h-[calc(100vh-8.5rem)] xl:self-start">
+        <PlannedDeliveries className="xl:min-h-0 xl:flex-1" />
+        {can("quote:view") && <WebRequestsTile className="xl:min-h-0 xl:flex-1" />}
+      </aside>
     </div>
   );
 }

@@ -61,6 +61,12 @@ for _module_name, (_prefix, _api_path) in MODULE_ROUTES.items():
         logger.info("Module %s non chargé (non installé ou incomplet)", _module_name)
 
 
+# Accès sans compte : devis partagé (jeton) et demandes du site (signature)
+from app.modules.sales.api.public import router as public_router  # noqa: E402
+
+api_router.include_router(public_router, prefix="/public", tags=["public"])
+
+
 def include_module_routers(active_modules: list[str]) -> None:
     """Inclut les routeurs des modules actifs (extension runtime)."""
     for module_name in active_modules:

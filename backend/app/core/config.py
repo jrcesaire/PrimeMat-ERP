@@ -137,8 +137,15 @@ class Settings(BaseSettings):
     # Envoi des documents en file Celery (False = synchrone dans la requête).
     document_send_async: bool = False
 
-    public_links_enabled: bool = False
-    public_link_ttl_days: int = 30
+    # Lien public d'un devis (consultation et validation en ligne).
+    public_links_enabled: bool = True
+    public_link_ttl_days: int = 60
+
+    # Demandes de devis du site web : secret partagé avec le site (vide =
+    # réception fermée) et code de l'entreprise destinataire, à préciser
+    # seulement si l'ERP en gère plusieurs.
+    site_api_secret: str | None = None
+    site_company_code: str | None = None
 
     # ------------------------------------------------------------------ #
     # Storage (S3 / MinIO)

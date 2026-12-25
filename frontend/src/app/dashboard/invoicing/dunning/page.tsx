@@ -267,7 +267,6 @@ export default function DunningPage() {
           onClose={() => setSendTarget(null)}
           documentId={sendTarget.invoice_id}
           reference={sendTarget.reference}
-          docType="invoice"
           phone={sendTarget.partner_phone}
           email={sendTarget.partner_email}
           onDownload={() => printInvoice(sendTarget.invoice_id)}

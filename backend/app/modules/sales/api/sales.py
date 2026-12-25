@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile, status
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,6 +25,7 @@ from app.core.notifications.dispatcher import DocumentDispatcher
 from app.core.notifications.queue import enqueue_delivery
 from app.modules.crm.models.partner import Partner
 from app.modules.crm.services.credit_service import CreditLimitError
+from app.modules.sales.api.quote_share import public_base_url, quote_path
 from app.modules.sales.schemas import (
     PosSaleCreate,
     QuoteCreate,
@@ -41,6 +42,7 @@ from app.modules.sales.services.import_service import SalesImportService
 from app.modules.sales.services.order_service import OrderService
 from app.modules.sales.services.pos_service import PosService
 from app.modules.sales.services.quote_service import QuoteService
+from app.modules.sales.services.quote_share_service import QuoteShareService
 from app.shared.file_export import export_response
 from app.shared.file_import import read_rows_from_bytes
 from app.shared.pagination import Limit, Skip, set_total_count
@@ -785,21 +787,31 @@ def _quote_delivery_payload(delivery) -> dict | None:
 async def send_quote(
     quote_id: int,
     body: SendQuoteRequest,
+    request: Request,
     session: SessionDep,
     user: User = Depends(require_permission("quote", "send")),
 ):
     """Envoie le devis par WhatsApp ou e-mail, ou indique le repli manuel."""
-    from app.modules.sales.models.quote import Quote
-
-    quote = await session.get(Quote, quote_id)
+    quote = await QuoteService(session).get_quote(quote_id)
     if quote is None:
         raise HTTPException(status_code=404, detail="Devis introuvable")
+
+    # Le message porte aussi le lien de validation en ligne ; un devis qui ne
+    # peut pas être partagé part comme avant, avec son seul PDF.
+    online_url = None
+    base_url = await public_base_url(session, request)
+    if base_url and quote.status == "draft":
+        try:
+            online_url = base_url + quote_path(await QuoteShareService(session).share(quote))
+        except ValueError:
+            pass
 
     try:
         outcome = await DocumentDispatcher(session).send_quote(
             quote,
             channel=body.channel,
             message=body.message,
+            online_url=online_url,
             user_id=getattr(user, "id", None),
             send=not settings.document_send_async,
         )

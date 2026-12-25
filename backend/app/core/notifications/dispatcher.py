@@ -57,11 +57,16 @@ class DocumentDispatcher:
         return f"{prefix}{doc_label} {reference}"
 
     @staticmethod
-    def _body(partner_name: str, doc_label: str, reference: str, amount: str) -> str:
+    def _body(
+        partner_name: str, doc_label: str, reference: str, amount: str,
+        extra: str | None = None,
+    ) -> str:
+        addition = f"{extra}\n\n" if extra else ""
         return (
             f"Bonjour {partner_name},\n\n"
             f"Veuillez trouver ci-joint votre {doc_label} {reference} "
             f"d'un montant de {amount}.\n\n"
+            f"{addition}"
             "Nous restons à votre disposition pour toute question.\n\n"
             "Cordialement,"
         )
@@ -217,10 +222,14 @@ class DocumentDispatcher:
         *,
         channel: str,
         message: str | None = None,
+        online_url: str | None = None,
         user_id: int | None = None,
         send: bool = True,
     ) -> DispatchOutcome:
-        """Prépare (et envoie) un devis. ``send=False`` : création seule."""
+        """Prépare (et envoie) un devis. ``send=False`` : création seule.
+
+        ``online_url`` : page publique où le client consulte et valide le devis.
+        """
         from app.modules.crm.models.partner import Partner
 
         partner = await self.session.get(Partner, quote.partner_id)
@@ -245,11 +254,16 @@ class DocumentDispatcher:
         )
 
         subject = self._subject("Devis", quote.reference, None)
-        body = message or self._body(
+        online = (
+            f"Vous pouvez le consulter et le valider en ligne :\n{online_url}"
+            if online_url else None
+        )
+        body = f"{message}\n\n{online}" if message and online else message or self._body(
             partner.name,
             "devis",
             quote.reference,
             self._format_amount(quote.amount_total, quote.currency_code),
+            online,
         )
         recipient = partner.email if channel == "email" else phone.value
         outcome = DispatchOutcome(plan=plan, recipient=recipient, subject=subject, body=body)
