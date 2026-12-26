@@ -22,6 +22,7 @@ from app.modules.ai_assistant.schemas import (
     RequestListItem,
     RequestRead,
 )
+from app.modules.ai_assistant.services.ai_config import load_ai_config
 from app.modules.ai_assistant.services.document_reader import read_document, text_block
 from app.modules.ai_assistant.services.llm import AIError
 from app.modules.ai_assistant.services.quote_request_service import QuoteRequestService
@@ -53,8 +54,12 @@ async def _run(session: SessionDep, call: Awaitable[T]) -> T:
 
 
 @router.get("/status", response_model=AiStatus)
-async def ai_status(_: Creator):
-    return AiStatus(configured=settings.ai_configured, max_upload_mb=settings.ai_max_upload_mb)
+async def ai_status(session: SessionDep, _: Creator):
+    config = await load_ai_config(session)
+    return AiStatus(
+        configured=config.configured, host=config.host, local=config.local,
+        max_upload_mb=settings.ai_max_upload_mb,
+    )
 
 
 @router.get("/quote-requests", response_model=list[RequestListItem])

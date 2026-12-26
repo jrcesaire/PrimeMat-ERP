@@ -22,6 +22,7 @@ import {
   MessageSquare,
   Plug,
   Settings as SettingsIcon,
+  Sparkles,
   Store,
   Users,
   Wallet,
@@ -86,6 +87,14 @@ export const SETTINGS_APP_GROUP: SettingsGroup = {
       description: "WhatsApp (Cloud API), e-mail SMTP et webhook de suivi",
       href: "/dashboard/settings/communications",
       icon: MessageSquare,
+      permissions: ["setting:view"],
+    },
+    {
+      key: "assistant-ia",
+      label: "Assistant IA",
+      description: "Fournisseur d'IA en ligne ou modèle local, clé et modèle",
+      href: "/dashboard/settings/assistant-ia",
+      icon: Sparkles,
       permissions: ["setting:view"],
     },
     {

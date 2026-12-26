@@ -5,6 +5,9 @@ import { formatNumber } from "@/lib/utils";
 
 export interface AiStatus {
   configured: boolean;
+  /** Machine qui reçoit les demandes, et si elle est sur place. */
+  host: string;
+  local: boolean;
   max_upload_mb: number;
 }
 

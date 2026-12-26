@@ -33,6 +33,7 @@ from app.core.dependencies.auth import get_current_active_user
 from app.core.dependencies.permissions import require_permission
 from app.core.models.setting import Setting
 from app.core.models.user import User
+from app.core.services.setting_service import MASK, SECRET_KEYS
 from app.shared.pagination import Limit, Skip
 
 router = APIRouter()
@@ -160,7 +161,7 @@ async def list_settings(
     return [
         {
             "key": s.key,
-            "value": s.value,
+            "value": MASK if s.key in SECRET_KEYS and s.value else s.value,
             "type": s.type,
             "is_public": s.is_public,
             "description": s.description,
@@ -439,6 +440,8 @@ async def get_setting(
     value, scope = await svc.resolve(key)
     if value is None:
         raise HTTPException(status_code=404, detail=f"Paramètre '{key}' introuvable")
+    if key in SECRET_KEYS and value:
+        value = MASK
     company_id, agency_id = scope if scope else (None, None)
     if agency_id is not None:
         level = "agency"

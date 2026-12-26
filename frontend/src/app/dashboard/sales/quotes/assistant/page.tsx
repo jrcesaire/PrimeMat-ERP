@@ -80,11 +80,14 @@ function StartScreen({ onCreated }: { onCreated: (id: number) => void }) {
   return (
     <>
       {status.data.configured ? (
-        <RequestForm maxUploadMb={status.data.max_upload_mb} onCreated={onCreated} />
+        <RequestForm status={status.data} onCreated={onCreated} />
       ) : (
         <Alert className="border-warning/30 bg-warning-soft text-warning">
-          L’assistant n’est pas encore configuré. Ajoutez une clé ANTHROPIC_API_KEY dans le fichier
-          .env du serveur, puis redémarrez-le.
+          L’assistant n’est pas encore configuré. Choisissez le fournisseur et le modèle dans{" "}
+          <Link href="/dashboard/settings/assistant-ia" className="font-medium underline">
+            Paramètres › Assistant IA
+          </Link>
+          .
         </Alert>
       )}
 

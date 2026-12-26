@@ -40,7 +40,8 @@ from app.modules.ai_assistant.services.catalogue_search import (
     CatalogueItem,
     normalize,
 )
-from app.modules.ai_assistant.services.llm import AIError, LLMClient
+from app.modules.ai_assistant.services.ai_config import load_ai_config
+from app.modules.ai_assistant.services.llm import AIError, create_client
 from app.modules.catalogue.models.variant import ProductVariant
 from app.modules.crm.models.partner import Partner
 from app.modules.sales.models.quote import Quote, QuoteLine
@@ -208,10 +209,10 @@ class QuoteRequestService:
         self.user = user
         self._llm = llm
 
-    @property
-    def llm(self) -> Any:
+    async def _model(self) -> Any:
+        """Client du fournisseur réglé ; à demander avant de libérer la base."""
         if self._llm is None:
-            self._llm = LLMClient()
+            self._llm = create_client(await load_ai_config(self.session))
         return self._llm
 
     # ---------------------------- Lecture ---------------------------- #
@@ -394,9 +395,10 @@ class QuoteRequestService:
         if used >= settings.ai_daily_requests:
             raise AIError("Limite quotidienne de demandes IA atteinte pour l'entreprise.", 429)
 
+        llm = await self._model()
         # Libère la connexion à la base pendant l'appel réseau.
         await self.session.commit()
-        extracted = await self.llm.structured(
+        extracted = await llm.structured(
             prompts.EXTRACT_SYSTEM,
             [*content, {"type": "text", "text": "Relève les articles de cette demande."}],
             prompts.EXTRACT_SCHEMA,
@@ -459,6 +461,7 @@ class QuoteRequestService:
             .where(AiProductAlias.company_id == company_id, AiProductAlias.label.in_(labels))
         )).all())
         aliases = {label: pid for label, pid in aliases.items() if pid in index.by_id}
+        llm = await self._model()
         await self.session.commit()
 
         lines: list[Line] = []
@@ -481,7 +484,7 @@ class QuoteRequestService:
             ]
             answers: dict[int, dict[str, Any]] = {}
             if catalogue:
-                result = await self.llm.structured(
+                result = await llm.structured(
                     prompts.MATCH_SYSTEM,
                     [
                         {"type": "text", "text": "Catalogue :\n" + json.dumps(
@@ -675,6 +678,7 @@ class QuoteRequestService:
                 "Conversation trop longue : terminez les ajustements dans l'éditeur.", 422
             )
         index = await CatalogueIndex.load(self.session, request.company_id)
+        llm = await self._model()
         await self.session.commit()
 
         draft = _Draft(copy.deepcopy(request.lines), float(request.tax_percent or 0), index)
@@ -689,7 +693,7 @@ class QuoteRequestService:
 
         reply = ""
         for _ in range(MAX_TOOL_ROUNDS):
-            response = await self.llm.turn(prompts.CHAT_SYSTEM, messages, prompts.CHAT_TOOLS)
+            response = await llm.turn(prompts.CHAT_SYSTEM, messages, prompts.CHAT_TOOLS)
             reply = " ".join(b.text for b in response.content if b.type == "text").strip()
             calls = [b for b in response.content if b.type == "tool_use"]
             if not calls:

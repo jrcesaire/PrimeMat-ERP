@@ -2,13 +2,35 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
+
+from app.modules.ai_assistant.services.ai_config import MAX_TIMEOUT, MIN_TIMEOUT
 
 
 class AiStatus(BaseModel):
     configured: bool
+    #: Machine qui reçoit les demandes, et si elle est sur place.
+    host: str
+    local: bool
     max_upload_mb: int
+
+
+class AiConfigUpdate(BaseModel):
+    """Réglages saisis ; un champ absent ou une clé masquée ne changent rien."""
+
+    api_format: Literal["openai", "anthropic"] | None = None
+    base_url: str | None = Field(default=None, max_length=500)
+    api_key: str | None = Field(default=None, max_length=1000)
+    model: str | None = Field(default=None, max_length=200)
+    timeout_seconds: int | None = Field(default=None, ge=MIN_TIMEOUT, le=MAX_TIMEOUT)
+
+
+class AiTestResult(BaseModel):
+    ok: bool
+    message: str
+    models: list[str] = Field(default_factory=list)
 
 
 class Cut(BaseModel):

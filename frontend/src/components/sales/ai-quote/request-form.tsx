@@ -11,15 +11,15 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { useAnalyzeRequest } from "@/hooks/useAiQuotes";
-import { ACCEPTED_FILES, fileProblem } from "@/lib/ai-quotes";
+import { ACCEPTED_FILES, fileProblem, type AiStatus } from "@/lib/ai-quotes";
 import { handleApiError } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
 export function RequestForm({
-  maxUploadMb,
+  status,
   onCreated,
 }: {
-  maxUploadMb: number;
+  status: AiStatus;
   onCreated: (requestId: number) => void;
 }) {
   const [text, setText] = useState("");
@@ -44,7 +44,7 @@ export function RequestForm({
 
   const chooseFile = (next: File | undefined) => {
     if (!next || busy) return;
-    const problem = fileProblem(next, maxUploadMb);
+    const problem = fileProblem(next, status.max_upload_mb);
     setError(problem);
     if (!problem) setFile(next);
   };
@@ -139,7 +139,7 @@ export function RequestForm({
               <ImageUp className="h-6 w-6 text-primary" aria-hidden="true" />
               <span>Choisissez un fichier ou déposez-le ici</span>
               <span className="text-small text-faint">
-                Photo, PDF, Word, Excel ou CSV, {maxUploadMb} Mo maximum
+                Photo, PDF, Word, Excel ou CSV, {status.max_upload_mb} Mo maximum
               </span>
             </button>
           )}
@@ -161,8 +161,9 @@ export function RequestForm({
 
       {error && <Alert className="mt-4 border-danger/30 bg-danger-soft text-danger">{error}</Alert>}
       <p className="mt-4 text-small text-faint">
-        La demande est transmise à l’API d’Anthropic pour être lue. Les prix du catalogue ne sont
-        pas envoyés.
+        {status.local
+          ? "La demande est lue par le modèle installé dans l’entreprise : elle ne part pas sur Internet."
+          : `La demande est transmise à ${status.host} pour être lue. Les prix du catalogue ne sont pas envoyés.`}
       </p>
     </Card>
   );

@@ -55,5 +55,6 @@ tenacity==9.0.0
 # Appels HTTP sortants (WhatsApp Cloud API)
 httpx==0.28.1
 
-# Assistant IA (lecture des demandes de devis)
+# Assistant IA (lecture des demandes de devis ; pages de PDF scannées)
+pypdfium2==4.30.0
 anthropic==2.25.0

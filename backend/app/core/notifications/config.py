@@ -9,9 +9,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, replace
 
 from app.core.config import settings as env
-
-#: Valeur renvoyée à la place d'un secret défini.
-MASK = "••••••••"
+from app.core.services.setting_service import MASK
 
 #: Champs jamais renvoyés en clair.
 SECRET_FIELDS = (

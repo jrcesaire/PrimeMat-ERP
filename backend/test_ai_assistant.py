@@ -15,7 +15,6 @@ DB_NAME = "test_ai_assistant.db"
 os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///./{DB_NAME}"
 os.environ["FIRST_ADMIN_EMAIL"] = "admin@abc.com"
 os.environ["FIRST_ADMIN_PASSWORD"] = "Admin@12345"
-os.environ["ANTHROPIC_API_KEY"] = "cle-de-test"
 
 BACKEND = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BACKEND)
@@ -97,7 +96,7 @@ async def main() -> int:  # noqa: PLR0915
     from app.modules.crm.models.partner import Partner
     from app.modules.sales.models.quote import Quote
 
-    service.LLMClient = FakeLLM
+    service.create_client = lambda config: FakeLLM()
     app.dependency_overrides[require_company_profile] = lambda: None
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -277,7 +276,32 @@ async def main() -> int:  # noqa: PLR0915
         listed = (await http.get(root)).json()
         check("historique", len(listed) == 2 and listed[0]["partner_name"] == "Client B", listed)
 
-        print("\n[6] Refus et fichiers")
+        print("\n[6] Réglages du fournisseur")
+        config = "/api/v1/ai/settings"
+        check("non configuré au départ", not (await http.get("/api/v1/ai/status")).json()["configured"])
+        r = await http.put(config, json={
+            "api_format": "openai", "base_url": "https://api.exemple.com/v1",
+            "api_key": "cle-secrete", "model": "m"})
+        check("clé enregistrée, jamais renvoyée",
+              r.status_code == 200 and "cle-secrete" not in r.text and r.json()["configured"], r.text)
+        r = await http.get("/api/v1/ai/status")
+        check("destinataire annoncé au vendeur",
+              r.json()["host"] == "api.exemple.com" and not r.json()["local"], r.text)
+        await http.post("/api/v1/core/settings/", json={"key": "com_smtp_password", "value": "mdp-smtp"})
+        listed = (await http.get("/api/v1/core/settings/?limit=500")).text
+        one = (await http.get("/api/v1/core/settings/ai_config")).text
+        check("secrets absents de l'API générique",
+              "ai_config" in listed and "cle-secrete" not in listed + one and "mdp-smtp" not in listed)
+        r = await http.put(config, json={"base_url": "ftp://x"})
+        check("adresse invalide refusée", r.status_code == 422, r.text)
+        r = await http.put(config, json={"base_url": "http://192.168.1.9:11434", "model": "local"})
+        check("modèle local : sans clé, l'ancienne est oubliée",
+              r.json()["api_key"] == "" and r.json()["configured"] and r.json()["local"], r.text)
+        r = await http.post(f"{config}/test", json={"base_url": "http://127.0.0.1:9"})
+        check("essai : service injoignable expliqué",
+              r.status_code == 200 and "injoignable" in r.json()["message"], r.text)
+
+        print("\n[7] Refus et fichiers")
         await send(text=" ", expect=400)
         await send(script=[extracted()], expect=422)
         r = await http.post(root, files={"file": ("x.exe", b"MZ")})

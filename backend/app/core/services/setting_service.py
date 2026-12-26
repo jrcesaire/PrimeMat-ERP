@@ -18,6 +18,16 @@ from app.core.models.setting import Setting
 
 logger = logging.getLogger(__name__)
 
+#: Valeur renvoyée à la place d'un secret défini.
+MASK = "••••••••"
+
+#: Paramètres contenant un secret : l'API générique ne les renvoie jamais en
+#: clair. Chacun a son propre écran, réservé aux habilités.
+SECRET_KEYS = frozenset({
+    "com_smtp_password", "com_wa_access_token", "com_wa_app_secret",
+    "com_wa_verify_token", "ai_config",
+})
+
 
 def as_mapping(value: Any) -> dict[str, Any]:
     """Ramène une valeur de paramètre JSON à un dictionnaire utilisable.
