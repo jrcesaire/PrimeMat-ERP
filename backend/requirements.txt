@@ -50,3 +50,6 @@ python-slugify==8.0.4
 tenacity==9.0.0
 # Appels HTTP sortants (WhatsApp Cloud API)
 httpx==0.28.1
+
+# Assistant IA (lecture des demandes de devis)
+anthropic==2.25.0

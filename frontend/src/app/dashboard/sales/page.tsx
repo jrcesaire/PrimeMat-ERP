@@ -11,6 +11,7 @@ import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Plus,
+  Sparkles,
   FileText,
   ShoppingCart,
   CheckCircle2,
@@ -369,6 +370,12 @@ export default function SalesPage() {
             <Upload className="h-4 w-4" />
             Importer commandes
           </Button>
+          <Link href="/dashboard/sales/quotes/assistant">
+            <Button variant="outline" className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4" />
+              Devis par IA
+            </Button>
+          </Link>
           <Link href="/dashboard/sales/quotes/new">
             <Button className="flex items-center gap-2">
               <Plus className="h-4 w-4" />

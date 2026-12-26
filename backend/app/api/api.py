@@ -37,6 +37,7 @@ MODULE_ROUTES: dict[str, tuple[str, str]] = {
     "reporting": ("/reporting", "app.modules.reporting.api"),
     "accounting": ("/accounting", "app.modules.accounting.api"),
     "payroll": ("/payroll", "app.modules.payroll.api"),
+    "ai_assistant": ("/ai", "app.modules.ai_assistant.api"),
 }
 
 # Catalogue chargé par défaut (socle réutilisable)
