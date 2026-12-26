@@ -38,6 +38,7 @@ from app.modules.finance import models as finance_models  # noqa: F401
 from app.modules.accounting import models as accounting_models  # noqa: F401
 from app.modules.purchases import models as purchases_models  # noqa: F401
 from app.modules.payroll import models as payroll_models  # noqa: F401
+from app.modules.ai_assistant import models as ai_assistant_models  # noqa: F401
 
 # Métadonnées pour autogénération
 target_metadata = Base.metadata

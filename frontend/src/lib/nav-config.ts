@@ -153,6 +153,11 @@ export const NAV_ITEMS: NavItem[] = [
         permission: "quote:create",
       },
       {
+        label: "Devis par IA",
+        href: "/dashboard/sales/quotes/assistant",
+        permission: "quote:create",
+      },
+      {
         label: "Devis",
         href: "/dashboard/sales/quotes",
         permission: "quote:view",

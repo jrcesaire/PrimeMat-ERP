@@ -30,6 +30,7 @@ AVAILABLE_MODULES: dict[str, str] = {
     "reporting": "app.modules.reporting",
     "accounting": "app.modules.accounting",
     "payroll": "app.modules.payroll",
+    "ai_assistant": "app.modules.ai_assistant",
 }
 
 
