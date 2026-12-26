@@ -68,6 +68,11 @@ def extract(llm, content=None):
     ("api.mistral.ai/v1/chat/completions", "https://api.mistral.ai/v1"),
     ("https://generativelanguage.googleapis.com/v1beta/openai",
      "https://generativelanguage.googleapis.com/v1beta/openai"),
+    ("https://generativelanguage.googleapis.com",
+     "https://generativelanguage.googleapis.com/v1beta/openai"),
+    ("https://generativelanguage.googleapis.com/v1",
+     "https://generativelanguage.googleapis.com/v1beta/openai"),
+    ("openrouter.ai", "https://openrouter.ai/api/v1"),
     ("", ""),
 ])
 def test_adresse(typed, expected):

@@ -29,6 +29,13 @@ MIN_TIMEOUT, MAX_TIMEOUT = 30, 270
 
 _ANTHROPIC_HOST = "api.anthropic.com"
 
+#: Services dont l'adresse compatible OpenAI ne se devine pas (« /v1 » ailleurs).
+_OPENAI_PATHS = {
+    "generativelanguage.googleapis.com": "/v1beta/openai",
+    "api.groq.com": "/openai/v1",
+    "openrouter.ai": "/api/v1",
+}
+
 
 def clean_url(value: str | None, api_format: str) -> str:
     """Adresse de base, telle que l'attend le client (``…/v1``)."""
@@ -42,7 +49,10 @@ def clean_url(value: str | None, api_format: str) -> str:
         raise ValueError("Adresse du service invalide : elle commence par http:// ou https://.")
     if api_format == "openai":
         url = url.removesuffix("/chat/completions").rstrip("/")
-        if not urlsplit(url).path:
+        known = _OPENAI_PATHS.get(parts.hostname)
+        if known:
+            url = f"{parts.scheme}://{parts.netloc}{known}"
+        elif not urlsplit(url).path:
             url += "/v1"
     return url
 

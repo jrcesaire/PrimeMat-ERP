@@ -40,6 +40,10 @@ class AIError(Exception):
         self.status_code = status_code
 
 
+class KeyRefusedError(AIError):
+    """Clé refusée : inutile d'essayer un modèle."""
+
+
 def create_client(config: AiConfig) -> "AnthropicClient | OpenAIClient":
     if not config.configured:
         raise AIError(
@@ -70,7 +74,10 @@ def _status_error(code: int, detail: str) -> AIError:
     """Message utile à partir du code HTTP renvoyé par le fournisseur."""
     logger.warning("Erreur API IA %s : %s", code, " ".join(detail.split())[:500])
     if code in (401, 403):
-        return AIError("Clé d'API refusée par le fournisseur d'IA. Vérifiez-la dans les paramètres.")
+        return KeyRefusedError(
+            "Clé d'API refusée par le fournisseur d'IA. Recopiez-la en entier dans "
+            "Paramètres > Assistant IA."
+        )
     if code == 402:
         return AIError("Crédit épuisé chez le fournisseur d'IA.")
     if code == 404:

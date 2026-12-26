@@ -14,7 +14,7 @@ from app.core.dependencies.permissions import require_permission
 from app.core.models.user import User
 from app.modules.ai_assistant.schemas import AiConfigUpdate, AiTestResult
 from app.modules.ai_assistant.services.ai_config import AiConfig, load_ai_config, save_ai_config
-from app.modules.ai_assistant.services.llm import AIError, client_for
+from app.modules.ai_assistant.services.llm import AIError, KeyRefusedError, client_for
 from app.modules.ai_assistant.services.prompts import CHAT_SYSTEM, CHAT_TOOLS
 
 router = APIRouter()
@@ -70,7 +70,7 @@ async def test_settings(session: SessionDep, body: AiConfigUpdate, _: Editor):
         models = await client.models()
     except AIError as exc:
         # Tous les services n'ont pas de liste : le modèle saisi tranchera.
-        if not config.model:
+        if not config.model or isinstance(exc, KeyRefusedError):
             return AiTestResult(ok=False, message=str(exc))
     if not config.model:
         return AiTestResult(
