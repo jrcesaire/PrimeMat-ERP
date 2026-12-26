@@ -199,7 +199,8 @@ class OpenAIClient:
         try:
             data = await self._request("GET", "/models")
         except _Rejected as exc:
-            raise _status_error(exc.status, str(exc)) from exc
+            # Google répond 400, et non 401, à une clé invalide.
+            raise _status_error(401 if exc.status == 400 else exc.status, str(exc)) from exc
         items = data.get("data") if isinstance(data, dict) else None
         # Google préfixe ses modèles (« models/… »), sans l'exiger en retour.
         return sorted(

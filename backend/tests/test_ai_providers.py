@@ -192,6 +192,9 @@ def test_arguments_illisibles():
 def test_liste_des_modeles():
     llm, _ = client(CLOUD, httpx.Response(200, json={"data": [{"id": "models/b"}, {"id": "a"}]}))
     assert asyncio.run(llm.models()) == ["a", "b"]
+    llm, _ = client(CLOUD, httpx.Response(400))
+    with pytest.raises(AIError, match="Clé"):
+        asyncio.run(llm.models())
 
 
 # -------------------------------------- PDF -------------------------------------- #
