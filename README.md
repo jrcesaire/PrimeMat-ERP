@@ -55,6 +55,7 @@ L'application est conçue comme un ensemble de **modules indépendants et démon
 - Finance / Trésorerie (comptes, relevés, rapprochement bancaire)
 - Comptabilité OHADA (plan comptable, journaux, grand livre, balance, clôture d'exercice, amortissements, déclarations de TVA, grand livre auxiliaire, journal d'audit)
 - Reporting / BI
+- Assistant IA (**Ventes → Devis par IA**) : une demande client en texte, photo, PDF, Word ou Excel devient un brouillon de devis, ajustable par conversation. L'IA ne choisit que des produits du catalogue ; prix et totaux restent calculés par l'ERP. Nécessite `ANTHROPIC_API_KEY` dans `backend/.env` et la migration `alembic upgrade head`
 
 ## Démarrage rapide
 

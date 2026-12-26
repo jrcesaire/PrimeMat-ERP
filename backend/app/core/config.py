@@ -151,6 +151,20 @@ class Settings(BaseSettings):
     site_url: str | None = None
 
     # ------------------------------------------------------------------ #
+    # Assistant IA (devis à partir d'un texte, d'une photo ou d'un document)
+    #
+    # Sans clé, l'écran explique que l'assistant n'est pas configuré et le
+    # reste de l'ERP fonctionne normalement. La clé ne quitte jamais le serveur.
+    # ------------------------------------------------------------------ #
+    anthropic_api_key: str | None = None
+    anthropic_base_url: str | None = None
+    ai_model: str = "claude-sonnet-5-6"
+    ai_timeout_seconds: int = 120
+    ai_max_upload_mb: int = 10
+    # Garde-fou de coût : demandes analysées par jour et par entreprise.
+    ai_daily_requests: int = 200
+
+    # ------------------------------------------------------------------ #
     # Storage (S3 / MinIO)
     # ------------------------------------------------------------------ #
     s3_endpoint_url: str | None = None
@@ -190,6 +204,7 @@ class Settings(BaseSettings):
             "reporting",
             "accounting",
             "payroll",
+            "ai_assistant",
         ]
     )
 
@@ -283,6 +298,11 @@ class Settings(BaseSettings):
             and self.wa_phone_number_id
             and self.wa_access_token
         )
+
+    @property
+    def ai_configured(self) -> bool:
+        """L'assistant IA dispose-t-il d'une clé d'API ?"""
+        return bool(self.anthropic_api_key)
 
     @field_validator("environment", mode="before")
     @classmethod
