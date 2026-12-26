@@ -9,12 +9,15 @@ import json
 import httpx
 import pytest
 
+from app.modules.ai_assistant.api import ai_settings
+from app.modules.ai_assistant.services import llm as llm_module
 from app.modules.ai_assistant.services import prompts
 from app.modules.ai_assistant.services.ai_config import AiConfig, clean_url
 from app.modules.ai_assistant.services.llm import (
     AIError,
     OpenAIClient,
     _pdf_parts,
+    chat_models,
     conform,
     create_client,
     parse_json,
@@ -41,6 +44,11 @@ def client(config, *answers):
 
     OpenAIClient._formats.clear()
     return OpenAIClient(config, httpx.MockTransport(handler)), seen
+
+
+@pytest.fixture(autouse=True)
+def _sans_attente(monkeypatch):
+    monkeypatch.setattr(llm_module, "RETRY_SECONDS", 0)
 
 
 def said(content=None, finish="stop", **message):
@@ -135,7 +143,9 @@ def test_conform():
 
 @pytest.mark.parametrize(("answer", "status", "words"), [
     (httpx.Response(401), 502, "Clé"),
-    (httpx.Response(404), 502, "introuvable"),
+    (httpx.Response(404, json=[{"error": {"message": "no longer available"}}]), 502,
+     "no longer available"),
+    (httpx.Response(404, text="404 page not found"), 502, "pas utilisable"),
     (httpx.Response(429), 503, "saturé"),
     (httpx.ReadTimeout("lent"), 504, "trop de temps"),
     (httpx.ConnectError("refus"), 502, "injoignable"),
@@ -144,10 +154,23 @@ def test_conform():
     (said(None, refusal="non"), 422, "refusé"),
 ])
 def test_erreurs_lisibles(answer, status, words):
-    llm, _ = client(CLOUD, answer)
+    llm, _ = client(CLOUD, answer, answer)
     with pytest.raises(AIError) as error:
         extract(llm)
     assert error.value.status_code == status and words in str(error.value)
+
+
+def test_service_sature_un_nouvel_essai():
+    llm, seen = client(CLOUD, httpx.Response(429), said(json.dumps(EXTRACTED)))
+    assert extract(llm) == EXTRACTED and len(seen) == 2
+
+
+def test_essai_distingue_incapable_et_sature():
+    good = said('{"article": "brouettes", "quantite": 35}')
+    for answers, expected in (([good], True), ([httpx.Response(400)] * 3, False),
+                              ([httpx.Response(429)] * 2, None)):
+        llm, _ = client(CLOUD, *answers)
+        assert asyncio.run(ai_settings._reads_photos(llm)) is expected
 
 
 def test_modele_sans_vision():
@@ -187,6 +210,13 @@ def test_arguments_illisibles():
     llm, _ = client(CLOUD, said(None, tool_calls=[call]))
     answer = asyncio.run(llm.turn("c", [{"role": "user", "content": "x"}], prompts.CHAT_TOOLS))
     assert answer.content[0].input == {}
+
+
+def test_modeles_sans_conversation_ecartes():
+    names = ["gemini-3.5-flash-lite", "gemini-embedding-001", "nvidia/nemotron-3.5-embed-8b",
+             "whisper-1", "gpt-5", "nvidia/nemotron-3.5-super-vl-120b-a12b", "gpt-image-1"]
+    assert chat_models(names) == [
+        "gemini-3.5-flash-lite", "gpt-5", "nvidia/nemotron-3.5-super-vl-120b-a12b"]
 
 
 def test_liste_des_modeles():

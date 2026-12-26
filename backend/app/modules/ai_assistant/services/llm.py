@@ -28,6 +28,8 @@ MAX_TOKENS = 16_000
 #: En deçà, une page de PDF est tenue pour un scan : elle est envoyée en image.
 MIN_PAGE_TEXT = 40
 PAGE_IMAGE_SIDE = 1600
+#: Attente avant l'unique nouvel essai d'un service saturé.
+RETRY_SECONDS = 4
 
 
 class AIError(Exception):
@@ -51,20 +53,49 @@ def client_for(config: AiConfig) -> "AnthropicClient | OpenAIClient":
     return (AnthropicClient if config.api_format == "anthropic" else OpenAIClient)(config)
 
 
+def _reason(detail: str) -> str:
+    """Motif donné par le fournisseur, prêt à compléter un message."""
+    try:
+        data = json.loads(detail)
+        data = data[0] if isinstance(data, list) else data
+        error = data.get("error") or data
+        text = error if isinstance(error, str) else error.get("message") or error.get("detail")
+    except (ValueError, AttributeError, IndexError, KeyError):
+        return ""
+    text = " ".join(str(text or "").split())
+    return f" Réponse du fournisseur : « {text[:300]} »" if text else ""
+
+
 def _status_error(code: int, detail: str) -> AIError:
     """Message utile à partir du code HTTP renvoyé par le fournisseur."""
-    logger.warning("Erreur API IA %s : %s", code, detail[:500])
+    logger.warning("Erreur API IA %s : %s", code, " ".join(detail.split())[:500])
     if code in (401, 403):
         return AIError("Clé d'API refusée par le fournisseur d'IA. Vérifiez-la dans les paramètres.")
     if code == 402:
         return AIError("Crédit épuisé chez le fournisseur d'IA.")
     if code == 404:
-        return AIError("Modèle ou adresse introuvable chez le fournisseur d'IA.")
+        return AIError(
+            "Ce modèle n'est pas utilisable chez le fournisseur d'IA. Choisissez-en un autre dans "
+            "Paramètres > Assistant IA." + _reason(detail)
+        )
     if code == 413:
         return AIError("Document trop volumineux pour ce fournisseur d'IA.", 422)
     if code in (429, 503, 529):
         return AIError("Service IA saturé ou quota atteint. Réessayez dans une minute.", 503)
-    return AIError("L'IA n'a pas pu traiter cette demande.")
+    return AIError("L'IA n'a pas pu traiter cette demande." + _reason(detail))
+
+
+#: Modèles listés par les fournisseurs mais incapables de converser.
+_NOT_CHAT = re.compile(
+    r"embed|rerank|bge-|nvclip|whisper|tts|transcri|translate|speech|audio|voice|realtime|"
+    r"imagen|image-|-image|dall-e|sora|veo|video|lyria|moderation|guard|safety|topic-control|"
+    r"gliner|pii|calibration|starcoder|babbage|davinci|aqa|ocr", re.IGNORECASE,
+)
+
+
+def chat_models(names: list[str]) -> list[str]:
+    """Modèles proposés au choix : ceux dont le nom n'annonce pas un autre usage."""
+    return sorted(name for name in names if not _NOT_CHAT.search(name))
 
 
 _TIMEOUT = "L'IA met trop de temps à répondre. Réessayez, ou augmentez le délai dans les paramètres."
@@ -134,7 +165,7 @@ class AnthropicClient:
 
     async def models(self) -> list[str]:
         page = await self._call(self._client.models.list(limit=100))
-        return [model.id for model in page.data]
+        return chat_models([model.id for model in page.data])
 
     async def structured(
         self, system: str, content: list[dict[str, Any]], schema: dict[str, Any]
@@ -203,8 +234,8 @@ class OpenAIClient:
             raise _status_error(401 if exc.status == 400 else exc.status, str(exc)) from exc
         items = data.get("data") if isinstance(data, dict) else None
         # Google préfixe ses modèles (« models/… »), sans l'exiger en retour.
-        return sorted(
-            str(item["id"]).removeprefix("models/") for item in items or [] if item.get("id")
+        return chat_models(
+            [str(item["id"]).removeprefix("models/") for item in items or [] if item.get("id")]
         )
 
     async def structured(
@@ -252,7 +283,7 @@ class OpenAIClient:
                 "Le modèle choisi ne sait peut-être pas lire les images. Collez la demande en "
                 "texte, ou choisissez un modèle capable de lire les images.", 422,
             )
-        raise AIError("L'IA n'a pas pu traiter cette demande.")
+        raise AIError("L'IA n'a pas pu traiter cette demande." + _reason(str(rejected)))
 
     async def turn(
         self, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
@@ -303,9 +334,13 @@ class OpenAIClient:
         limits = httpx.Timeout(self._config.timeout_seconds, connect=10)
         try:
             async with httpx.AsyncClient(timeout=limits, transport=self._transport) as http:
-                response = await http.request(
-                    method, self._config.base_url + path, json=body, headers=headers
-                )
+                for last in (False, True):
+                    response = await http.request(
+                        method, self._config.base_url + path, json=body, headers=headers
+                    )
+                    if last or response.status_code not in (429, 503):
+                        break
+                    await asyncio.sleep(RETRY_SECONDS)
         except httpx.ConnectTimeout as exc:
             raise AIError(self._unreachable()) from exc
         except httpx.TimeoutException as exc:

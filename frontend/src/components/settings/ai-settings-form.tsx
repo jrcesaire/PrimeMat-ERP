@@ -91,13 +91,16 @@ function SettingsCard({ saved }: { saved: AiSettings }) {
 
   const onSave = () =>
     run(async () => {
-      const result = await save.mutateAsync(form);
-      setForm(inputOf(result));
-      return result.configured
-        ? { tone: "success", text: "Réglages enregistrés." }
+      const result = inputOf(await save.mutateAsync(form));
+      setForm(result);
+      // Essai immédiat : un modèle inutilisable se découvre ici, pas sur un devis.
+      const check = await test.mutateAsync(result);
+      setModels(check.models);
+      return check.ok
+        ? { tone: "success", text: `Réglages enregistrés. ${check.message}` }
         : {
             tone: "danger",
-            text: "Réglages enregistrés, mais incomplets : l’assistant reste désactivé.",
+            text: `Réglages enregistrés, mais l’assistant ne fonctionnera pas. ${check.message}`,
           };
     });
 
