@@ -1,8 +1,8 @@
 /**
  * Ouverture d'un formulaire d'ajout, par bouton ou par adresse.
  *
- * `/dashboard/expenses/new` affiche la liste des dépenses avec sa fenêtre
- * d'ajout ouverte : menus, raccourcis et liens directs restent valables. La
+ * `/dashboard/expenses/new` affiche la liste des dépenses avec son formulaire
+ * d'ajout ouvert : menus, raccourcis et liens directs restent valables. Le
  * refermer ramène à l'adresse de la liste.
  */
 "use client";
@@ -22,5 +22,5 @@ export function useNewForm(listPath: string) {
     if (!next && onNewRoute) router.replace(listPath);
   };
 
-  return { open, onOpenChange };
+  return { open, onOpenChange, routed: onNewRoute };
 }

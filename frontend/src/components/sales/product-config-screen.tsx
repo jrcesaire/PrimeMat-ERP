@@ -1,7 +1,7 @@
 /**
- * Configuration d'un produit sur une ligne de devis — fenêtre modale.
+ * Configuration d'un produit sur une ligne de devis — écran.
  *
- * Comme sur la facture : le crayon de la ligne ouvre ce dialogue, qui présente
+ * Comme sur la facture : le crayon de la ligne ouvre cet écran, qui présente
  * les attributs du produit en **choix unique par attribut** (avec une option
  * « … non précisée » par axe), la quantité, et le prix recalculé en direct.
  *
@@ -15,15 +15,8 @@
 
 import { useEffect, useState } from "react";
 
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { FormScreen } from "@/components/ui/form-screen";
 import { NumberInput } from "@/components/ui/number-input";
 import { buildSelection, type AttributeSelection } from "@/components/sales/variant-picker";
 import { useProductAttributes } from "@/hooks/useCatalogue";
@@ -40,7 +33,7 @@ interface Props {
   onConfirm: (selection: AttributeSelection, quantity: number) => void;
 }
 
-export function ProductConfigDialog({
+export function ProductConfigScreen({
   open,
   onClose,
   product,
@@ -53,7 +46,7 @@ export function ProductConfigDialog({
   const [draft, setDraft] = useState<number[]>(valueIds);
   const [qty, setQty] = useState<number>(quantity || 1);
 
-  // Chaque ouverture repart de l'état de la ligne : le dialogue est unique et
+  // Chaque ouverture repart de l'état de la ligne : l'écran est unique et
   // réutilisé d'une ligne à l'autre, il ne doit rien retenir.
   useEffect(() => {
     if (open) {
@@ -83,15 +76,14 @@ export function ProductConfigDialog({
 
 
   return (
-    <Dialog open={open} onOpenChange={(value) => !value && onClose()}>
-      <DialogContent className="max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>Configurez votre produit</DialogTitle>
-          <DialogDescription className="sr-only">
-            Choisissez les attributs et la quantité, puis confirmez.
-          </DialogDescription>
-        </DialogHeader>
-
+    <FormScreen
+      open={open}
+      onOpenChange={(value) => !value && onClose()}
+      title="Configurez votre produit"
+      description="Choisissez les attributs et la quantité, puis confirmez."
+      submitLabel="Confirmer"
+      onSubmit={() => onConfirm(selection, qty)}
+    >
         {/* Produit + prix + quantité */}
         <div className="flex items-start gap-4">
           <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-control border border-line bg-subtle text-micro uppercase tracking-wide text-faint">
@@ -194,20 +186,9 @@ export function ProductConfigDialog({
           </div>
         )}
 
-        <DialogFooter className="flex-wrap items-center justify-between gap-2 sm:justify-between">
-          <div className="flex items-center gap-3">
-            <Button type="button" onClick={() => onConfirm(selection, qty)}>
-              Confirmer
-            </Button>
-            <Button type="button" variant="outline" onClick={onClose}>
-              Annuler
-            </Button>
-          </div>
-          <span className="text-body text-muted">
-            Total : <strong className="text-ink">{formatCurrency(total)}</strong>
-          </span>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        <p className="text-right text-body text-muted">
+          Total : <strong className="text-ink">{formatCurrency(total)}</strong>
+        </p>
+    </FormScreen>
   );
 }

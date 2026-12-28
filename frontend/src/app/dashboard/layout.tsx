@@ -17,6 +17,7 @@ import { usePathname } from "next/navigation";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
 import { MobileNav } from "@/components/layout/mobile-nav";
+import { FormScreenProvider } from "@/components/ui/form-screen";
 import { subscribePosFocus } from "@/lib/pos-focus";
 
 const SIDEBAR_KEY = "erp-sidebar-collapsed";
@@ -27,6 +28,8 @@ const DASHBOARD_HOME = "/dashboard";
  * disponible, sans le plafond de 1212 px réservé aux écrans de module.
  */
 const SETTINGS_PREFIX = "/dashboard/settings";
+/** Éditeur de devis et de commande : le tableau des articles veut la place. */
+const QUOTE_EDITOR = "/dashboard/sales/quotes/new";
 
 export default function DashboardLayout({
   children,
@@ -48,6 +51,7 @@ export default function DashboardLayout({
   // bord aussi : sa colonne de droite (livraisons prévues) a besoin de place.
   const fullWidth =
     route === DASHBOARD_HOME ||
+    route === QUOTE_EDITOR ||
     route === SETTINGS_PREFIX ||
     route.startsWith(`${SETTINGS_PREFIX}/`);
 
@@ -111,7 +115,7 @@ export default function DashboardLayout({
                 fullWidth ? "w-full" : "mx-auto w-full max-w-[1212px]"
               }
             >
-              {children}
+              <FormScreenProvider>{children}</FormScreenProvider>
             </div>
           )}
         </main>

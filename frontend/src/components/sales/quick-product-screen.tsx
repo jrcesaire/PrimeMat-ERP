@@ -7,7 +7,7 @@
  */
 "use client";
 import { Field } from "@/components/ui/field";
-import { FormDialog } from "@/components/ui/form-dialog";
+import { FormScreen } from "@/components/ui/form-screen";
 import { NumberInput } from "@/components/ui/number-input";
 
 import { useState } from "react";
@@ -21,7 +21,7 @@ interface Props {
   onCreated: (p: Product) => void;
 }
 
-export function QuickProductDialog({ initialName, onClose, onCreated }: Props) {
+export function QuickProductScreen({ initialName, onClose, onCreated }: Props) {
   const createProduct = useCreateProduct();
   const [name, setName] = useState(initialName);
   const [price, setPrice] = useState("");
@@ -50,7 +50,7 @@ export function QuickProductDialog({ initialName, onClose, onCreated }: Props) {
   };
 
   return (
-    <FormDialog
+    <FormScreen
       open
       onOpenChange={(open) => !open && onClose()}
       title="Ajout rapide de produit"
@@ -77,6 +77,6 @@ export function QuickProductDialog({ initialName, onClose, onCreated }: Props) {
           />
         )}
       </Field>
-    </FormDialog>
+    </FormScreen>
   );
 }

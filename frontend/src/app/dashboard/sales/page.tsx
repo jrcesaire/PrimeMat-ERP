@@ -2,7 +2,7 @@
  * Page Ventes — liste des devis et commandes client.
  */
 "use client";
-import { FormDialog } from "@/components/ui/form-dialog";
+import { FormScreen } from "@/components/ui/form-screen";
 import { NumberInput } from "@/components/ui/number-input";
 import { RowsSkeleton } from "@/components/ui/skeleton";
 
@@ -31,7 +31,7 @@ import {
 import { Card } from "@/components/ui/card";
 import { RowActions } from "@/components/shared/row-actions";
 import { Button } from "@/components/ui/button";
-import { ImportDialog } from "@/components/shared/import-dialog";
+import { ImportScreen } from "@/components/shared/import-screen";
 import { ExportButton } from "@/components/shared/export-button";
 import {
   useConfirm,
@@ -85,10 +85,6 @@ export default function SalesPage() {
   const pathname = usePathname();
   const [tab, setTab] = useState<SalesTab>(tabFromPath(pathname));
   const [importOpen, setImportOpen] = useState(false);
-  // Derrière une commande ouverte (/quotes/new?orderId=), la liste des commandes.
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).has("orderId")) setTab("orders");
-  }, []);
   const confirmQuote = useConfirmQuote();
   const confirmOrder = useConfirmOrder();
   const deleteQuote = useDeleteQuote();
@@ -126,7 +122,6 @@ export default function SalesPage() {
       value: p.value,
       post: false,
     });
-    setInvoiceFor(null);
     router.push(`/dashboard/invoicing/${inv.id}`);
   };
 
@@ -411,7 +406,7 @@ export default function SalesPage() {
         </div>
       </div>
 
-      <ImportDialog
+      <ImportScreen
         open={importOpen}
         onClose={() => setImportOpen(false)}
         endpoint="/sales/orders/import"
@@ -937,23 +932,24 @@ export default function SalesPage() {
         </Card>
       )}
 
-      {/* Dialogue « Créer une facture » (façon Odoo) */}
+      {/* Écran « Créer une facture » (façon Odoo) */}
       {invoiceFor && (
-        <CreateInvoiceDialog
+        <CreateInvoiceScreen
           order={invoiceFor}
           remaining={remainingFor(invoiceFor)}
           existing={existingInvoices}
           onClose={() => setInvoiceFor(null)}
           onCreate={handleCreateInvoice}
-          pending={createInvoice.isPending}
+          // Occupé jusqu'à l'ouverture de la facture : pas de second envoi.
+          pending={createInvoice.isPending || createInvoice.isSuccess}
         />
       )}
     </div>
   );
 }
 
-/** Dialogue « Créer une facture » façon Odoo : totale, acompte % ou acompte fixe. */
-function CreateInvoiceDialog({
+/** Écran « Créer une facture » façon Odoo : totale, acompte % ou acompte fixe. */
+function CreateInvoiceScreen({
   order,
   remaining,
   existing,
@@ -1008,7 +1004,7 @@ function CreateInvoiceDialog({
   };
 
   return (
-    <FormDialog
+    <FormScreen
       open
       onOpenChange={(open) => !open && onClose()}
       title={`Créer facture — ${order.reference}`}
@@ -1092,7 +1088,7 @@ function CreateInvoiceDialog({
           </div>
         )}
 
-    </FormDialog>
+    </FormScreen>
   );
 }
 

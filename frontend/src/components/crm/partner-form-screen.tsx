@@ -1,7 +1,7 @@
 /**
- * Fenêtre « Ajouter un tiers » — fournisseur, compte client ou autre tiers.
+ * Écran « Ajouter un tiers » — fournisseur, compte client ou autre tiers.
  *
- * La même fenêtre sert aux Contacts et aux Achats, en création comme en
+ * Le même formulaire sert aux Contacts et aux Achats, en création comme en
  * modification.
  */
 "use client";
@@ -13,7 +13,7 @@ import { AuxiliaryAccountField } from "@/components/crm/auxiliary-account-field"
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
 import { Field } from "@/components/ui/field";
-import { FormDialog } from "@/components/ui/form-dialog";
+import { FormScreen } from "@/components/ui/form-screen";
 import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
 import { usePermission } from "@/hooks/useAuth";
@@ -43,7 +43,9 @@ import { cn } from "@/lib/utils";
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Fiche à modifier ; absente, la fenêtre crée un tiers. */
+  /** Ouvert par son adresse (`/contacts/new`) plutôt que par un bouton. */
+  routed?: boolean;
+  /** Fiche à modifier ; absente, le formulaire crée un tiers. */
   partner?: Partner | Supplier | null;
   /** Nature proposée à l'ouverture. */
   defaultKind?: PartnerKind;
@@ -52,9 +54,10 @@ interface Props {
   onSaved?: (partner: Partner | Supplier) => void;
 }
 
-export function PartnerFormDialog({
+export function PartnerFormScreen({
   open,
   onOpenChange,
+  routed = false,
   partner = null,
   defaultKind = "client",
   fromPurchases = false,
@@ -148,9 +151,10 @@ export function PartnerFormDialog({
   };
 
   return (
-    <FormDialog
+    <FormScreen
       open={open}
       onOpenChange={onOpenChange}
+      routed={routed}
       title={
         isEdit
           ? `Modifier « ${partner.name} »`
@@ -366,6 +370,6 @@ export function PartnerFormDialog({
           onChange={(otherAccount) => set({ otherAccount })}
         />
       )}
-    </FormDialog>
+    </FormScreen>
   );
 }

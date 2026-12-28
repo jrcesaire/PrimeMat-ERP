@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatCurrency } from "@/lib/utils";
 import type { Product } from "@/lib/types";
-import { QuickProductDialog } from "./quick-product-dialog";
+import { QuickProductScreen } from "./quick-product-screen";
 
 interface Props {
   /** Identifiant du produit sélectionné (``null`` = aucune sélection). */
@@ -322,7 +322,7 @@ export function ProductPicker({
         )}
 
       {quickOpen && (
-        <QuickProductDialog
+        <QuickProductScreen
           initialName={query.trim()}
           onClose={() => setQuickOpen(false)}
           onCreated={(p) => {

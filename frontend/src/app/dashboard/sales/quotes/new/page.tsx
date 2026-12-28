@@ -1,6 +1,5 @@
 /**
- * Devis / Commande — formulaire façon Odoo, dans une fenêtre au-dessus de la
- * liste des ventes.
+ * Devis / Commande — formulaire façon Odoo, sur toute la largeur de l'écran.
  *
  * - Barre d'actions contextuelle + barre de statut en chevrons
  * - Champs en 2 colonnes (client/adresses | dates/conditions)
@@ -12,9 +11,7 @@
 import { findSocleRow } from "@/lib/socle";
 import { NumberInput } from "@/components/ui/number-input";
 import { confirmCancelQuoteOptions, useConfirm } from "@/components/ui/confirm";
-import { FormDialog } from "@/components/ui/form-dialog";
-
-import SalesPage from "../../page";
+import { FormPage } from "@/components/ui/form-screen";
 
 import { Suspense, Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -37,6 +34,8 @@ import {
   Save,
   Truck,
 } from "lucide-react";
+import { Notice } from "@/components/ui/notice";
+import { useLeaveGuard } from "@/lib/leave-guard";
 import { DocumentHistoryPanel } from "@/components/documents/document-history";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -64,16 +63,16 @@ import {
 } from "@/hooks/useOperations";
 import { useCurrentUser, usePermission } from "@/hooks/useAuth";
 import { useCreateOrderFromQuote, useQuotePurchaseOrder } from "@/hooks/usePurchases";
-import { PurchaseOrderPdfDialog } from "@/components/purchases/purchase-order-pdf-dialog";
+import { PurchaseOrderPdfScreen } from "@/components/purchases/purchase-order-pdf-screen";
 import { type QuoteShare, useQuoteShare } from "@/hooks/useQuoteShare";
 import { useSalespersons } from "@/hooks/useUsers";
 import { ClientAutocomplete } from "@/components/crm/client-autocomplete";
-import { ShareQuoteDialog } from "@/components/documents/share-quote-dialog";
+import { ShareQuoteScreen } from "@/components/documents/share-quote-screen";
 import { ProductPicker } from "@/components/sales/product-picker";
 import { SectionTitleRow, SectionTotalRow } from "@/components/sales/section-rows";
 import type { AttributeSelection } from "@/components/sales/variant-picker";
-import { ProductConfigDialog } from "@/components/sales/product-config-dialog";
-import { ShippingDialog } from "@/components/sales/shipping-dialog";
+import { ProductConfigScreen } from "@/components/sales/product-config-screen";
+import { ShippingScreen } from "@/components/sales/shipping-screen";
 import { printOrder, printQuote } from "@/lib/api/pdf";
 import {
   CreditOverrideDeclined,
@@ -157,12 +156,9 @@ function addOneMonthISO(iso: string): string {
 
 export default function NewQuotePage() {
   return (
-    <>
-      <SalesPage />
-      <Suspense fallback={null}>
-        <NewQuotePageInner />
-      </Suspense>
-    </>
+    <Suspense fallback={null}>
+      <NewQuotePageInner />
+    </Suspense>
   );
 }
 
@@ -271,13 +267,13 @@ function NewQuotePageInner() {
   const [taxPercent, setTaxPercent] = useState(0);
   const [globalDiscount, setGlobalDiscount] = useState(0);
   // Expédition — ajoutée après la remise globale. Deux états : « Incluse »
-  // (port offert, montant forcé à 0) ou un montant forfaitaire saisi dans la
-  // fenêtre ouverte par le bouton de la barre des totaux.
+  // (port offert, montant forcé à 0) ou un montant forfaitaire saisi dans l'écran
+  // ouvert par le bouton de la barre des totaux.
   const [shippingAmount, setShippingAmount] = useState(0);
   const [shippingIncluded, setShippingIncluded] = useState(false);
   const [shippingOpen, setShippingOpen] = useState(false);
   const [lines, setLines] = useState<LineState[]>([emptyLine()]);
-  // Ligne dont la fenêtre « Configurez votre produit » est ouverte.
+  // Ligne dont l'écran « Configurez votre produit » est ouverte.
   const [configKey, setConfigKey] = useState<number | null>(null);
   // Lignes dont le champ de description est déplié.
   const [descOpen, setDescOpen] = useState<Record<number, boolean>>({});
@@ -504,7 +500,7 @@ function NewQuotePageInner() {
   };
 
   /**
-   * Confirmation depuis la fenêtre « Configurez votre produit » : valeurs des
+   * Confirmation depuis l'écran « Configurez votre produit » : valeurs des
    * attributs, libellé, quantité et prix recalculé (base + écarts). Le serveur
    * refait le calcul — il peut poser un prix absolu sur la combinaison — d'où
    * `variant_id` remis à nul : la combinaison sera résolue côté serveur.
@@ -530,7 +526,7 @@ function NewQuotePageInner() {
     setConfigKey(null);
   };
 
-  // Ligne et produit actuellement configurés dans la fenêtre modale.
+  // Ligne et produit en cours de configuration.
   const configLine = configKey === null ? null : lines.find((l) => l.key === configKey) ?? null;
   const configProduct = configLine ? productOf(configLine) : null;
 
@@ -855,17 +851,21 @@ function NewQuotePageInner() {
     }
   };
 
+  const unsaved = isDirty && !locked;
+  const askToLeave = async () => {
+    const { confirmed } = await confirm({
+      title: "Quitter sans enregistrer ?",
+      description: "Les dernières modifications de ce document seront perdues.",
+      confirmLabel: "Quitter sans enregistrer",
+      cancelLabel: "Continuer la saisie",
+      tone: "warning",
+    });
+    return confirmed;
+  };
+  useLeaveGuard(unsaved, askToLeave);
+
   const closeEditor = async () => {
-    if (isDirty && !locked) {
-      const { confirmed } = await confirm({
-        title: "Fermer sans enregistrer ?",
-        description: "Les dernières modifications de ce document seront perdues.",
-        confirmLabel: "Fermer sans enregistrer",
-        cancelLabel: "Continuer la saisie",
-        tone: "warning",
-      });
-      if (!confirmed) return;
-    }
+    if (unsaved && !(await askToLeave())) return;
     router.push(editingOrder ? "/dashboard/sales/orders" : "/dashboard/sales");
   };
 
@@ -891,9 +891,8 @@ function NewQuotePageInner() {
   const currentStep = linkedInvoice ? timelineSteps.length : confirmedDoc ? 2 : 1;
 
   return (
-    <FormDialog
-      open
-      onOpenChange={(open) => !open && void closeEditor()}
+    <FormPage
+      onClose={() => void closeEditor()}
       title={title}
       description={
         entity
@@ -903,7 +902,6 @@ function NewQuotePageInner() {
           : "Choisissez le client, puis les articles."
       }
       size="full"
-      error={error}
     >
       {/* Barre d'actions (façon Odoo) */}
       <div className="flex flex-wrap items-center gap-2">
@@ -956,7 +954,7 @@ function NewQuotePageInner() {
           </Button>
         )}
         {pdfOrder && (
-          <PurchaseOrderPdfDialog order={pdfOrder} onClose={() => setPdfOrder(null)} />
+          <PurchaseOrderPdfScreen order={pdfOrder} onClose={() => setPdfOrder(null)} />
         )}
         {linkedInvoice && (
           <Button
@@ -993,7 +991,7 @@ function NewQuotePageInner() {
           </Button>
         )}
         {existingQuote && shareOpen && (
-          <ShareQuoteDialog
+          <ShareQuoteScreen
             quoteId={existingQuote.id}
             reference={existingQuote.reference}
             amount={existingQuote.amount_total}
@@ -1633,13 +1631,20 @@ function NewQuotePageInner() {
           kind="quote"
           id={existingQuote.id}
           version={quoteReadAt}
-          className="max-h-[32rem] min-[1400px]:sticky min-[1400px]:top-0 min-[1400px]:max-h-[calc(100dvh-18rem)] min-[1400px]:self-start"
+          className="max-h-[32rem] min-[1400px]:sticky min-[1400px]:top-0 min-[1400px]:max-h-[calc(100dvh-14rem)] min-[1400px]:self-start"
         />
       )}
       </div>
 
-      {/* Barre des totaux — collée au bas de la fenêtre pendant le défilement. */}
-      <div className="sticky -bottom-5 z-30 -mx-6 -mb-5 mt-auto">
+      {/* Barre des totaux — collée au bas de l'écran pendant le défilement
+          (décalages : rembourrage de la zone de contenu). L'erreur s'y affiche pour
+          rester visible où que l'on soit dans le document. */}
+      <div className="sticky -bottom-6 z-30 -mx-4 -mb-6 mt-auto lg:-mx-5">
+        {error && (
+          <div className="bg-canvas px-4 pb-3 lg:px-5">
+            <Notice tone="danger">{error}</Notice>
+          </div>
+        )}
         <Card className="rounded-none border-x-0 border-b-0 border-t border-line p-0 shadow-[0_-6px_16px_rgba(15,23,42,0.08)]">
           <div className="mx-auto flex w-full flex-wrap items-center justify-center gap-x-6 gap-y-2 px-6 py-3">
           <div className="text-body">
@@ -1670,8 +1675,8 @@ function NewQuotePageInner() {
               {formatCurrency(taxAmount)}
             </span>
           </div>
-          {/* Expédition : un bouton (au lieu d'un champ à compléter) ouvre la
-              fenêtre « Incluse / Non incluse ». En édition de commande ou sur
+          {/* Expédition : un bouton (au lieu d'un champ à compléter) ouvre le
+              choix « Incluse / Non incluse ». En édition de commande ou sur
               un devis confirmé, les frais restent ceux du devis d'origine. */}
           <Button
             type="button"
@@ -1708,8 +1713,8 @@ function NewQuotePageInner() {
           </div>
         </Card>
       </div>
-      {/* Fenêtre de configuration produit (champ 1 de la ligne) */}
-      <ProductConfigDialog
+      {/* Configuration du produit (champ 1 de la ligne) */}
+      <ProductConfigScreen
         open={configKey !== null}
         onClose={() => setConfigKey(null)}
         product={configProduct}
@@ -1720,8 +1725,8 @@ function NewQuotePageInner() {
           configKey !== null && handleConfigConfirm(configKey, selection, quantity)
         }
       />
-      {/* Fenêtre « Expédition » — ouverte par le bouton de la barre des totaux */}
-      <ShippingDialog
+      {/* Écran « Expédition » — ouverte par le bouton de la barre des totaux */}
+      <ShippingScreen
         open={shippingOpen}
         onClose={() => setShippingOpen(false)}
         included={shippingIncluded}
@@ -1732,6 +1737,6 @@ function NewQuotePageInner() {
           setShippingOpen(false);
         }}
       />
-    </FormDialog>
+    </FormPage>
   );
 }

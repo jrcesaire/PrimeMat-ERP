@@ -62,8 +62,8 @@ import {
   usePostSupplierInvoice,
   usePaySupplierInvoice,
 } from "@/hooks/usePurchases";
-import { PurchaseOrderPdfDialog } from "@/components/purchases/purchase-order-pdf-dialog";
-import { PartnerFormDialog } from "@/components/crm/partner-form-dialog";
+import { PurchaseOrderPdfScreen } from "@/components/purchases/purchase-order-pdf-screen";
+import { PartnerFormScreen } from "@/components/crm/partner-form-screen";
 import { Field } from "@/components/ui/field";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { Input } from "@/components/ui/input";
@@ -1070,7 +1070,7 @@ function OrdersTab() {
         )}
       />
       {pdfOrder && (
-        <PurchaseOrderPdfDialog order={pdfOrder} onClose={() => setPdfOrder(null)} />
+        <PurchaseOrderPdfScreen order={pdfOrder} onClose={() => setPdfOrder(null)} />
       )}
 
       {/* Détail d'un BC (pop-up) */}
@@ -2269,7 +2269,7 @@ function SuppliersTab() {
 
       {error && <Notice tone="danger">{error}</Notice>}
 
-      <PartnerFormDialog
+      <PartnerFormScreen
         open={formOpen}
         onOpenChange={setFormOpen}
         partner={edited}

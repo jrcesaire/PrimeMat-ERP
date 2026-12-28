@@ -13,6 +13,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCurrentUser, useLogout } from "@/hooks/useAuth";
 import { AGENCY_SWITCH_PATH } from "@/lib/agency-selection";
 import { Button } from "@/components/ui/button";
+import { backClosesScreen } from "@/components/ui/form-screen";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,6 +23,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { User, LogOut, Menu, Settings, Bell, ArrowLeft, LayoutGrid, PanelLeftClose, PanelLeftOpen, Store } from "lucide-react";
+import { canLeave } from "@/lib/leave-guard";
 import { currentLocation } from "@/lib/nav-config";
 import { GlobalSearch } from "@/components/layout/global-search";
 import { ThemeSelector } from "@/components/dashboard/ThemeSelector";
@@ -93,8 +95,18 @@ export function Header({
     await logoutMutation.mutateAsync();
   };
 
+  /** Quitte la page, après accord si une saisie n'est pas enregistrée. */
+  const leave = async (navigate: () => void) => {
+    if (await canLeave()) navigate();
+  };
+
   /** Retour à l'écran précédent — repli sur le lanceur si aucun historique. */
   const handleBack = () => {
+    // Un formulaire ouvert à la place de la page : « Retour » le referme.
+    if (backClosesScreen()) return window.history.back();
+    void leave(goBack);
+  };
+  const goBack = () => {
     if (inAppDepth.current === 0) {
       router.push(FALLBACK_ROUTE);
       return;
@@ -149,7 +161,7 @@ export function Header({
             <Button
               variant="ghost"
               size="icon"
-              onClick={() => router.push("/")}
+              onClick={() => void leave(() => router.push("/"))}
               title="Toutes les applications"
               aria-label="Toutes les applications"
             >
@@ -216,17 +228,17 @@ export function Header({
           <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuLabel>Mon compte</DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => router.push("/dashboard/settings")}>
+            <DropdownMenuItem onClick={() => void leave(() => router.push("/dashboard/settings"))}>
               <User className="mr-2 h-4 w-4" />
               Profil
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => router.push("/dashboard/settings")}>
+            <DropdownMenuItem onClick={() => void leave(() => router.push("/dashboard/settings"))}>
               <Settings className="mr-2 h-4 w-4" />
               Paramètres
             </DropdownMenuItem>
             {/* Changement de site : réservé aux comptes multi-établissements. */}
             {canSwitch && (
-              <DropdownMenuItem onClick={() => router.push(AGENCY_SWITCH_PATH)}>
+              <DropdownMenuItem onClick={() => void leave(() => router.push(AGENCY_SWITCH_PATH))}>
                 <Store className="mr-2 h-4 w-4" />
                 Changer d&apos;établissement
               </DropdownMenuItem>

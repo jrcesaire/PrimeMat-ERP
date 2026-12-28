@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { EntityTable, type EntityColumn } from "@/components/ui/entity-table";
 import { ViewSwitcher } from "@/components/ui/view-switcher";
-import { ImportDialog } from "@/components/shared/import-dialog";
+import { ImportScreen } from "@/components/shared/import-screen";
 import { ExportButton } from "@/components/shared/export-button";
 import { RowActions, type RowAction } from "@/components/shared/row-actions";
 import { SocleBadge } from "@/components/shared/socle-badge";
@@ -345,7 +345,7 @@ export default function CataloguePage() {
         </div>
       </div>
 
-      <ImportDialog
+      <ImportScreen
         open={importOpen}
         onClose={() => setImportOpen(false)}
         endpoint="/catalogue/products/import"

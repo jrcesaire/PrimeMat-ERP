@@ -13,6 +13,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
+import { canLeave } from "@/lib/leave-guard";
 import { cn } from "@/lib/utils";
 import { isNavGroup, NAV_ITEMS, type NavChild } from "@/lib/nav-config";
 import { usePermission } from "@/hooks/useAuth";
@@ -96,7 +97,7 @@ export function GlobalSearch({ className }: { className?: string }) {
   const go = (href: string) => {
     setOpen(false);
     setQuery("");
-    router.push(href);
+    void canLeave().then((leave) => leave && router.push(href));
   };
 
   return (
@@ -113,7 +114,10 @@ export function GlobalSearch({ className }: { className?: string }) {
           onFocus={() => setOpen(true)}
           onBlur={() => window.setTimeout(() => setOpen(false), 120)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && results[0]) go(results[0].href);
+            if (e.key !== "Enter" || !results[0]) return;
+            // Sans cela, la même frappe validerait la question posée par `go`.
+            e.preventDefault();
+            go(results[0].href);
           }}
           placeholder="Rechercher…"
           aria-label="Recherche globale"

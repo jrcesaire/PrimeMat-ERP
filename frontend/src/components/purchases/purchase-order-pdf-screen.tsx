@@ -10,7 +10,7 @@
 import { useState } from "react";
 
 import { Field } from "@/components/ui/field";
-import { FormDialog } from "@/components/ui/form-dialog";
+import { FormScreen } from "@/components/ui/form-screen";
 import { Select } from "@/components/ui/select";
 import { useSuppliers } from "@/hooks/usePurchases";
 import { handleApiError } from "@/lib/api/client";
@@ -18,12 +18,12 @@ import { printPurchaseOrder } from "@/lib/api/pdf";
 import type { PurchaseOrder } from "@/lib/types";
 import { formatNumber } from "@/lib/utils";
 
-interface PurchaseOrderPdfDialogProps {
+interface PurchaseOrderPdfScreenProps {
   order: PurchaseOrder;
   onClose: () => void;
 }
 
-export function PurchaseOrderPdfDialog({ order, onClose }: PurchaseOrderPdfDialogProps) {
+export function PurchaseOrderPdfScreen({ order, onClose }: PurchaseOrderPdfScreenProps) {
   const { data: suppliers = [] } = useSuppliers();
   const [excluded, setExcluded] = useState<Set<number>>(new Set());
   const [supplierId, setSupplierId] = useState(String(order.supplier_id ?? ""));
@@ -57,7 +57,7 @@ export function PurchaseOrderPdfDialog({ order, onClose }: PurchaseOrderPdfDialo
   };
 
   return (
-    <FormDialog
+    <FormScreen
       open
       onOpenChange={(open) => !open && onClose()}
       title={`Bon de commande ${order.number}`}
@@ -129,6 +129,6 @@ export function PurchaseOrderPdfDialog({ order, onClose }: PurchaseOrderPdfDialo
           ))}
         </div>
       </fieldset>
-    </FormDialog>
+    </FormScreen>
   );
 }

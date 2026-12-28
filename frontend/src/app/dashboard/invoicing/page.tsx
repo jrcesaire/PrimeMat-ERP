@@ -6,7 +6,7 @@
 import { useNewForm } from "@/hooks/useNewForm";
 import { Select } from "@/components/ui/select";
 import { Field } from "@/components/ui/field";
-import { FormDialog } from "@/components/ui/form-dialog";
+import { FormScreen } from "@/components/ui/form-screen";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Eye, Printer, Trash2, Wallet } from "lucide-react";
@@ -214,9 +214,10 @@ export default function InvoicingPage() {
       </div>
 
       {/* Facturer une commande */}
-      <FormDialog
+      <FormScreen
         open={form.open}
         onOpenChange={form.onOpenChange}
+        routed={form.routed}
         title="Facturer une commande"
         description="Commandes restant à facturer. Le statut est rappelé quand la commande n'est pas encore confirmée."
         error={error}
@@ -258,7 +259,7 @@ export default function InvoicingPage() {
               facturées, annulées, ou issues d&apos;une vente comptoir.
             </p>
           )}
-      </FormDialog>
+      </FormScreen>
 
       {/* Liste des factures — tableau unifié (lot L1) */}
       <Card className="overflow-hidden p-0">

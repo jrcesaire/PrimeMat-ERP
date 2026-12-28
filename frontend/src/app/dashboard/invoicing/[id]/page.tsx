@@ -8,8 +8,8 @@ import { ArrowLeft, Banknote, CheckCircle2, Pencil, Printer, Send, Truck } from 
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { DocumentHistoryPanel } from "@/components/documents/document-history";
-import { PaymentDialog } from "@/components/sales/PaymentDialog";
-import { SendDocumentDialog } from "@/components/documents/send-document-dialog";
+import { PaymentScreen } from "@/components/sales/PaymentScreen";
+import { SendDocumentScreen } from "@/components/documents/send-document-screen";
 import {
   useCloseOrder,
   useDeliveryNotes,
@@ -493,7 +493,7 @@ export default function InvoiceDetailPage() {
       </Card>
 
       {/* Envoi du document (WhatsApp / e-mail, ou téléchargement manuel) */}
-      <SendDocumentDialog
+      <SendDocumentScreen
         open={sendOpen}
         onClose={() => setSendOpen(false)}
         documentId={invoice.id}
@@ -503,8 +503,8 @@ export default function InvoiceDetailPage() {
         email={client?.email}
       />
 
-      {/* Fenêtre d'encaissement (étape 4 : intégral / partiel + journal) */}
-      <PaymentDialog
+      {/* Écran d'encaissement (étape 4 : intégral / partiel + journal) */}
+      <PaymentScreen
         open={payOpen && canPay}
         onClose={() => setPayOpen(false)}
         invoiceId={invoice.id}

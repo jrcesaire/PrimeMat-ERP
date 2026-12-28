@@ -23,7 +23,7 @@ import {
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
-import { FormDialog } from "@/components/ui/form-dialog";
+import { FormScreen } from "@/components/ui/form-screen";
 import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import { Textarea } from "@/components/ui/textarea";
@@ -39,7 +39,7 @@ import { formatPhoneDisplay, normalizePhone } from "@/lib/phone";
 import { publicQuoteUrls, whatsappLink } from "@/lib/quote-share";
 import { formatDate } from "@/lib/utils";
 
-interface ShareQuoteDialogProps {
+interface ShareQuoteScreenProps {
   quoteId: number;
   reference: string;
   amount: number;
@@ -54,13 +54,13 @@ function canSharePdf(): boolean {
   });
 }
 
-export function ShareQuoteDialog({ quoteId, reference, amount, onClose }: ShareQuoteDialogProps) {
+export function ShareQuoteScreen({ quoteId, reference, amount, onClose }: ShareQuoteScreenProps) {
   const confirm = useConfirm();
   const { mutate: createLink, ...creation } = useCreateQuoteShare();
   const revoke = useRevokeQuoteShare();
   const [share, setShare] = useState<QuoteShare | null>(null);
 
-  // Ouvrir la fenêtre crée le lien, ou prolonge celui déjà envoyé.
+  // Ouvrir l'écran crée le lien, ou prolonge celui déjà envoyé.
   const requested = useRef(false);
   useEffect(() => {
     if (requested.current) return;
@@ -84,7 +84,7 @@ export function ShareQuoteDialog({ quoteId, reference, amount, onClose }: ShareQ
 
   const failure = creation.error ?? revoke.error;
   return (
-    <FormDialog
+    <FormScreen
       open
       onOpenChange={(open) => !open && onClose()}
       title={`Partager le devis ${reference}`}
@@ -126,14 +126,14 @@ export function ShareQuoteDialog({ quoteId, reference, amount, onClose }: ShareQ
           </Button>
         )}
       </div>
-    </FormDialog>
+    </FormScreen>
   );
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-2 rounded-control border border-line p-4">
-      <h3 className="text-body font-semibold text-ink">{title}</h3>
+      <h2 className="text-body font-semibold text-ink">{title}</h2>
       {children}
     </section>
   );

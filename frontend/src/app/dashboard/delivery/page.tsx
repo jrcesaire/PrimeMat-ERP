@@ -5,7 +5,7 @@
 import { useNewForm } from "@/hooks/useNewForm";
 import { Select } from "@/components/ui/select";
 import { Field } from "@/components/ui/field";
-import { FormDialog } from "@/components/ui/form-dialog";
+import { FormScreen } from "@/components/ui/form-screen";
 import { RowsSkeleton } from "@/components/ui/skeleton";
 
 import { useState } from "react";
@@ -173,12 +173,12 @@ export default function DeliveryPage() {
       </div>
 
       {/* Créer depuis commande */}
-      <FormDialog
+      <FormScreen
         open={form.open}
         onOpenChange={form.onOpenChange}
+        routed={form.routed}
         title="Préparer une livraison"
         description="Le bon de livraison reprend les articles de la commande confirmée."
-        size="sm"
         error={error}
         pending={createDelivery.isPending}
         submitLabel="Créer le bon de livraison"
@@ -203,7 +203,7 @@ export default function DeliveryPage() {
         {deliverable.length === 0 && (
           <p className="text-small text-muted">Aucune commande en attente de livraison.</p>
         )}
-      </FormDialog>
+      </FormScreen>
 
       {/* Liste */}
       <Card className="overflow-x-auto p-0">

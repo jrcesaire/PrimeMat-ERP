@@ -7,7 +7,7 @@
  * rien et se contente de rendre la file exploitable :
  *
  * - trier et rechercher (client : la file reste courte, une page suffit) ;
- * - relancer sur WhatsApp / e-mail via le dialogue de diffusion de L3 ;
+ * - relancer sur WhatsApp / e-mail via l'écran de diffusion de L3 ;
  * - marquer une relance faite hors ERP (« appelé, il paie vendredi »).
  */
 "use client";
@@ -16,7 +16,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, FileText, MessageCircle } from "lucide-react";
 
-import { SendDocumentDialog } from "@/components/documents/send-document-dialog";
+import { SendDocumentScreen } from "@/components/documents/send-document-screen";
 import { RowActions } from "@/components/shared/row-actions";
 import { Card } from "@/components/ui/card";
 import { EntityTable, type EntityColumn } from "@/components/ui/entity-table";
@@ -262,7 +262,7 @@ export default function DunningPage() {
       />
 
       {sendTarget && (
-        <SendDocumentDialog
+        <SendDocumentScreen
           open
           onClose={() => setSendTarget(null)}
           documentId={sendTarget.invoice_id}

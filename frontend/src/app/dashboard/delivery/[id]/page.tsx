@@ -8,15 +8,7 @@ import { ArrowLeft, Printer, RotateCcw } from "lucide-react";
 import { NumberInput } from "@/components/ui/number-input";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { FormScreen } from "@/components/ui/form-screen";
 import {
   useDeliveryNote,
   useUpdateDeliveryStatus,
@@ -58,6 +50,7 @@ export default function DeliveryDetailPage({
   const deleteDelivery = useDeleteDelivery();
   const returnDelivery = useReturnDelivery();
   const [returnOpen, setReturnOpen] = useState(false);
+  const [returnError, setReturnError] = useState<string | null>(null);
   const [returnReason, setReturnReason] = useState("");
   const [returnQuantities, setReturnQuantities] = useState<
     Record<number, string>
@@ -105,6 +98,7 @@ export default function DeliveryDetailPage({
   };
 
   const handleReturn = async () => {
+    setReturnError(null);
     const lines = Object.entries(returnQuantities)
       .map(([lineId, value]) => ({
         line_id: Number(lineId),
@@ -112,7 +106,7 @@ export default function DeliveryDetailPage({
       }))
       .filter((line) => Number.isFinite(line.quantity) && line.quantity > 0);
     if (lines.length === 0) {
-      alert("Indiquez au moins une quantité à retourner.");
+      setReturnError("Indiquez au moins une quantité à retourner.");
       return;
     }
     try {
@@ -123,7 +117,7 @@ export default function DeliveryDetailPage({
     } catch (err: unknown) {
       const detail = (err as { response?: { data?: { detail?: string } } })
         ?.response?.data?.detail;
-      alert(
+      setReturnError(
         typeof detail === "string"
           ? detail
           : "Erreur lors du retour de marchandise",
@@ -131,7 +125,7 @@ export default function DeliveryDetailPage({
     }
   };
 
-  const openReturnDialog = () => {
+  const openReturn = () => {
     const quantities: Record<number, string> = {};
     for (const line of d?.lines ?? []) {
       const remaining =
@@ -141,6 +135,7 @@ export default function DeliveryDetailPage({
       }
     }
     setReturnQuantities(quantities);
+    setReturnError(null);
     setReturnOpen(true);
   };
 
@@ -189,7 +184,7 @@ export default function DeliveryDetailPage({
               <Button
                 variant="outline"
                 className="text-warning hover:bg-warning-soft"
-                onClick={openReturnDialog}
+                onClick={openReturn}
               >
                 <RotateCcw className="mr-2 h-4 w-4" /> Retourner la marchandise
               </Button>
@@ -337,23 +332,25 @@ export default function DeliveryDetailPage({
         </Card>
       )}
 
-      <Dialog open={returnOpen} onOpenChange={setReturnOpen}>
-        <DialogContent className="sm:max-w-[560px]">
-          <DialogHeader>
-            <DialogTitle>Retourner la marchandise</DialogTitle>
-            <DialogDescription>
-              Indiquez les quantités reprises. Le stock est réintégré dans ses
-              entrepôts d&apos;origine et un avoir client est généré lorsque la
-              facture est rattachable.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="max-h-56 overflow-auto rounded-control border border-line">
+      <FormScreen
+        open={returnOpen}
+        onOpenChange={setReturnOpen}
+        title="Retourner la marchandise"
+        description="Indiquez les quantités reprises. Le stock est réintégré dans ses entrepôts d'origine et un avoir client est généré lorsque la facture est rattachable."
+        size="lg"
+        error={returnError}
+        pending={returnDelivery.isPending}
+        submitLabel="Confirmer le retour"
+        // Une quantité validée au clavier ne doit pas engager le stock.
+        submitOnEnter={false}
+        onSubmit={handleReturn}
+      >
+          <div className="overflow-x-auto rounded-control border border-line">
             <table className="w-full text-body">
               <thead>
                 <tr className="border-b border-line text-left text-micro uppercase tracking-[0.06em] text-muted">
                   <th className="px-3 py-2">Produit</th>
                   <th className="px-3 py-2 text-right">Livré</th>
-                  <th className="px-3 py-2 text-right">Déjà retourné</th>
                   <th className="px-3 py-2 text-right">À retourner</th>
                 </tr>
               </thead>
@@ -370,11 +367,13 @@ export default function DeliveryDetailPage({
                       </td>
                       <td className="px-3 py-2 text-right text-muted">
                         {line.quantity}
+                        {Number(line.quantity_returned ?? 0) > 0 && (
+                          <span className="block text-small">
+                            dont {line.quantity_returned} déjà retourné(s)
+                          </span>
+                        )}
                       </td>
-                      <td className="px-3 py-2 text-right text-muted">
-                        {line.quantity_returned ?? 0}
-                      </td>
-                      <td className="px-3 py-2 text-right">
+                      <td className="flex justify-end px-3 py-2">
                         <NumberInput aria-label="Quantité retournée"
                           className="w-24 rounded-control border border-line px-2 py-1 text-right text-body"
                           min="0"
@@ -395,7 +394,7 @@ export default function DeliveryDetailPage({
               </tbody>
             </table>
           </div>
-          <label className="space-y-1 text-body">
+          <label className="block space-y-1 text-body">
             <span className="text-small text-muted">Motif (facultatif)</span>
             <textarea
               value={returnReason}
@@ -406,20 +405,7 @@ export default function DeliveryDetailPage({
               placeholder="Client absent, marchandise refusée, erreur de préparation…"
             />
           </label>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline">Annuler</Button>
-            </DialogClose>
-            <Button
-              onClick={handleReturn}
-              disabled={returnDelivery.isPending}
-              className="text-warning hover:bg-warning-soft"
-            >
-              {returnDelivery.isPending ? "Retour…" : "Confirmer le retour"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      </FormScreen>
     </div>
   );
 }

@@ -10,7 +10,7 @@
  */
 "use client";
 
-import { FormDialog } from "@/components/ui/form-dialog";
+import { FormScreen } from "@/components/ui/form-screen";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, UserPlus, PencilLine } from "lucide-react";
 import { AuxiliaryAccountField } from "@/components/crm/auxiliary-account-field";
@@ -274,7 +274,7 @@ export function ClientAutocomplete({
         </div>
       )}
 
-      <FormDialog
+      <FormScreen
         open={editing !== null}
         onOpenChange={(open) => !open && setEditing(null)}
         title="Compléter le contact"
@@ -313,7 +313,7 @@ export function ClientAutocomplete({
                 onChange={(account) => setForm({ ...form, account })}
               />
             </div>
-      </FormDialog>
+      </FormScreen>
     </div>
   );
 }

@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { formatCurrency } from "@/lib/utils";
 import type { Product } from "@/lib/types";
-import { QuickProductDialog } from "./quick-product-dialog";
+import { QuickProductScreen } from "./quick-product-screen";
 
 interface Props {
   onAdd: (product: Product) => void;
@@ -140,7 +140,7 @@ export function ProductSearchAdd({ onAdd, categoryId }: Props) {
         </div>
       )}
       {quickOpen && (
-        <QuickProductDialog
+        <QuickProductScreen
           initialName={query.trim()}
           onClose={() => setQuickOpen(false)}
           onCreated={(p) => {

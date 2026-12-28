@@ -1,9 +1,9 @@
 /**
- * Dialogue d'envoi d'une facture (lot L3). Les devis ont leur propre fenêtre,
- * avec lien public : `share-quote-dialog.tsx`.
+ * Écran d'envoi d'une facture (lot L3). Les devis ont leur propre écran,
+ * avec lien public : `share-quote-screen.tsx`.
  *
  * Principe : **jamais d'impasse**. Si le canal n'est pas configuré (ou si le
- * client n'a pas de coordonnées valides), le dialogue propose le
+ * client n'a pas de coordonnées valides), l'écran propose le
  * téléchargement du PDF et l'envoi manuel — la configuration se fait dans les
  * paramètres de l'application, pas ici.
  */
@@ -13,14 +13,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Download, Loader2, Mail, MessageCircle, Send } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { FormScreen } from "@/components/ui/form-screen";
 import {
   useNotificationStatus,
   useSendInvoice,
@@ -30,7 +23,7 @@ import {
 import { formatPhoneDisplay, normalizePhone } from "@/lib/phone";
 import { cn } from "@/lib/utils";
 
-interface SendDocumentDialogProps {
+interface SendDocumentScreenProps {
   open: boolean;
   onClose: () => void;
   /** Identifiant du document envoyé. */
@@ -49,7 +42,7 @@ const CHANNELS: { key: DeliveryChannel; label: string; icon: typeof Mail }[] = [
   { key: "email", label: "E-mail", icon: Mail },
 ];
 
-export function SendDocumentDialog({
+export function SendDocumentScreen({
   open,
   onClose,
   documentId,
@@ -57,7 +50,7 @@ export function SendDocumentDialog({
   onDownload,
   phone,
   email,
-}: SendDocumentDialogProps) {
+}: SendDocumentScreenProps) {
   const { data: status, isLoading } = useNotificationStatus();
   const sending = useSendInvoice();
 
@@ -106,15 +99,12 @@ export function SendDocumentDialog({
   const download = () => onDownload();
 
   return (
-    <Dialog open={open} onOpenChange={(value) => !value && onClose()}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Envoyer {reference}</DialogTitle>
-          <DialogDescription>
-            Choisissez le canal. Le PDF est joint automatiquement.
-          </DialogDescription>
-        </DialogHeader>
-
+    <FormScreen
+      open={open}
+      onOpenChange={(value) => !value && onClose()}
+      title={`Envoyer ${reference}`}
+      description="Choisissez le canal. Le PDF est joint automatiquement."
+    >
         {/* Sélecteur de canal */}
         <div className="flex gap-2">
           {CHANNELS.map(({ key, label, icon: Icon }) => (
@@ -217,7 +207,7 @@ export function SendDocumentDialog({
           </div>
         )}
 
-        <DialogFooter className="gap-2">
+        <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">
           <Button variant="outline" size="sm" onClick={download}>
             <Download className="mr-2 h-4 w-4" />
             Télécharger le PDF
@@ -234,9 +224,8 @@ export function SendDocumentDialog({
             )}
             Envoyer
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </div>
+    </FormScreen>
   );
 }
 

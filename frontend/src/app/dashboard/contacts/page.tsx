@@ -1,7 +1,7 @@
 /**
  * Page Contacts — clients, fournisseurs et autres tiers.
  *
- * « Ajouter un tiers » et « Modifier » ouvrent la même fenêtre ; `/contacts/new`
+ * « Ajouter un tiers » et « Modifier » ouvrent le même écran ; `/contacts/new`
  * et `/contacts/new?id=` y mènent directement.
  *
  * Deux lectures complémentaires (lot L1-bis) :
@@ -14,12 +14,12 @@
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Mail, Pencil, Phone, Plus, Trash2, Undo2, Upload, Users } from "lucide-react";
-import { PartnerFormDialog } from "@/components/crm/partner-form-dialog";
+import { PartnerFormScreen } from "@/components/crm/partner-form-screen";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { EntityTable, type EntityColumn } from "@/components/ui/entity-table";
 import { ViewSwitcher } from "@/components/ui/view-switcher";
-import { ImportDialog } from "@/components/shared/import-dialog";
+import { ImportScreen } from "@/components/shared/import-screen";
 import { ExportButton } from "@/components/shared/export-button";
 import { RowActions, type RowAction } from "@/components/shared/row-actions";
 import { SocleBadge } from "@/components/shared/socle-badge";
@@ -324,14 +324,15 @@ export default function ContactsPage() {
         </div>
       </div>
 
-      <PartnerFormDialog
+      <PartnerFormScreen
         open={adding || Boolean(editedId && edited)}
         onOpenChange={(open) => !open && closeForm()}
+        routed={onNewRoute}
         partner={editedId ? edited ?? null : null}
         defaultKind={role === "all" ? "client" : role}
       />
 
-      <ImportDialog
+      <ImportScreen
         open={importOpen}
         onClose={() => setImportOpen(false)}
         endpoint="/crm/partners/import"

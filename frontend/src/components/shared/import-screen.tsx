@@ -1,5 +1,5 @@
 /**
- * Boîte de dialogue d'import Excel / CSV (réutilisable).
+ * Écran d'import Excel / CSV (réutilisable).
  *
  * Choisir un fichier .xlsx / .csv → POST multipart vers l'endpoint
  * d'import → affiche le bilan (créés / mis à jour / erreurs).
@@ -7,7 +7,7 @@
  */
 "use client";
 
-import { FormDialog } from "@/components/ui/form-dialog";
+import { FormScreen } from "@/components/ui/form-screen";
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Download, Loader2, Upload } from "lucide-react";
@@ -24,7 +24,7 @@ export interface ImportResult {
   total?: number;
 }
 
-interface ImportDialogProps {
+interface ImportScreenProps {
   open: boolean;
   onClose: () => void;
   /** Endpoint backend, ex. "/catalogue/products/import" */
@@ -41,7 +41,7 @@ interface ImportDialogProps {
   templateEndpoint?: string;
 }
 
-export function ImportDialog({
+export function ImportScreen({
   open,
   onClose,
   endpoint,
@@ -49,7 +49,7 @@ export function ImportDialog({
   columnsHint,
   invalidateKeys = [],
   templateEndpoint,
-}: ImportDialogProps) {
+}: ImportScreenProps) {
   const queryClient = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -122,7 +122,7 @@ export function ImportDialog({
     : 0;
 
   return (
-    <FormDialog
+    <FormScreen
       open
       onOpenChange={(next) => !next && handleClose()}
       title={title}
@@ -213,6 +213,6 @@ export function ImportDialog({
 
           </>
         )}
-    </FormDialog>
+    </FormScreen>
   );
 }

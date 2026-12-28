@@ -9,7 +9,7 @@ import { Suspense, useState } from "react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { EntityTable } from "@/components/ui/entity-table";
-import { FormDialog } from "@/components/ui/form-dialog";
+import { FormScreen } from "@/components/ui/form-screen";
 import { PageHeader } from "@/components/ui/page-header";
 import { RowsSkeleton } from "@/components/ui/skeleton";
 import { usePermission } from "@/hooks/useAuth";
@@ -162,7 +162,7 @@ function WebRequests() {
       />
 
       {openId && (
-        <RequestDialog
+        <RequestScreen
           key={openId}
           requestId={openId}
           onClose={() => router.replace(PATH, { scroll: false })}
@@ -172,7 +172,7 @@ function WebRequests() {
   );
 }
 
-function RequestDialog({ requestId, onClose }: { requestId: number; onClose: () => void }) {
+function RequestScreen({ requestId, onClose }: { requestId: number; onClose: () => void }) {
   const router = useRouter();
   const can = usePermission();
   const { data: request, error: loadError } = useWebRequest(requestId);
@@ -206,8 +206,9 @@ function RequestDialog({ requestId, onClose }: { requestId: number; onClose: () 
     : [];
 
   return (
-    <FormDialog
+    <FormScreen
       open
+      routed
       onOpenChange={(open) => !open && onClose()}
       title={request ? request.company_name || request.full_name : "Demande du site"}
       description={
@@ -240,7 +241,7 @@ function RequestDialog({ requestId, onClose }: { requestId: number; onClose: () 
           )}
 
           <div>
-            <h3 className="text-body font-semibold text-ink">Produits demandés</h3>
+            <h2 className="text-body font-semibold text-ink">Produits demandés</h2>
             <ul className="mt-2 divide-y divide-line rounded-control border border-line">
               {request.items.map((item, index) => (
                 <li key={index} className="flex items-start justify-between gap-4 px-3 py-2">
@@ -310,6 +311,6 @@ function RequestDialog({ requestId, onClose }: { requestId: number; onClose: () 
           </div>
         </>
       )}
-    </FormDialog>
+    </FormScreen>
   );
 }

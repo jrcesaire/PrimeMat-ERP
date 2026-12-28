@@ -4,10 +4,10 @@
  * Un seul comportement dans tout l'ERP : arrière-plan flouté, titre et boutons
  * toujours visibles, contenu défilant, Entrée pour valider. Un clic à côté ne
  * ferme pas la fenêtre : la saisie serait perdue sans avertissement.
+ *
+ * Le parcours de vente n'emploie pas de fenêtre : voir `form-screen`.
  */
 "use client";
-
-import { useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Notice } from "@/components/ui/notice";
+import { useFormSubmit } from "@/hooks/useFormSubmit";
 import { cn } from "@/lib/utils";
 
 const SIZES = {
@@ -47,10 +48,6 @@ export interface FormDialogProps {
   children: React.ReactNode;
 }
 
-/** Champs où Entrée vaut « Enregistrer » ; les listes et cases gardent la leur. */
-const ENTER_FIELDS =
-  "input:not([type=checkbox]):not([type=radio]):not([type=file]):not([role=combobox])";
-
 export function FormDialog({
   open,
   onOpenChange,
@@ -65,39 +62,12 @@ export function FormDialog({
   submitOnEnter = true,
   children,
 }: FormDialogProps) {
-  const bodyRef = useRef<HTMLDivElement>(null);
-
-  /** Champs obligatoires et formats : la bulle du navigateur désigne le fautif. */
-  const submit = () => {
-    const invalid = bodyRef.current?.querySelector<HTMLInputElement>(
-      "input:invalid, select:invalid, textarea:invalid",
-    );
-    if (invalid) {
-      invalid.reportValidity();
-      return;
-    }
-    void onSubmit?.();
-  };
-
-  const handleKeyDown = (event: React.KeyboardEvent) => {
-    const target = event.target as HTMLElement;
-    if (
-      event.key !== "Enter" ||
-      !onSubmit ||
-      !submitOnEnter ||
-      pending ||
-      submitDisabled ||
-      event.defaultPrevented ||
-      event.nativeEvent.isComposing ||
-      // Une fenêtre ouverte par-dessus remonte ses événements jusqu'ici.
-      !bodyRef.current?.contains(target) ||
-      !target.matches(ENTER_FIELDS)
-    ) {
-      return;
-    }
-    event.preventDefault();
-    submit();
-  };
+  const { bodyRef, submit, handleKeyDown } = useFormSubmit({
+    onSubmit,
+    pending,
+    submitDisabled,
+    submitOnEnter,
+  });
 
   return (
     <Dialog open={open} onOpenChange={(next) => (next || !pending) && onOpenChange(next)}>

@@ -1,5 +1,5 @@
 /**
- * PaymentDialog — fenêtre d'encaissement d'une facture
+ * PaymentScreen — écran d'encaissement d'une facture
  * (étape 4 du parcours de vente).
  *
  * Choix intégral / partiel (boutons radio), date, montant, méthode
@@ -8,7 +8,7 @@
  * (téléchargement nommé + aperçu) via printReceipt().
  */
 "use client";
-import { FormDialog } from "@/components/ui/form-dialog";
+import { FormScreen } from "@/components/ui/form-screen";
 import { NumberInput } from "@/components/ui/number-input";
 
 import { useEffect, useMemo, useState } from "react";
@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { useCreatePayment, useJournals } from "@/hooks/useOperations";
 import { printReceipt } from "@/lib/api/pdf";
 
-interface PaymentDialogProps {
+interface PaymentScreenProps {
   open: boolean;
   onClose: () => void;
   invoiceId: number;
@@ -53,17 +53,17 @@ function suggestedJournalCode(
   return [...codes][0] ?? "";
 }
 
-export function PaymentDialog(props: PaymentDialogProps) {
-  return <PaymentDialogBody {...props} />;
+export function PaymentScreen(props: PaymentScreenProps) {
+  return <PaymentScreenBody {...props} />;
 }
-function PaymentDialogBody({
+function PaymentScreenBody({
   open,
   onClose,
   invoiceId,
   partnerId,
   remaining,
   currency,
-}: PaymentDialogProps) {
+}: PaymentScreenProps) {
   const createPayment = useCreatePayment();
   const { data: journals = [] } = useJournals();
   const [mode, setMode] = useState<"full" | "partial">("full");
@@ -139,7 +139,7 @@ function PaymentDialogBody({
   };
 
   return (
-    <FormDialog
+    <FormScreen
       open={open}
       onOpenChange={(next) => !next && onClose()}
       title="Enregistrer un paiement"
@@ -166,7 +166,7 @@ function PaymentDialogBody({
         onJournalChange={setJournalCode}
         journals={journals}
       />
-    </FormDialog>
+    </FormScreen>
   );
 }
 

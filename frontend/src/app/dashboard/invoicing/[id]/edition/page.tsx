@@ -21,7 +21,7 @@ import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
 import { ClientAutocomplete } from "@/components/crm/client-autocomplete";
 import { ProductPicker } from "@/components/sales/product-picker";
-import { ProductConfigDialog } from "@/components/sales/product-config-dialog";
+import { ProductConfigScreen } from "@/components/sales/product-config-screen";
 import { CutsEditor, type LineState } from "@/components/sales/line-editors";
 import { SectionTitleRow, SectionTotalRow } from "@/components/sales/section-rows";
 import type { AttributeSelection } from "@/components/sales/variant-picker";
@@ -724,7 +724,7 @@ export default function InvoiceEditPage() {
         </div>
       </Card>
 
-      <ProductConfigDialog
+      <ProductConfigScreen
         open={configKey !== null}
         onClose={() => setConfigKey(null)}
         product={

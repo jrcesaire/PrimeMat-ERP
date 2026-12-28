@@ -6,7 +6,7 @@ import { findSocleRow } from "@/lib/socle";
 import { useNewForm } from "@/hooks/useNewForm";
 import { Select } from "@/components/ui/select";
 import { Field } from "@/components/ui/field";
-import { FormDialog } from "@/components/ui/form-dialog";
+import { FormScreen } from "@/components/ui/form-screen";
 import { NumberInput } from "@/components/ui/number-input";
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -257,9 +257,10 @@ function PaymentsPageInner() {
       </div>
 
       {/* Nouveau paiement */}
-      <FormDialog
+      <FormScreen
         open={form.open}
         onOpenChange={form.onOpenChange}
+        routed={form.routed}
         title="Encaisser un paiement"
         error={error}
         pending={createPayment.isPending}
@@ -315,7 +316,7 @@ function PaymentsPageInner() {
             )}
           </Field>
         </div>
-      </FormDialog>
+      </FormScreen>
 
       {/* Liste — tableau unifié (lot L1) */}
       <Card className="overflow-hidden p-0">

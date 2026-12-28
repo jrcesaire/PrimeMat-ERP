@@ -16,6 +16,9 @@ const DialogTrigger = DialogPrimitive.Trigger;
 const DialogPortal = DialogPrimitive.Portal;
 const DialogClose = DialogPrimitive.Close;
 
+/** Vrai à l'intérieur d'une fenêtre : un formulaire ouvert de là reste une fenêtre. */
+const InDialogContext = React.createContext(false);
+
 const DialogOverlay = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Overlay>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Overlay>
@@ -85,7 +88,7 @@ const DialogContent = React.forwardRef<
           }}
           {...props}
         >
-          {children}
+          <InDialogContext.Provider value={true}>{children}</InDialogContext.Provider>
           {!hideCloseButton && (
             <DialogPrimitive.Close className="absolute right-4 top-4 rounded-sm p-1 text-muted hover:bg-subtle hover:text-ink">
               <X className="h-4 w-4" />
@@ -160,4 +163,5 @@ export {
   DialogPortal,
   DialogTitle,
   DialogTrigger,
+  InDialogContext,
 };
