@@ -7,6 +7,7 @@ import Link from "next/link";
 import { ArrowLeft, Banknote, CheckCircle2, Pencil, Printer, Send, Truck } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { DocumentHistoryPanel } from "@/components/documents/document-history";
 import { PaymentDialog } from "@/components/sales/PaymentDialog";
 import { SendDocumentDialog } from "@/components/documents/send-document-dialog";
 import {
@@ -85,7 +86,7 @@ export default function InvoiceDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const invoiceId = Number(params.id);
-  const { data: invoice, isLoading, error } = useInvoice(invoiceId);
+  const { data: invoice, isLoading, error, dataUpdatedAt } = useInvoice(invoiceId);
   const { data: clients = [] } = useClients();
   const postInvoice = usePostInvoice();
   const closeOrder = useCloseOrder();
@@ -245,7 +246,8 @@ export default function InvoiceDetailPage() {
   };
 
   return (
-    <div className="space-y-8">
+    <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
+    <div className="min-w-0 space-y-8">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <button onClick={() => router.back()} className="rounded-control p-2 hover:bg-subtle">
@@ -585,6 +587,13 @@ export default function InvoiceDetailPage() {
           </div>
         </Card>
       )}
+    </div>
+      <DocumentHistoryPanel
+        kind="invoice"
+        id={invoice.id}
+        version={dataUpdatedAt}
+        className="max-h-[32rem] xl:sticky xl:top-6 xl:max-h-[calc(100dvh-8rem)] xl:self-start"
+      />
     </div>
   );
 }

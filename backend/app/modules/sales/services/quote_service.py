@@ -20,6 +20,7 @@ from sqlalchemy import Select, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.services import document_history
 from app.core.services.sequence_service import SequenceService
 from app.core.tenant import get_current_agency
 from app.shared.events import event_bus
@@ -358,8 +359,13 @@ class QuoteService:
         quote.metadata_json = meta
 
     async def create_quote(
-        self, data: QuoteCreate, current_user: Any | None = None
+        self,
+        data: QuoteCreate,
+        current_user: Any | None = None,
+        *,
+        origin: str | None = None,
     ) -> Quote:
+        """Crée un devis. ``origin`` : ``ai`` ou ``site`` (historique)."""
         reference = await self.sequences.next_value("quote", "DEV")
         quote_date = data.quote_date or date.today()
         valid_until = data.valid_until
@@ -407,7 +413,11 @@ class QuoteService:
         for line in quote.lines:
             line.company_id = quote.company_id
 
+        quote.created_by = getattr(current_user, "id", None)
         self.session.add(quote)
+        await document_history.record_created(
+            self.session, "quote", quote, origin=origin
+        )
         await self.session.commit()
 
         # Recharge avec lignes + coupes (évite les lazy-loads async non awaités)
@@ -429,7 +439,12 @@ class QuoteService:
         return await self.session.get(Quote, quote_id)
 
     async def update_quote(
-        self, quote_id: int, data: QuoteUpdate, current_user: Any | None = None
+        self,
+        quote_id: int,
+        data: QuoteUpdate,
+        current_user: Any | None = None,
+        *,
+        origin: str | None = None,
     ) -> Quote:
         """Met à jour un devis — autorisé uniquement au statut brouillon.
 
@@ -443,6 +458,7 @@ class QuoteService:
             raise ValueError(
                 "Seul un devis au statut « brouillon » peut être modifié."
             )
+        before = await document_history.snapshot(self.session, quote)
 
         if data.partner_id is not None:
             quote.partner_id = data.partner_id
@@ -509,6 +525,9 @@ class QuoteService:
                 meta["tax_percent"] = data.tax_percent
                 quote.metadata_json = meta
 
+        await document_history.record_update(
+            self.session, "quote", quote, before, origin=origin
+        )
         await self.session.commit()
 
         result = await self.session.execute(
@@ -591,6 +610,7 @@ class QuoteService:
             raise ValueError("Seul un devis confirmé peut être annulé.")
         await self._undo_confirmation(quote)
         quote.status = "cancelled"
+        await document_history.record(self.session, "quote", quote, "cancelled")
         await self.session.commit()
         await event_bus.emit("sales.quote.cancelled", {"quote_id": quote.id})
         return await self._reload(quote.id)
@@ -607,6 +627,7 @@ class QuoteService:
                 "Seul un devis annulé ou confirmé peut être remis au brouillon."
             )
         quote.status = "draft"
+        await document_history.record(self.session, "quote", quote, "back_to_draft")
         await self.session.commit()
         await event_bus.emit("sales.quote.back_to_draft", {"quote_id": quote.id})
         return await self._reload(quote.id)
@@ -820,6 +841,9 @@ class QuoteService:
         quote.status = "confirmed"
         self.session.add(order)
         await self.session.flush()
+        await document_history.record(
+            self.session, "quote", quote, "confirmed", order=order.reference
+        )
 
         from app.modules.sales.services.order_service import OrderService
 

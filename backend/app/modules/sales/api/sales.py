@@ -3,10 +3,10 @@ Endpoints API du module Ventes — devis et commandes.
 """
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile, status
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, UploadFile, status
+from pydantic import BaseModel, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,6 +23,7 @@ from app.core.models.document_delivery import DocumentDelivery
 from app.core.models.user import User
 from app.core.notifications.dispatcher import DocumentDispatcher
 from app.core.notifications.queue import enqueue_delivery
+from app.core.services import document_history
 from app.modules.crm.models.partner import Partner
 from app.modules.crm.services.credit_service import CreditLimitError
 from app.modules.sales.api.quote_share import public_base_url, quote_path
@@ -857,3 +858,40 @@ async def list_quote_deliveries(
     rows = (await session.execute(statement)).scalars().all()
     return [_quote_delivery_payload(row) for row in rows]
 
+
+class HistoryNote(BaseModel):
+    text: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, min_length=1, max_length=document_history.NOTE_MAX_LENGTH
+        ),
+    ]
+
+
+@router.get("/quotes/{quote_id}/history")
+async def get_quote_history(
+    quote_id: int,
+    session: SessionDep,
+    limit: int = Query(default=200, ge=1, le=2000),
+    _: User = Depends(require_permission("quote", "view")),
+):
+    """Historique du devis : auteurs, dates et modifications."""
+    quote = await QuoteService(session).get_quote(quote_id)
+    if quote is None:
+        raise HTTPException(status_code=404, detail="Devis introuvable")
+    return await document_history.read_history(session, "quote", quote, limit)
+
+
+@router.post("/quotes/{quote_id}/history/notes", status_code=status.HTTP_201_CREATED)
+async def add_quote_note(
+    quote_id: int,
+    body: HistoryNote,
+    session: SessionDep,
+    _: User = Depends(require_permission("quote", "view")),
+):
+    """Ajoute une note interne, jamais visible du client ni modifiable."""
+    quote = await QuoteService(session).get_quote(quote_id)
+    if quote is None:
+        raise HTTPException(status_code=404, detail="Devis introuvable")
+    await document_history.add_note(session, "quote", quote, body.text)
+    return {"ok": True}

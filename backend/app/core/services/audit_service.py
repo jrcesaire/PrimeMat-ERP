@@ -14,8 +14,19 @@ from fastapi import Request
 
 from app.core.models.audit_log import AuditLog
 from app.core.database import AsyncSession
+from app.core.tenant import get_current_actor
 
 logger = logging.getLogger(__name__)
+
+
+def user_label(user: Any | None) -> str | None:
+    """Nom affiché d'un utilisateur (son e-mail si le nom manque)."""
+    if user is None:
+        return None
+    name = " ".join(
+        part.strip() for part in (user.first_name, user.last_name) if part and part.strip()
+    )
+    return (name or user.email or "")[:200] or None
 
 
 class AuditService:
@@ -56,9 +67,16 @@ class AuditService:
             ip_address = request.client.host if request.client else None
             user_agent = request.headers.get("user-agent")
 
+        # Auteur de la requête par défaut ; son nom est figé dans la trace.
+        actor_id, actor_name = get_current_actor()
+        if user_id is None:
+            user_id = actor_id
+        user_name = actor_name if user_id == actor_id else None
+
         entry = AuditLog(
             company_id=company_id,
             user_id=user_id,
+            user_name=user_name,
             action=action,
             entity_type=entity_type,
             entity_id=entity_id,

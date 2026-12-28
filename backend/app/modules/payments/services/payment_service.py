@@ -7,6 +7,7 @@ from datetime import date, datetime
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.services import document_history
 from app.core.services.sequence_service import SequenceService
 from app.modules.invoicing.receivables import AMOUNT_EPSILON
 from app.modules.payments.models.payment import Payment
@@ -216,6 +217,7 @@ class PaymentService:
         self.session.add(payment)
 
         # Met à jour le montant payé de la facture + son statut
+        invoice = None
         if data.invoice_id:
             from app.modules.invoicing.models.invoice import Invoice
 
@@ -230,6 +232,11 @@ class PaymentService:
                     payment.company_id = invoice.company_id
 
         await self.session.flush()
+        if invoice is not None:
+            await document_history.record_settlement(
+                self.session, invoice, "payment_recorded",
+                reference=payment.reference, amount=float(data.amount),
+            )
 
         # Comptabilisation dans la même transaction : un échec annule
         # l'encaissement au lieu de laisser un paiement valide sans écriture.
@@ -376,6 +383,10 @@ class PaymentService:
                         if new_paid <= 0
                         else InvoiceStatus.PARTIALLY_PAID.value
                     )
+                await document_history.record_settlement(
+                    self.session, invoice, "payment_reversed",
+                    reference=payment.reference, amount=float(payment.amount or 0),
+                )
 
         # 3. Statut
         await self._drop_allocation(payment)
@@ -466,6 +477,10 @@ class PaymentService:
                 invoice.status = InvoiceStatus.PARTIALLY_PAID.value
             if invoice.company_id:
                 payment.company_id = invoice.company_id
+            await document_history.record_settlement(
+                self.session, invoice, "payment_recorded",
+                reference=payment.reference, amount=amount,
+            )
 
         from app.core.services.audit_service import AuditService
 

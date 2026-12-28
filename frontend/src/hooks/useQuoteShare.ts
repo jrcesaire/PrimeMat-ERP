@@ -5,6 +5,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { HISTORY_KEY } from "@/hooks/useDocumentHistory";
 import { apiClient } from "@/lib/api/client";
 
 const SHARE_KEY = "quote-share";
@@ -50,8 +51,10 @@ function useShareMutation(method: "post" | "delete") {
       (await apiClient[method](`/sales/quotes/${quoteId}/share`)).data,
     // Une lecture déjà partie rendrait l'état d'avant et arrêterait le suivi.
     onMutate: (quoteId) => queryClient.cancelQueries({ queryKey: [SHARE_KEY, quoteId] }),
-    onSuccess: (share, quoteId) =>
-      queryClient.setQueryData([SHARE_KEY, quoteId], share),
+    onSuccess: (share, quoteId) => {
+      queryClient.setQueryData([SHARE_KEY, quoteId], share);
+      void queryClient.invalidateQueries({ queryKey: [HISTORY_KEY, "quote", quoteId] });
+    },
   });
 }
 

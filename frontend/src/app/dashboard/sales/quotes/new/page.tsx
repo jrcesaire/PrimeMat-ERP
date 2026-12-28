@@ -37,6 +37,7 @@ import {
   Save,
   Truck,
 } from "lucide-react";
+import { DocumentHistoryPanel } from "@/components/documents/document-history";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -89,7 +90,7 @@ import {
   sectionStarts,
 } from "@/lib/document-sections";
 import { lineTotals } from "@/lib/sales-lines";
-import { formatCurrency, formatDate, formatNumber, StatusBadge } from "@/lib/utils";
+import { cn, formatCurrency, formatDate, formatNumber, StatusBadge } from "@/lib/utils";
 import type { Partner, Product, PurchaseOrder } from "@/lib/types";
 import {
   CutsEditor,
@@ -206,7 +207,7 @@ function NewQuotePageInner() {
   const cancelQuote = useCancelQuote();
   const quoteBackToDraft = useQuoteBackToDraft();
   const withCreditOverride = useCreditOverride();
-  const { data: existingQuote } = useQuote(editId ?? 0);
+  const { data: existingQuote, dataUpdatedAt: quoteReadAt } = useQuote(editId ?? 0);
   const { data: existingOrder } = useOrder(editOrderId ?? 0);
   const { data: currentUser } = useCurrentUser();
   const { data: salespersons = [] } = useSalespersons();
@@ -1050,6 +1051,13 @@ function NewQuotePageInner() {
         </div>
       </div>
 
+      <div
+        className={cn(
+          "grid grid-cols-1 gap-5",
+          existingQuote && "xl:grid-cols-[minmax(0,1fr)_22rem]",
+        )}
+      >
+      <div className="min-w-0 space-y-4">
       {justSaved && (
         <div className="rounded-control border border-success/35 bg-success-soft px-4 py-2 text-body text-success">
           {justSaved}
@@ -1618,6 +1626,16 @@ function NewQuotePageInner() {
           </Card>
         )}
       </fieldset>
+      </div>
+      {existingQuote && (
+        <DocumentHistoryPanel
+          kind="quote"
+          id={existingQuote.id}
+          version={quoteReadAt}
+          className="max-h-[32rem] xl:sticky xl:top-0 xl:max-h-[calc(100dvh-18rem)] xl:self-start"
+        />
+      )}
+      </div>
 
       {/* Barre des totaux — collée au bas de la fenêtre pendant le défilement. */}
       <div className="sticky -bottom-5 z-30 -mx-6 -mb-5 mt-auto">

@@ -127,6 +127,7 @@ class WebRequestService:
                 lines=[await self._line(request.company_id, item) for item in request.items],
             ),
             current_user=user,
+            origin="site",
         )
         request.quote_id = quote.id
         request.status = "quoted"

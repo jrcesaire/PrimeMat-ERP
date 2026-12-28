@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.services import document_history
 from app.core.services.sequence_service import SequenceService
 from app.modules.delivery.models.delivery import (
     DeliveryLine,
@@ -936,6 +937,11 @@ class DeliveryService:
                 else InvoiceStatus.PARTIALLY_PAID.value
             )
             credit_note.status = "applied"
+        await document_history.record_settlement(
+            self.session, invoice,
+            "credit_applied" if credit_note.status == "applied" else "credit_issued",
+            reference=credit_note.reference, amount=totals["total"],
+        )
         return credit_note
 
 

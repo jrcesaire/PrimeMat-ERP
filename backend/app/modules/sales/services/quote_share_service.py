@@ -22,8 +22,9 @@ from sqlalchemy.orm import selectinload
 
 from app.core.config import settings
 from app.core.documents.engine import cut_label, line_qty_parts
+from app.core.services import document_history
 from app.core.services.audit_service import AuditService
-from app.core.tenant import set_current_agency, set_current_company
+from app.core.tenant import set_current_actor, set_current_agency, set_current_company
 from app.modules.invoicing.models.invoice import Invoice
 from app.modules.sales.models.order import SalesOrder
 from app.modules.sales.models.quote import Quote, QuoteLine
@@ -116,6 +117,8 @@ class QuoteShareService:
         if any(line.product_id is None for line in quote.lines):
             raise ValueError("Choisissez un article sur chaque ligne avant de partager ce devis.")
         link = await self.link_for(quote.id)
+        # Prolonger un lien déjà ouvert n'est pas un événement de plus.
+        opened = link is None or link.expires_at <= datetime.utcnow()
         if link is None:
             link = QuoteShareLink(
                 quote_id=quote.id, company_id=quote.company_id,
@@ -123,6 +126,8 @@ class QuoteShareService:
             )
             self.session.add(link)
         link.expires_at = datetime.utcnow() + timedelta(days=settings.public_link_ttl_days)
+        if opened:
+            await document_history.record(self.session, "quote", quote, "shared")
         await self.session.commit()
         return link
 
@@ -131,8 +136,12 @@ class QuoteShareService:
         link = await self.link_for(quote_id)
         if link is None:
             return
+        active = link.expires_at > datetime.utcnow()
         link.token = secrets.token_urlsafe(24)
         link.expires_at = datetime.utcnow()
+        quote = await self.session.get(Quote, quote_id)
+        if active and quote is not None:
+            await document_history.record(self.session, "quote", quote, "share_revoked")
         await self.session.commit()
 
     async def pending_acceptances(self) -> list[tuple[QuoteShareLink, Quote]]:
@@ -264,6 +273,7 @@ class QuoteShareService:
             raise QuoteChangedError("Ce devis vient d'être modifié. Relisez-le avant de le valider.")
 
         quote_id = quote.id
+        set_current_actor(None, name[:200])
         await self._record(link, quote, name, content_version, ip)
         try:
             await QuoteService(self.session).confirm_quote(quote_id)

@@ -34,6 +34,12 @@ _current_agency_id: ContextVar[int | None] = ContextVar(
     "current_agency_id", default=None
 )
 
+#: Auteur des actions de la requête : ``(identifiant, nom affiché)``. Le nom est
+#: conservé avec chaque trace, qui reste lisible si le compte est supprimé.
+_current_actor: ContextVar[tuple[int | None, str | None]] = ContextVar(
+    "current_actor", default=(None, None)
+)
+
 # Modèles exclus du filtrage automatique :
 # - Role / Permission : partagés entre entreprises (rôles système, catalogues
 #   de permissions) — les filtrer casserait le RBAC des autres tenants.
@@ -82,7 +88,18 @@ def get_current_agency() -> int | None:
     return _current_agency_id.get()
 
 
+def set_current_actor(user_id: int | None, name: str | None) -> None:
+    """Définit l'auteur des actions (``None`` + nom : client hors ERP)."""
+    _current_actor.set((user_id, name))
+
+
+def get_current_actor() -> tuple[int | None, str | None]:
+    """Auteur courant, ``(None, None)`` pour une tâche du système."""
+    return _current_actor.get()
+
+
 def reset_tenant_context() -> None:
-    """Réinitialise les deux axes (fin de requête, tests, tâches)."""
+    """Réinitialise les axes et l'auteur (fin de requête, tests, tâches)."""
+    _current_actor.set((None, None))
     _current_company_id.set(None)
     _current_agency_id.set(None)

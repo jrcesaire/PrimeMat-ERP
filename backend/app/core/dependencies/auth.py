@@ -173,7 +173,12 @@ async def get_current_user(
     # Établissement actif : revalidé en base (affectation, activation) à chaque
     # requête — un droit retiré prend effet immédiatement.
     from app.core.services.auth_service import AgencyForbidden, AuthService
-    from app.core.tenant import set_current_agency, set_current_company
+    from app.core.services.audit_service import user_label
+    from app.core.tenant import (
+        set_current_actor,
+        set_current_agency,
+        set_current_company,
+    )
 
     agency_id: int | None = None
     try:
@@ -190,6 +195,7 @@ async def get_current_user(
     # établissement (jeton revalidé).
     set_current_company(None if user.is_superuser else user.company_id)
     set_current_agency(agency_id)
+    set_current_actor(user.id, user_label(user))
 
     # Expose le périmètre aux handlers et aux logs.
     request.state.company_id = payload.get("company_id")

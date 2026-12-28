@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, MappedColumn, relationship
 
 from app.core.database import Base
@@ -20,6 +20,9 @@ class AuditLog(Base):
     Chaque entrée est immuable.
     """
 
+    #: Historique d'un document : toutes les entrées d'une même entité.
+    __table_args__ = (Index("ix_audit_logs_entity", "entity_type", "entity_id"),)
+
     id: Mapped[int] = MappedColumn(Integer, primary_key=True, autoincrement=True)
 
     company_id: Mapped[int | None] = MappedColumn(
@@ -28,6 +31,9 @@ class AuditLog(Base):
     user_id: Mapped[int | None] = MappedColumn(
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )
+
+    #: Nom de l'auteur au moment de l'action, conservé si le compte disparaît.
+    user_name: Mapped[str | None] = MappedColumn(String(200), default=None)
 
     # Action et cible
     action: Mapped[str] = MappedColumn(String(100), nullable=False, index=True)

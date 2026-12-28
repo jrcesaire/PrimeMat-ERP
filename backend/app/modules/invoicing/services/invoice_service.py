@@ -9,7 +9,9 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.services import document_history
 from app.core.services.sequence_service import SequenceService
+from app.core.tenant import get_current_actor
 from app.modules.crm.models.partner import Partner
 from app.modules.crm.models.site import Site
 from app.modules.invoicing.models.invoice import (
@@ -651,8 +653,20 @@ class InvoiceService:
                 partial_amount - float(invoice.amount_untaxed), 4
             )
 
+        invoice.created_by = get_current_actor()[0]
         self.session.add(invoice)
-        await self.session.flush()
+        await document_history.record_created(
+            self.session, "invoice", invoice, order=order.reference
+        )
+        if order.quote_id:
+            from app.modules.sales.models.quote import Quote
+
+            quote = await self.session.get(Quote, order.quote_id)
+            if quote is not None:
+                await document_history.record(
+                    self.session, "quote", quote, "invoiced",
+                    invoice=invoice.reference, amount=float(invoice.amount_total or 0),
+                )
 
         if post:
             # Comptabilisation dans la **même transaction** : un échec
@@ -664,6 +678,9 @@ class InvoiceService:
             try:
                 await self._assert_within_order(invoice)
                 await PostingService(self.session).post_invoice(invoice)
+                await document_history.record(
+                    self.session, "invoice", invoice, "posted"
+                )
             except Exception:
                 await self.session.rollback()
                 raise
@@ -834,6 +851,7 @@ class InvoiceService:
                 "Remettez-la en brouillon pour la corriger."
             )
         await self._assert_not_paid(invoice)
+        before = await document_history.snapshot(self.session, invoice)
 
         fields = data.model_fields_set
         if data.partner_id is not None:
@@ -871,6 +889,7 @@ class InvoiceService:
             )
 
         self._recompute_totals(invoice)
+        await document_history.record_update(self.session, "invoice", invoice, before)
         await self.session.commit()
         logger.info("Facture %s modifiée (brouillon)", invoice.reference)
         return await self._reload_invoice(invoice.id)
@@ -895,6 +914,7 @@ class InvoiceService:
             from app.modules.accounting.services.posting_service import PostingService
 
             await PostingService(self.session).post_invoice(invoice)
+            await document_history.record(self.session, "invoice", invoice, "posted")
         except Exception:
             await self.session.rollback()
             raise
@@ -981,6 +1001,7 @@ class InvoiceService:
         await self._assert_not_paid(invoice)
         await self._reverse_posting(invoice)
         invoice.status = InvoiceStatus.DRAFT.value
+        await document_history.record(self.session, "invoice", invoice, "back_to_draft")
         await self.session.commit()
         logger.info("Facture %s remise en brouillon", invoice.reference)
         return await self._reload_invoice(invoice_id)
@@ -1011,6 +1032,7 @@ class InvoiceService:
         # ni de son devis (sinon FK sales_orders.id → IntegrityError 500),
         # et la commande redevient intégralement facturable.
         invoice.order_id = None
+        await document_history.record(self.session, "invoice", invoice, "cancelled")
         await self.session.commit()
         logger.info("Facture %s annulée", invoice.reference)
         return await self._reload_invoice(invoice_id)

@@ -580,6 +580,7 @@ class QuoteRequestService:
                     currency_code=(company.currency_code if company else None) or "XOF",
                 ),
                 self.user,
+                origin="ai",
             )
             request.quote_id = quote.id
         else:
@@ -590,6 +591,7 @@ class QuoteRequestService:
                     tax_percent=float(request.tax_percent or 0),
                 ),
                 self.user,
+                origin="ai",
             )
         request.quote_fingerprint = fingerprint(quote)
         await self.session.commit()

@@ -14,6 +14,7 @@ from app.api.deps import SessionDep
 from app.core.dependencies.auth import get_current_company_id
 from app.core.dependencies.permissions import require_permission
 from app.core.models.user import User
+from app.core.services import document_history
 from app.modules.accounting.models.credit_note import CreditNote
 from app.modules.accounting.schemas import (
     CreditNoteApply,
@@ -274,6 +275,11 @@ async def apply_credit_note(
     invoice.paid_amount = float(invoice.paid_amount or 0) + amount_to_apply
     cn.status = "applied"
     cn.original_invoice_id = invoice.id
+    if cn.type == "customer":
+        await document_history.record_settlement(
+            session, invoice, "credit_applied",
+            reference=cn.reference, amount=amount_to_apply,
+        )
 
     await session.commit()
     await session.refresh(cn)
