@@ -246,8 +246,7 @@ export default function InvoiceDetailPage() {
   };
 
   return (
-    <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
-    <div className="min-w-0 space-y-8">
+    <div className="space-y-8">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <button onClick={() => router.back()} className="rounded-control p-2 hover:bg-subtle">
@@ -375,6 +374,8 @@ export default function InvoiceDetailPage() {
         </div>
       )}
 
+      <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="min-w-0 space-y-8">
       <Card className="grid grid-cols-2 gap-6 p-4 text-body md:grid-cols-3">
         <div>
           <p className="text-small text-muted">Client</p>
@@ -587,13 +588,14 @@ export default function InvoiceDetailPage() {
           </div>
         </Card>
       )}
-    </div>
+      </div>
       <DocumentHistoryPanel
         kind="invoice"
         id={invoice.id}
         version={dataUpdatedAt}
         className="max-h-[32rem] xl:sticky xl:top-6 xl:max-h-[calc(100dvh-8rem)] xl:self-start"
       />
+      </div>
     </div>
   );
 }

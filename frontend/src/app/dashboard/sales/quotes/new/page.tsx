@@ -899,7 +899,7 @@ function NewQuotePageInner() {
         entity
           ? `${editingOrder ? "Commande client" : "Devis client"} · créé le ${new Date(
               entity.created_at,
-            ).toLocaleString("fr-FR")} par ${salespersonLabel}`
+            ).toLocaleString("fr-FR")} · vendeur : ${salespersonLabel}`
           : "Choisissez le client, puis les articles."
       }
       size="full"
@@ -1054,7 +1054,8 @@ function NewQuotePageInner() {
       <div
         className={cn(
           "grid grid-cols-1 gap-5",
-          existingQuote && "xl:grid-cols-[minmax(0,1fr)_22rem]",
+          // En dessous, le tableau des articles a besoin de toute la largeur.
+          existingQuote && "min-[1400px]:grid-cols-[minmax(0,1fr)_22rem]",
         )}
       >
       <div className="min-w-0 space-y-4">
@@ -1632,7 +1633,7 @@ function NewQuotePageInner() {
           kind="quote"
           id={existingQuote.id}
           version={quoteReadAt}
-          className="max-h-[32rem] xl:sticky xl:top-0 xl:max-h-[calc(100dvh-18rem)] xl:self-start"
+          className="max-h-[32rem] min-[1400px]:sticky min-[1400px]:top-0 min-[1400px]:max-h-[calc(100dvh-18rem)] min-[1400px]:self-start"
         />
       )}
       </div>
