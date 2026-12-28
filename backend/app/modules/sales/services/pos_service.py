@@ -104,7 +104,7 @@ class PosService:
             # 1) Commande client (mode pos), sans commit : la vente comptoir
             #    doit être une seule unité de travail.
             order = await self.orders_.create_order(
-                data.to_sales_order_create(partner_id), commit=False
+                data.to_sales_order_create(partner_id), commit=False, origin="pos"
             )
 
             if pos_session is not None:

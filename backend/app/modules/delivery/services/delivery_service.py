@@ -11,6 +11,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.services import document_history
 from app.core.services.sequence_service import SequenceService
+from app.core.tenant import get_current_actor
 from app.modules.delivery.models.delivery import (
     DeliveryLine,
     DeliveryLineCut,
@@ -335,10 +336,29 @@ class DeliveryService:
                 )
             delivery.lines.append(line)
 
-        self.session.add(delivery)
+        await self._record_creation(
+            delivery, order, origin="planned", invoice=invoice.reference
+        )
         await self.session.commit()
         loaded = await self._load_delivery(delivery.id)
         return loaded or delivery
+
+    async def _record_creation(self, delivery: DeliveryNote, order, **data) -> None:  # noqa: ANN001, ANN003
+        """Ajoute le bon et ouvre son historique, dans la même transaction."""
+        delivery.created_by = get_current_actor()[0]
+        self.session.add(delivery)
+        await self.session.flush()
+        expected = delivery.expected_date
+        await document_history.record(
+            self.session, "delivery", delivery, "created",
+            order=order.reference if order is not None else None,
+            expected_date=expected.isoformat() if expected else None,
+            **data,
+        )
+        await document_history.record_on_order(
+            self.session, delivery.order_id, "delivery_created",
+            delivery=delivery.reference,
+        )
 
     async def set_expected_date(
         self,
@@ -438,6 +458,10 @@ class DeliveryService:
                 and delivery.stock_consumed_at is None
             ):
                 await self._consume_stock_if_needed(delivery)
+                if delivery.stock_consumed_at is not None:
+                    await document_history.record(
+                        self.session, "delivery", delivery, "stock_out"
+                    )
                 await self.session.commit()
                 loaded = await self._load_delivery(delivery_id)
                 return loaded or delivery
@@ -449,6 +473,7 @@ class DeliveryService:
                 f"Transition « {current} » → « {status} » impossible "
                 f"(statut attendu : {', '.join(allowed) or 'aucun'})."
             )
+        already_out = delivery.stock_consumed_at is not None
         if status in (DeliveryStatus.DELIVERED.value, DeliveryStatus.COMPLETED.value):
             await self._consume_stock_if_needed(delivery)
             await self._sync_delivered_quantities(delivery)
@@ -459,6 +484,24 @@ class DeliveryService:
             and delivery.delivery_date is None
         ):
             delivery.delivery_date = date.today()
+        await document_history.record(
+            self.session, "delivery", delivery,
+            "confirmed" if status == DeliveryStatus.PENDING.value else status,
+            stock_out=not already_out and delivery.stock_consumed_at is not None,
+        )
+        # Un bon peut être terminé sans être passé par « livré ».
+        done = (DeliveryStatus.DELIVERED.value, DeliveryStatus.COMPLETED.value)
+        if status == DeliveryStatus.CANCELLED.value:
+            order_event = "delivery_cancelled"
+        elif status in done and current not in done:
+            order_event = "delivery_delivered"
+        else:
+            order_event = None
+        if order_event:
+            await document_history.record_on_order(
+                self.session, delivery.order_id, order_event,
+                delivery=delivery.reference,
+            )
         await self.session.commit()
         loaded = await self._load_delivery(delivery_id)
         return loaded or delivery
@@ -620,11 +663,30 @@ class DeliveryService:
                     "returned_at": now.isoformat(),
                     "amount_total": totals["total"],
                     "credit_note_id": credit_note.id if credit_note else None,
+                    "credit_note": credit_note.reference if credit_note else None,
                     "lines": [
                         {"line_id": line.id, "quantity": quantity}
                         for line, quantity in requested
                     ],
+                    "items": [
+                        {
+                            "name": " — ".join(
+                                part for part in (
+                                    line.product.name if line.product else line.description,
+                                    line.variant_name,
+                                ) if part
+                            ) or "Article",
+                            "quantity": quantity,
+                            "unit": line.unit,
+                        }
+                        for line, quantity in requested
+                    ],
                 },
+            )
+            await document_history.record_on_order(
+                self.session, delivery.order_id, "delivery_returned",
+                delivery=delivery.reference,
+                credit_note=credit_note.reference if credit_note else None,
             )
             await self.session.commit()
         except Exception:
@@ -1029,7 +1091,7 @@ class DeliveryService:
         for oline in order.lines:
             delivery.lines.append(self._line_from_order(oline))
 
-        self.session.add(delivery)
+        await self._record_creation(delivery, order)
         await self.session.commit()
 
         # Recharge avec les relations (lazy-load interdit hors session sync)
@@ -1100,6 +1162,10 @@ class DeliveryService:
             user_id=user_id,
             old_values={"status": old_status},
             new_values={"status": DeliveryStatus.DRAFT.value},
+        )
+        await document_history.record_on_order(
+            self.session, delivery.order_id, "delivery_back_to_draft",
+            delivery=delivery.reference,
         )
         await self.session.commit()
         loaded = await self._load_delivery(delivery_id)
@@ -1182,6 +1248,10 @@ class DeliveryService:
                 "order_id": delivery.order_id,
                 "partner_id": delivery.partner_id,
             },
+        )
+        await document_history.record_on_order(
+            self.session, delivery.order_id, "delivery_deleted",
+            delivery=delivery.reference,
         )
         await self.session.delete(delivery)  # cascade lines + cuts
         await self.session.commit()

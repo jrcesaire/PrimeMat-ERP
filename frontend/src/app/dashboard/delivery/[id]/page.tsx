@@ -8,6 +8,7 @@ import { ArrowLeft, Printer, RotateCcw } from "lucide-react";
 import { NumberInput } from "@/components/ui/number-input";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { DocumentHistoryPanel } from "@/components/documents/document-history";
 import { FormScreen } from "@/components/ui/form-screen";
 import {
   useDeliveryNote,
@@ -43,7 +44,7 @@ export default function DeliveryDetailPage({
   const router = useRouter();
   const { id: idParam } = use(params);
   const id = Number(idParam) || 0;
-  const { data: d, isLoading } = useDeliveryNote(id);
+  const { data: d, isLoading, dataUpdatedAt } = useDeliveryNote(id);
   const { data: clients = [] } = useClients();
   const updateStatus = useUpdateDeliveryStatus();
   const backToDraft = useBackToDraftDelivery();
@@ -222,6 +223,8 @@ export default function DeliveryDetailPage({
         </div>
       </div>
 
+      <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="min-w-0 space-y-8">
       <Card className="grid grid-cols-2 gap-6 p-4 sm:grid-cols-3">
         <div>
           <p className="text-small text-muted">Statut</p>
@@ -331,6 +334,15 @@ export default function DeliveryDetailPage({
           </table>
         </Card>
       )}
+
+      </div>
+      <DocumentHistoryPanel
+        kind="delivery"
+        id={d.id}
+        version={dataUpdatedAt}
+        className="max-h-[32rem] xl:sticky xl:top-6 xl:max-h-[calc(100dvh-8rem)] xl:self-start"
+      />
+      </div>
 
       <FormScreen
         open={returnOpen}

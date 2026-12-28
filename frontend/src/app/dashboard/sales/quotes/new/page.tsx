@@ -204,7 +204,7 @@ function NewQuotePageInner() {
   const quoteBackToDraft = useQuoteBackToDraft();
   const withCreditOverride = useCreditOverride();
   const { data: existingQuote, dataUpdatedAt: quoteReadAt } = useQuote(editId ?? 0);
-  const { data: existingOrder } = useOrder(editOrderId ?? 0);
+  const { data: existingOrder, dataUpdatedAt: orderReadAt } = useOrder(editOrderId ?? 0);
   const { data: currentUser } = useCurrentUser();
   const { data: salespersons = [] } = useSalespersons();
   const { data: linkedOrder = null } = useQuoteOrder(editId);
@@ -1054,8 +1054,7 @@ function NewQuotePageInner() {
           "grid grid-cols-1 gap-5",
           // En dessous, le tableau des articles a besoin de toute la largeur.
           // Le volet atteint 33 rem dès que l'écran le permet (1520 px).
-          !editingOrder &&
-            "min-[1400px]:grid-cols-[minmax(0,1fr)_clamp(22rem,calc(100vw-62rem),33rem)]",
+          "min-[1400px]:grid-cols-[minmax(0,1fr)_clamp(22rem,calc(100vw-62rem),33rem)]",
         )}
       >
       <div className="min-w-0 space-y-4">
@@ -1628,14 +1627,12 @@ function NewQuotePageInner() {
         )}
       </fieldset>
       </div>
-      {!editingOrder && (
-        <DocumentHistoryPanel
-          kind="quote"
-          id={editId}
-          version={quoteReadAt}
-          className="max-h-[32rem] min-[1400px]:sticky min-[1400px]:top-0 min-[1400px]:max-h-[calc(100dvh-14rem)] min-[1400px]:self-start"
-        />
-      )}
+      <DocumentHistoryPanel
+        kind={editingOrder ? "order" : "quote"}
+        id={editingOrder ? editOrderId : editId}
+        version={editingOrder ? orderReadAt : quoteReadAt}
+        className="max-h-[32rem] min-[1400px]:sticky min-[1400px]:top-0 min-[1400px]:max-h-[calc(100dvh-14rem)] min-[1400px]:self-start"
+      />
       </div>
 
       {/* Barre des totaux — collée au bas de l'écran pendant le défilement

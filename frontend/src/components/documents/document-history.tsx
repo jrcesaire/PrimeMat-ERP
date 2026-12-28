@@ -1,5 +1,5 @@
 /**
- * Volet « Historique » d'un devis ou d'une facture : qui a fait quoi, quand,
+ * Volet « Historique » d'un document commercial : qui a fait quoi, quand,
  * avec le détail avant → après, et les notes internes de l'équipe.
  */
 "use client";
@@ -122,7 +122,7 @@ function Entry({ entry, currency }: { entry: HistoryEntry; currency: string }) {
             {entry.note}
           </p>
         )}
-        {entry.event === "updated" && <Diff diff={entry} currency={currency} />}
+        {(entry.event === "updated" || entry.changes.length > 0) && <Diff diff={entry} currency={currency} />}
         {entry.steps.length > 0 && (
           <>
             <button

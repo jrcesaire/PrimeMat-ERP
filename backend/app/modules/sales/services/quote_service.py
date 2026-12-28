@@ -22,7 +22,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.services import document_history
 from app.core.services.sequence_service import SequenceService
-from app.core.tenant import get_current_agency
+from app.core.tenant import get_current_actor, get_current_agency
 from app.shared.events import event_bus
 from app.modules.catalogue.models.product import Product
 from app.modules.catalogue.models.variant import ProductPropertyValue, ProductVariant
@@ -839,10 +839,14 @@ class QuoteService:
             line.company_id = order.company_id
 
         quote.status = "confirmed"
+        order.created_by = get_current_actor()[0]
         self.session.add(order)
         await self.session.flush()
         await document_history.record(
             self.session, "quote", quote, "confirmed", order=order.reference
+        )
+        await document_history.record_created(
+            self.session, "order", order, quote=quote.reference
         )
 
         from app.modules.sales.services.order_service import OrderService

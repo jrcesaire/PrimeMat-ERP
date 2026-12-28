@@ -3,7 +3,15 @@
  */
 import { formatCurrency, formatNumber } from "@/lib/utils";
 
-export type HistoryKind = "quote" | "invoice";
+export type HistoryKind = "quote" | "order" | "delivery" | "invoice" | "payment";
+
+const PATHS: Record<HistoryKind, string> = {
+  quote: "/sales/quotes",
+  order: "/sales/orders",
+  delivery: "/delivery/notes",
+  invoice: "/invoicing/invoices",
+  payment: "/payments/payments",
+};
 export type ValueType = "text" | "date" | "money" | "percent" | "number";
 export type HistoryValue = string | number | null | undefined;
 
@@ -50,9 +58,7 @@ export interface DocumentHistory {
 }
 
 export function historyPath(kind: HistoryKind, id: number): string {
-  return kind === "quote"
-    ? `/sales/quotes/${id}/history`
-    : `/invoicing/invoices/${id}/history`;
+  return `${PATHS[kind]}/${id}/history`;
 }
 
 /** « 2 350 000 XOF », « 18 % », « 28/12/2026 » ; « vide » si rien n'est saisi. */

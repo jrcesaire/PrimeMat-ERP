@@ -1,5 +1,5 @@
 /**
- * Historique d'un devis ou d'une facture, et ajout de notes internes.
+ * Historique d'un document commercial, et ajout de notes internes.
  */
 "use client";
 

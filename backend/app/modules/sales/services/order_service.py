@@ -16,8 +16,9 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.services import document_history
 from app.core.services.sequence_service import SequenceService
-from app.core.tenant import get_current_agency
+from app.core.tenant import get_current_actor, get_current_agency
 from app.shared.events import event_bus
 from app.modules.catalogue.models.product import Product
 from app.modules.catalogue.models.variant import ProductPropertyValue, ProductVariant
@@ -130,8 +131,13 @@ class OrderService:
         return line
 
     async def create_order(
-        self, data: SalesOrderCreate, *, commit: bool = True
+        self,
+        data: SalesOrderCreate,
+        *,
+        commit: bool = True,
+        origin: str | None = None,
     ) -> SalesOrder:
+        """Crée une commande. ``origin`` : ``pos`` ou ``import`` (historique)."""
         order = SalesOrder(
             reference=await self.sequences.next_value("order", "COM"),
             partner_id=data.partner_id,
@@ -164,7 +170,11 @@ class OrderService:
         for line in order.lines:
             line.company_id = order.company_id
 
+        order.created_by = get_current_actor()[0]
         self.session.add(order)
+        await document_history.record_created(
+            self.session, "order", order, origin=origin
+        )
         if commit:
             await self.session.commit()
         else:
@@ -265,6 +275,7 @@ class OrderService:
             raise ValueError(
                 "Seule une commande au statut « brouillon » peut être modifiée."
             )
+        before = await document_history.snapshot(self.session, order)
 
         if data.partner_id is not None:
             order.partner_id = data.partner_id
@@ -291,6 +302,7 @@ class OrderService:
                 + float(order.shipping_amount or 0)
             )
 
+        await document_history.record_update(self.session, "order", order, before)
         await self.session.commit()
 
         result = await self.session.execute(
@@ -368,6 +380,7 @@ class OrderService:
             line.quantity_to_purchase = 0
 
         order.status = "draft"
+        await document_history.record(self.session, "order", order, "back_to_draft")
         await self.session.commit()
 
         await event_bus.emit("sales.order.back_to_draft", {"order_id": order.id})
@@ -469,6 +482,7 @@ class OrderService:
 
         await StockService(self.session).release_order(order.id)
         order.status = "delivered"
+        await document_history.record(self.session, "order", order, "closed")
         await self.session.commit()
         logger.info("Vente %s clôturée (commande livrée)", order.reference)
 
@@ -542,7 +556,7 @@ class OrderService:
 
             analysis = await self.analyze_fulfillment(order_id, commit=False)
             order.status = "confirmed"
-            await self.session.flush()
+            await document_history.record(self.session, "order", order, "confirmed")
             if commit:
                 await self.session.commit()
         except Exception:

@@ -658,6 +658,10 @@ class InvoiceService:
         await document_history.record_created(
             self.session, "invoice", invoice, order=order.reference
         )
+        await document_history.record(
+            self.session, "order", order, "invoiced",
+            invoice=invoice.reference, amount=float(invoice.amount_total or 0),
+        )
         if order.quote_id:
             from app.modules.sales.models.quote import Quote
 
@@ -1031,8 +1035,11 @@ class InvoiceService:
         # bloquer la remise en brouillon / la suppression de la commande
         # ni de son devis (sinon FK sales_orders.id → IntegrityError 500),
         # et la commande redevient intégralement facturable.
-        invoice.order_id = None
+        order_id, invoice.order_id = invoice.order_id, None
         await document_history.record(self.session, "invoice", invoice, "cancelled")
+        await document_history.record_on_order(
+            self.session, order_id, "invoice_cancelled", invoice=invoice.reference
+        )
         await self.session.commit()
         logger.info("Facture %s annulée", invoice.reference)
         return await self._reload_invoice(invoice_id)
@@ -1086,6 +1093,9 @@ class InvoiceService:
                 "partner_id": invoice.partner_id,
                 "amount_total": float(invoice.amount_total or 0),
             },
+        )
+        await document_history.record_on_order(
+            self.session, invoice.order_id, "invoice_deleted", invoice=invoice.reference
         )
         await self.session.delete(invoice)  # cascade lines + cuts
         await self.session.commit()

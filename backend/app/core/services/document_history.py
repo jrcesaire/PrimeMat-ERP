@@ -1,5 +1,6 @@
 """
-Historique des documents commerciaux (devis, factures).
+Historique des documents commerciaux (devis, commandes, livraisons, factures,
+paiements).
 
 Chaque action est écrite dans le journal d'audit **dans la transaction du
 document** : l'un n'existe jamais sans l'autre. Une modification garde la photo
@@ -18,6 +19,7 @@ from sqlalchemy import inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.models.audit_log import AuditLog
+from app.core.models.company import Company
 from app.core.models.document_delivery import DocumentDelivery
 from app.core.models.dunning_event import DunningEvent
 from app.core.models.user import User
@@ -40,6 +42,8 @@ FIELDS: dict[str, tuple[str, str]] = {
     "delivery_address": ("Adresse de livraison", "text"),
     "salesperson": ("Vendeur", "text"),
     "quote_date": ("Date du devis", "date"),
+    "order_date": ("Date de la commande", "date"),
+    "delivery_date_planned": ("Livraison prévue", "date"),
     "invoice_date": ("Date de la facture", "date"),
     "valid_until": ("Validité", "date"),
     "due_date": ("Échéance", "date"),
@@ -67,7 +71,16 @@ LINE_FIELDS: dict[str, tuple[str, str]] = {
     "discount_percent": ("Remise", "percent"),
 }
 
-_DOC = {"quote": "le devis", "invoice": "la facture"}
+_DOC = {
+    "quote": "le devis",
+    "order": "la commande",
+    "delivery": "le bon de livraison",
+    "invoice": "la facture",
+    "payment": "le paiement",
+}
+
+#: Nom de l'entité dans le journal d'audit, s'il diffère du type de document.
+_ENTITY = {"order": "sales_order"}
 
 _TITLES: dict[str, str] = {
     "created": "a créé {doc}",
@@ -85,11 +98,40 @@ _TITLES: dict[str, str] = {
     "credit_applied": "a imputé un avoir",
     "credit_issued": "a émis un avoir",
     "note": "a ajouté une note",
+    # Commande
+    "credit_override": "a autorisé le dépassement du plafond de crédit",
+    "closed": "a clôturé la vente",
+    "invoice_cancelled": "a annulé une facture",
+    "invoice_deleted": "a supprimé une facture",
+    "delivery_created": "a créé un bon de livraison",
+    "delivery_delivered": "a validé la livraison",
+    "delivery_returned": "a enregistré un retour de marchandise",
+    "delivery_cancelled": "a annulé un bon de livraison",
+    "delivery_back_to_draft": "a remis un bon de livraison en brouillon",
+    "delivery_deleted": "a supprimé un bon de livraison",
+    # Bon de livraison
+    "schedule": "a changé la date de livraison prévue",
+    "in_progress": "a lancé la livraison",
+    "delivered": "a validé la livraison",
+    "completed": "a terminé la livraison",
+    "stock_out": "a régularisé la sortie de stock",
+    "returned": "a enregistré un retour de marchandise",
+    # Paiement
+    "confirm": "a confirmé {doc}",
 }
 
 _ORIGINS = {
     "ai": "Avec l'assistant IA",
     "site": "Depuis une demande reçue du site",
+    "pos": "Vente au comptoir",
+    "import": "Import d'un fichier",
+    "planned": "Programmé à l'encaissement",
+}
+_METHODS = {
+    "cash": "Espèces",
+    "mobile_money": "Mobile Money",
+    "bank": "Virement",
+    "check": "Chèque",
 }
 _CHANNELS = {"email": "e-mail", "whatsapp": "WhatsApp"}
 _DELIVERY_STATUS = {
@@ -160,15 +202,17 @@ async def _cut_labels(
 
 
 async def snapshot(session: AsyncSession, document: Any) -> dict[str, Any]:
-    """Photo d'un devis ou d'une facture : champs suivis et lignes."""
+    """Photo d'un devis, d'une commande ou d'une facture : champs et lignes."""
     from app.modules.catalogue.models.product import Product
     from app.modules.crm.models.partner import Partner
     from app.modules.crm.models.site import Site
     from app.modules.invoicing.models.invoice import Invoice, InvoiceLineCut
+    from app.modules.sales.models.order import OrderLineCut, SalesOrder
     from app.modules.sales.models.quote import QuoteLineCut
 
     await session.flush()
     is_invoice = isinstance(document, Invoice)
+    is_order = isinstance(document, SalesOrder)
     if "lines" in inspect(document).unloaded:
         # Document créé sans ligne : la collection n'a jamais été chargée.
         await session.refresh(document, ["lines"])
@@ -178,9 +222,10 @@ async def snapshot(session: AsyncSession, document: Any) -> dict[str, Any]:
     products = await _names(
         session, Product, {line.product_id for line in goods if line.product_id}
     )
-    cuts = await _cut_labels(
-        session, InvoiceLineCut if is_invoice else QuoteLineCut, goods
+    cut_model = (
+        InvoiceLineCut if is_invoice else OrderLineCut if is_order else QuoteLineCut
     )
+    cuts = await _cut_labels(session, cut_model, goods)
     seller = None
     if document.salesperson_id:
         seller = user_label(await session.get(User, document.salesperson_id))
@@ -209,6 +254,15 @@ async def snapshot(session: AsyncSession, document: Any) -> dict[str, Any]:
             "tax_percent": _number(document.tax_percent),
             "discount_amount": abs(footer(_FOOTER_DISCOUNT)),
             "shipping": footer(_FOOTER_SHIPPING),
+        }
+    elif is_order:
+        sites = await _names(session, Site, {document.site_id} - {None})
+        fields |= {
+            "site": sites.get(document.site_id),
+            "order_date": _iso(document.order_date),
+            "delivery_date_planned": _iso(document.delivery_date_planned),
+            "discount_amount": _number(document.discount_amount),
+            "shipping": _number(document.shipping_amount),
         }
     else:
         meta = document.metadata_json or {}
@@ -244,7 +298,9 @@ async def snapshot(session: AsyncSession, document: Any) -> dict[str, Any]:
                 "description": _text(line.description),
                 "section": _text(line.section_name),
                 "quantity": _number(
-                    line.total_length if line.sell_by_length else line.quantity
+                    line.total_length
+                    if line.sell_by_length
+                    else line.quantity_ordered if is_order else line.quantity
                 ),
                 "unit": _text(line.unit),
                 "cuts": cuts.get(line.id),
@@ -340,9 +396,20 @@ async def record(
         # À distinguer d'un compte supprimé, qui perd lui aussi son identifiant.
         data["by_client"] = True
     await AuditService(session).log(
-        f"{kind}.{event}", kind, document.id,
+        f"{kind}.{event}", _ENTITY.get(kind, kind), document.id,
         company_id=document.company_id, new_values=data or None,
     )
+
+
+async def record_on_order(
+    session: AsyncSession, order_id: int | None, event: str, **data: Any
+) -> None:
+    """Reporte sur la commande ce qui arrive à sa facture ou à sa livraison."""
+    from app.modules.sales.models.order import SalesOrder
+
+    order = await session.get(SalesOrder, order_id) if order_id else None
+    if order is not None:
+        await record(session, "order", order, event, **data)
 
 
 async def record_created(
@@ -362,7 +429,8 @@ async def record_update(
     if after == before:
         return
     await AuditService(session).log(
-        f"{kind}.updated", kind, document.id, company_id=document.company_id,
+        f"{kind}.updated", _ENTITY.get(kind, kind), document.id,
+        company_id=document.company_id,
         old_values=before, new_values={"after": after, **data},
     )
 
@@ -419,15 +487,38 @@ def _details(event: str, data: dict[str, Any]) -> list[dict[str, Any]]:
     if event == "created" and data.get("after"):
         details.append(_info("Articles", str(len(data["after"]["lines"]))))
         details.append(_amount("Total", data["after"]["fields"]["amount_total"]))
-    for key, label in (("order", "Commande"), ("invoice", "Facture"), ("reference", "Référence")):
-        if data.get(key) and event != "accepted_online":
+    # Certaines traces portent la référence du document lui-même : inutile ici.
+    hidden = {"reference"} if event in ("credit_override", "returned") else set()
+    for key, label in (
+        ("quote", "Devis"), ("order", "Commande"), ("invoice", "Facture"),
+        ("delivery", "Bon de livraison"), ("reference", "Référence"),
+        ("credit_note", "Avoir"),
+    ):
+        if data.get(key) and key not in hidden and event != "accepted_online":
             details.append(_info(label, data[key]))
+    if data.get("method"):
+        details.append(_info("Mode", _METHODS.get(data["method"], data["method"])))
+    if event == "created" and data.get("expected_date"):
+        details.append(
+            {"label": "Livraison prévue", "type": "date", "value": data["expected_date"]}
+        )
+    for item in data.get("items") or []:
+        quantity = f"{_format(item['quantity'])} {item['unit'] or ''}".strip()
+        details.append(_info(item["name"], quantity))
+    if data.get("stock_out"):
+        details.append(_info("Stock", "Sorti de l'entrepôt"))
+    if event == "returned" and data.get("amount_total"):
+        details.append(_amount("Montant repris", data["amount_total"]))
+    if data.get("reason"):
+        details.append(_info("Motif", data["reason"]))
     if event == "accepted_online":
         details.append(_amount("Total accepté", data.get("amount_total")))
         if data.get("blocked_reason"):
             details.append(_info("À finaliser", data["blocked_reason"]))
     if data.get("amount") is not None:
         details.append(_amount("Montant", data["amount"]))
+    if data.get("change"):
+        details.append(_amount("Monnaie rendue", data["change"]))
     if data.get("remaining") is not None:
         details.append(_amount("Reste dû", data["remaining"]))
     return details
@@ -472,6 +563,12 @@ def _from_logs(kind: str, logs: list[AuditLog]) -> dict[str, Any]:
     )
     if event == "note":
         entry["note"] = data.get("text")
+    if event == "schedule":
+        entry["changes"] = [{
+            "label": "Livraison prévue", "type": "date",
+            "old": (first.old_values or {}).get("expected_date") or "à préciser",
+            "new": data.get("expected_date") or "à préciser",
+        }]
     if event == "updated":
         entry |= diff(first.old_values, data["after"])
         if len(logs) > 1:
@@ -497,7 +594,7 @@ async def read_history(
     logs = list((await session.execute(
         select(AuditLog)
         .where(
-            AuditLog.entity_type == kind,
+            AuditLog.entity_type == _ENTITY.get(kind, kind),
             AuditLog.entity_id == document.id,
             AuditLog.company_id == document.company_id,
             AuditLog.action.in_(actions),
@@ -565,8 +662,13 @@ async def read_history(
     # Tri stable puis inversion : à la même milliseconde, l'ordre réel demeure.
     entries.sort(key=lambda entry: entry["at"])
     entries.reverse()
+    currency = getattr(document, "currency_code", None)
+    if currency is None:
+        # Livraisons et paiements : dans la monnaie de l'entreprise.
+        company = await session.get(Company, document.company_id)
+        currency = company.currency_code if company else None
     return {
-        "currency": document.currency_code or "XOF",
+        "currency": currency or "XOF",
         "has_more": has_more,
         "entries": entries,
     }

@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 import io
-from typing import Annotated, Literal
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.api.deps import SessionDep
@@ -19,8 +19,8 @@ from app.core.models.document_delivery import DocumentDelivery
 from app.core.models.user import User
 from app.core.notifications.dispatcher import DocumentDispatcher
 from app.core.notifications.queue import enqueue_delivery
-from app.core.services import document_history
 from app.modules.invoicing.models.invoice import Invoice
+from app.shared.document_history_routes import add_history_routes
 from app.shared.pagination import Limit, set_total_count, Skip
 from app.modules.invoicing.schemas import (
     BillableOrderRead,
@@ -461,39 +461,4 @@ async def list_invoice_deliveries(
     return [_delivery_payload(row) for row in rows]
 
 
-class HistoryNote(BaseModel):
-    text: Annotated[
-        str,
-        StringConstraints(
-            strip_whitespace=True, min_length=1, max_length=document_history.NOTE_MAX_LENGTH
-        ),
-    ]
-
-
-@router.get("/invoices/{invoice_id}/history")
-async def get_invoice_history(
-    invoice_id: int,
-    session: SessionDep,
-    limit: int = Query(default=200, ge=1, le=2000),
-    _: User = Depends(require_permission("invoice", "view")),
-):
-    """Historique de la facture : auteurs, dates et modifications."""
-    invoice = await InvoiceService(session).get_invoice(invoice_id)
-    if invoice is None:
-        raise HTTPException(status_code=404, detail="Facture introuvable")
-    return await document_history.read_history(session, "invoice", invoice, limit)
-
-
-@router.post("/invoices/{invoice_id}/history/notes", status_code=status.HTTP_201_CREATED)
-async def add_invoice_note(
-    invoice_id: int,
-    body: HistoryNote,
-    session: SessionDep,
-    _: User = Depends(require_permission("invoice", "view")),
-):
-    """Ajoute une note interne, jamais visible du client ni modifiable."""
-    invoice = await InvoiceService(session).get_invoice(invoice_id)
-    if invoice is None:
-        raise HTTPException(status_code=404, detail="Facture introuvable")
-    await document_history.add_note(session, "invoice", invoice, body.text)
-    return {"ok": True}
+add_history_routes(router, "/invoices", "invoice", Invoice, "Facture introuvable")

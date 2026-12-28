@@ -11,8 +11,10 @@ from app.api.deps import SessionDep
 from app.core.dependencies.auth import get_current_active_user
 from app.core.dependencies.permissions import require_permission
 from app.core.models.user import User
+from app.modules.payments.models.payment import Payment
 from app.modules.payments.schemas import PaymentCreate, PaymentRead
 from app.modules.payments.services.payment_service import PaymentService
+from app.shared.document_history_routes import add_history_routes
 from app.shared.pagination import Limit, set_total_count, Skip
 
 router = APIRouter()
@@ -169,3 +171,6 @@ async def delete_payment(
         await service.delete_payment(payment_id, user_id=user.id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+add_history_routes(router, "/payments", "payment", Payment, "Paiement introuvable")

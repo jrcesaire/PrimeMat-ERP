@@ -57,6 +57,9 @@ describe("groupByDay", () => {
 it("adresse et différence vide", () => {
   expect(historyPath("quote", 3)).toBe("/sales/quotes/3/history");
   expect(historyPath("invoice", 4)).toBe("/invoicing/invoices/4/history");
+  expect(historyPath("order", 5)).toBe("/sales/orders/5/history");
+  expect(historyPath("delivery", 6)).toBe("/delivery/notes/6/history");
+  expect(historyPath("payment", 7)).toBe("/payments/payments/7/history");
   expect(isEmptyDiff(entry("a", "2026-12-26T12:00:00.000Z"))).toBe(true);
   expect(isEmptyDiff({ changes: [], lines: [], reordered: true })).toBe(false);
 });

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.services import document_history
 from app.core.services.sequence_service import SequenceService
+from app.core.tenant import get_current_actor
 from app.modules.invoicing.receivables import AMOUNT_EPSILON
 from app.modules.payments.models.payment import Payment
 from app.modules.payments.schemas import PaymentCreate
@@ -214,6 +215,7 @@ class PaymentService:
             notes=data.notes,
             company_id=company_id,
         )
+        payment.created_by = get_current_actor()[0]
         self.session.add(payment)
 
         # Met à jour le montant payé de la facture + son statut
@@ -232,6 +234,12 @@ class PaymentService:
                     payment.company_id = invoice.company_id
 
         await self.session.flush()
+        await document_history.record(
+            self.session, "payment", payment, "created",
+            invoice=invoice.reference if invoice is not None else None,
+            method=method, amount=float(data.amount),
+            change=float(payment.change_amount or 0),
+        )
         if invoice is not None:
             await document_history.record_settlement(
                 self.session, invoice, "payment_recorded",

@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Printer } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { DocumentHistoryPanel } from "@/components/documents/document-history";
 import { use } from "react";
 import {
   usePayment,
@@ -42,7 +43,7 @@ export default function PaymentDetailPage({
   const router = useRouter();
   const { id: idParam } = use(params);
   const id = Number(idParam) || 0;
-  const { data: payment, isLoading } = usePayment(id);
+  const { data: payment, isLoading, dataUpdatedAt } = usePayment(id);
   const { data: invoice } = useInvoice(payment?.invoice_id ?? 0);
   const { data: clients = [] } = useClients();
   const backToDraft = useBackToDraftPayment();
@@ -172,6 +173,8 @@ export default function PaymentDetailPage({
         </div>
       </div>
 
+      <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="min-w-0 space-y-8">
       <Card className="grid grid-cols-2 gap-6 p-4 sm:grid-cols-4">
         <div>
           <p className="text-small text-muted">Statut</p>
@@ -203,6 +206,14 @@ export default function PaymentDetailPage({
           {formatCurrency(payment.amount)}
         </span>
       </Card>
+      </div>
+      <DocumentHistoryPanel
+        kind="payment"
+        id={payment.id}
+        version={dataUpdatedAt}
+        className="max-h-[32rem] xl:sticky xl:top-6 xl:max-h-[calc(100dvh-8rem)] xl:self-start"
+      />
+      </div>
     </div>
   );
 }

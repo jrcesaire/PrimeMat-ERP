@@ -12,6 +12,7 @@ from app.core.dependencies.company import require_company_profile
 from app.core.dependencies.permissions import require_permission
 from app.core.models.company import Company
 from app.core.models.user import User
+from app.modules.delivery.models.delivery import DeliveryNote
 from app.modules.delivery.schemas import (
     DeliveryFromOrder,
     DeliveryRead,
@@ -21,6 +22,7 @@ from app.modules.delivery.schemas import (
 from app.modules.delivery.services.delivery_service import DeliveryService
 from app.modules.delivery.services.export_service import DeliveryExportService
 from app.shared.file_export import export_response
+from app.shared.document_history_routes import add_history_routes
 from app.shared.pagination import Limit, Skip, set_total_count
 
 router = APIRouter()
@@ -285,3 +287,8 @@ async def print_delivery(
             )
         },
     )
+
+
+add_history_routes(
+    router, "/notes", "delivery", DeliveryNote, "Bon de livraison introuvable"
+)

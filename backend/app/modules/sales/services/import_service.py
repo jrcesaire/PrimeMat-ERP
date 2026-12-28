@@ -182,7 +182,7 @@ class SalesImportService:
                     partner_id=partner.id,
                     currency_code=group["currency"],
                     lines=line_schemas,
-                ))
+                ), origin="import")
                 if group["date"]:
                     order.order_date = group["date"]
                 await self.session.commit()
