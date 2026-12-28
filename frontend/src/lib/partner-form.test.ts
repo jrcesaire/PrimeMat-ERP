@@ -39,6 +39,17 @@ describe("formulaire tiers", () => {
     expect(partnerPayload(base, true).phone).toBe("");
   });
 
+  it("envoie l'adresse avec la ville, et relit l'adresse principale", () => {
+    expect(partnerPayload({ ...base, street: " Rue 12 " }, false).addresses).toEqual([
+      { address_type: "main", line_1: "Rue 12", city: "" },
+    ]);
+    const partner = {
+      name: "Koffi", role: "client",
+      addresses: [{ city: "Man" }, { line_1: "Rue 12", city: "Abidjan", is_primary: true }],
+    } as unknown as Partner;
+    expect(partnerFormValues(partner)).toMatchObject({ street: "Rue 12", city: "Abidjan" });
+  });
+
   it("exige le type et le compte d'un autre tiers", () => {
     const other = { ...base, kind: "other" as const };
     expect(partnerFormError({ ...base, name: " " }, false)).toMatch(/nom/);

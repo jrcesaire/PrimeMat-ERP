@@ -49,6 +49,8 @@ interface Props {
   partner?: Partner | Supplier | null;
   /** Nature proposée à l'ouverture. */
   defaultKind?: PartnerKind;
+  /** Nom déjà saisi ailleurs, repris dans la fiche à créer. */
+  defaultName?: string;
   /** Module Achats : enregistre avec les droits d'achat. */
   fromPurchases?: boolean;
   onSaved?: (partner: Partner | Supplier) => void;
@@ -60,6 +62,7 @@ export function PartnerFormScreen({
   routed = false,
   partner = null,
   defaultKind = "client",
+  defaultName = "",
   fromPurchases = false,
   onSaved,
 }: Props) {
@@ -84,9 +87,13 @@ export function PartnerFormScreen({
   useEffect(() => {
     if (!open) return;
     setError(null);
-    setValues(partner ? partnerFormValues(partner) : emptyPartnerForm(defaultKind));
+    setValues(
+      partner
+        ? partnerFormValues(partner)
+        : { ...emptyPartnerForm(defaultKind), name: defaultName },
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps -- une relecture de la fiche en arrière-plan n'efface pas la saisie en cours
-  }, [open, partner?.id, defaultKind]);
+  }, [open, partner?.id, defaultKind, defaultName]);
 
   const set = (patch: Partial<PartnerFormValues>) =>
     setValues((current) => ({ ...current, ...patch }));
@@ -287,6 +294,16 @@ export function PartnerFormScreen({
               type="email"
               value={values.email}
               onChange={(e) => set({ email: e.target.value })}
+            />
+          )}
+        </Field>
+        <Field label="Adresse">
+          {({ id }) => (
+            <Input
+              id={id}
+              value={values.street}
+              onChange={(e) => set({ street: e.target.value })}
+              placeholder="Rue, quartier…"
             />
           )}
         </Field>

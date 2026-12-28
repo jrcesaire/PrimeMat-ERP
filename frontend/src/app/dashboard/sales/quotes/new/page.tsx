@@ -1053,7 +1053,9 @@ function NewQuotePageInner() {
         className={cn(
           "grid grid-cols-1 gap-5",
           // En dessous, le tableau des articles a besoin de toute la largeur.
-          existingQuote && "min-[1400px]:grid-cols-[minmax(0,1fr)_22rem]",
+          // Le volet atteint 33 rem dès que l'écran le permet (1520 px).
+          !editingOrder &&
+            "min-[1400px]:grid-cols-[minmax(0,1fr)_clamp(22rem,calc(100vw-62rem),33rem)]",
         )}
       >
       <div className="min-w-0 space-y-4">
@@ -1626,10 +1628,10 @@ function NewQuotePageInner() {
         )}
       </fieldset>
       </div>
-      {existingQuote && (
+      {!editingOrder && (
         <DocumentHistoryPanel
           kind="quote"
-          id={existingQuote.id}
+          id={editId}
           version={quoteReadAt}
           className="max-h-[32rem] min-[1400px]:sticky min-[1400px]:top-0 min-[1400px]:max-h-[calc(100dvh-14rem)] min-[1400px]:self-start"
         />
@@ -1639,9 +1641,9 @@ function NewQuotePageInner() {
       {/* Barre des totaux — collée au bas de l'écran pendant le défilement
           (décalages : rembourrage de la zone de contenu). L'erreur s'y affiche pour
           rester visible où que l'on soit dans le document. */}
-      <div className="sticky -bottom-6 z-30 -mx-4 -mb-6 mt-auto lg:-mx-5">
+      <div className="sticky -bottom-6 z-30 -mx-4 -mb-6 mt-auto lg:-mx-[3.75rem]">
         {error && (
-          <div className="bg-canvas px-4 pb-3 lg:px-5">
+          <div className="bg-canvas px-4 pb-3 lg:px-[3.75rem]">
             <Notice tone="danger">{error}</Notice>
           </div>
         )}

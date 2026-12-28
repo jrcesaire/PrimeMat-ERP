@@ -3,20 +3,23 @@
  *
  * - Tape ≥ 2 caractères → recherche API (`/crm/partners?search=…`)
  * - Si des clients correspondent → sélection dans la liste
- * - Sinon deux actions :
- *   1. « Créer et continuer » — crée le client (nom seul) et le sélectionne
- *   2. « Créer et compléter » — crée puis ouvre le formulaire détaillé
- *      (téléphone, e-mail, adresse…) avant de reprendre le devis
+ * - Sinon :
+ *   1. « Créer « nom » et continuer » — crée le client (nom seul) et le choisit
+ *   2. « Créer avec ses coordonnées » — ouvre la fiche client, nom déjà rempli ;
+ *      seule proposition tant qu'aucun nom n'est saisi. Rien n'est créé avant
+ *      l'enregistrement de la fiche.
  */
 "use client";
 
-import { FormScreen } from "@/components/ui/form-screen";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, UserPlus, PencilLine } from "lucide-react";
-import { AuxiliaryAccountField } from "@/components/crm/auxiliary-account-field";
-import { apiClient, handleApiError } from "@/lib/api/client";
-import { Input } from "@/components/ui/input";
+import { PartnerFormScreen } from "@/components/crm/partner-form-screen";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Notice } from "@/components/ui/notice";
+import { usePermission } from "@/hooks/useAuth";
+import { useCreatePartner } from "@/hooks/useCRM";
+import { apiClient, handleApiError } from "@/lib/api/client";
 import type { Partner } from "@/lib/types";
 
 interface Props {
@@ -26,15 +29,6 @@ interface Props {
   selectedLabel?: string | null;
   /** Nombre de propositions affichées au clic sur un champ vide. */
   limit?: number;
-}
-
-interface QuickForm {
-  name: string;
-  phone: string;
-  email: string;
-  city: string;
-  line_1: string;
-  account: string;
 }
 
 export function ClientAutocomplete({
@@ -47,12 +41,10 @@ export function ClientAutocomplete({
   const [results, setResults] = useState<Partner[]>([]);
   const [selectedName, setSelectedName] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [editing, setEditing] = useState<Partner | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [form, setForm] = useState<QuickForm>({
-    name: "", phone: "", email: "", city: "", line_1: "", account: ""
-  });
+  /** Fiche client ouverte pour une création complète. */
+  const [formOpen, setFormOpen] = useState(false);
+  const createPartner = useCreatePartner();
+  const canCreate = usePermission()("partner:create");
   const boxRef = useRef<HTMLDivElement>(null);
   const [initialized, setInitialized] = useState(false);
 
@@ -134,63 +126,11 @@ export function ClientAutocomplete({
   /** Un contact est déjà choisi : plus aucune proposition de création. */
   const selected = value !== null;
 
-
-  const createPartner = async (detailed: boolean) => {
-    if (!query.trim() || busy) return;
-    // Garde-fou : un client sélectionné ne doit jamais être recréé (le nom
-    // déjà porté par la fiche ne doit pas générer un doublon).
-    if (value !== null) return;
-    setBusy(true);
-    try {
-      const res = await apiClient.post("/crm/partners", {
-        name: query.trim(),
-        role: "client",
-        entity_type: "individual",
-      });
-      const p: Partner = res.data;
-      onChange(p.id);
-      setSelectedName(p.name);
-      setQuery(p.name);
-      setResults([]);
-      setOpen(false);
-      if (detailed) {
-        setEditing(p);
-        setForm({
-          name: p.name, phone: p.phone ?? "", email: p.email ?? "",
-          city: "", line_1: "", account: p.customer_account ?? "",
-        });
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const saveDetails = async () => {
-    if (!editing || busy) return;
-    setBusy(true);
-    setSaveError(null);
-    try {
-      await apiClient.put(`/crm/partners/${editing.id}`, {
-        name: form.name || editing.name,
-        phone: form.phone || undefined,
-        email: form.email || undefined,
-        customer_account: form.account,
-      });
-      if (form.line_1 || form.city) {
-        await apiClient.post(`/crm/partners/${editing.id}/addresses`, {
-          address_type: "delivery",
-          line_1: form.line_1 || undefined,
-          city: form.city || undefined,
-          is_primary: true,
-        });
-      }
-      setEditing(null);
-    } catch (error: unknown) {
-      setSaveError(handleApiError(error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const createByName = () =>
+    createPartner.mutate(
+      { name: query.trim(), role: "client", entity_type: "individual" },
+      { onSuccess: select },
+    );
 
   return (
     <div ref={boxRef} className="relative">
@@ -245,75 +185,56 @@ export function ClientAutocomplete({
                 <CheckCircle2 className="h-4 w-4" />
                 <span className="truncate">{selectedName} sélectionné</span>
               </p>
-            ) : (
+            ) : canCreate ? (
               <>
+                {query.trim() && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="mb-2 flex w-full items-center gap-2"
+                    loading={createPartner.isPending}
+                    onClick={createByName}
+                  >
+                    <UserPlus className="h-4 w-4" />
+                    <span className="truncate">Créer « {query.trim()} » et continuer</span>
+                  </Button>
+                )}
                 <Button
-                  size="sm"
-                  className="flex w-full items-center gap-2"
-                  disabled={busy}
-                  onClick={() => createPartner(false)}
-                >
-                  <UserPlus className="h-4 w-4" />
-                  {query.trim()
-                    ? `Créer « ${query.trim()} » et continuer le devis`
-                    : "Créer un client et continuer le devis"}
-                </Button>
-                <Button
+                  type="button"
                   size="sm"
                   variant="outline"
-                  className="mt-2 flex w-full items-center gap-2"
-                  disabled={busy}
-                  onClick={() => createPartner(true)}
+                  className="flex w-full items-center gap-2"
+                  disabled={createPartner.isPending}
+                  onClick={() => {
+                    createPartner.reset();
+                    setOpen(false);
+                    setFormOpen(true);
+                  }}
                 >
                   <PencilLine className="h-4 w-4" />
-                  Créer et compléter le contact
+                  {query.trim() ? "Créer avec ses coordonnées" : "Créer un nouveau client"}
                 </Button>
+                {createPartner.isError && (
+                  <Notice tone="danger" className="mt-2">
+                    {handleApiError(createPartner.error).message}
+                  </Notice>
+                )}
               </>
+            ) : (
+              <p className="px-1 py-1 text-small text-muted">
+                Votre compte ne permet pas de créer un client.
+              </p>
             )}
           </div>
         </div>
       )}
 
-      <FormScreen
-        open={editing !== null}
-        onOpenChange={(open) => !open && setEditing(null)}
-        title="Compléter le contact"
-        error={saveError}
-        pending={busy}
-        onSubmit={saveDetails}
-      >
-            <div className="space-y-3">
-              <div>
-                <label htmlFor="crm-client-autocomplete-1" className="mb-1 block text-small font-medium text-muted">Nom</label>
-                <Input id="crm-client-autocomplete-1" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="crm-client-autocomplete-2" className="mb-1 block text-small font-medium text-muted">Téléphone</label>
-                  <Input id="crm-client-autocomplete-2" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-                </div>
-                <div>
-                  <label htmlFor="crm-client-autocomplete-3" className="mb-1 block text-small font-medium text-muted">E-mail</label>
-                  <Input id="crm-client-autocomplete-3" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-                </div>
-              </div>
-              <div>
-                <label htmlFor="crm-client-autocomplete-4" className="mb-1 block text-small font-medium text-muted">Adresse</label>
-                <Input id="crm-client-autocomplete-4" value={form.line_1} onChange={(e) => setForm({ ...form, line_1: e.target.value })} placeholder="Rue, quartier…" />
-              </div>
-              <div>
-                <label htmlFor="crm-client-autocomplete-5" className="mb-1 block text-small font-medium text-muted">Ville</label>
-                <Input id="crm-client-autocomplete-5" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
-              </div>
-            </div>
-            <div>
-              <AuxiliaryAccountField
-                kind="customer"
-                value={form.account}
-                onChange={(account) => setForm({ ...form, account })}
-              />
-            </div>
-      </FormScreen>
+      <PartnerFormScreen
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        defaultName={query.trim()}
+        onSaved={(partner) => select(partner as Partner)}
+      />
     </div>
   );
 }

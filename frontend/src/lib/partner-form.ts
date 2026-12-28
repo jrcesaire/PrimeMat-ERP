@@ -37,6 +37,8 @@ export interface PartnerFormValues {
   code: string;
   phone: string;
   email: string;
+  /** Rue, quartier : imprimé sur les documents. */
+  street: string;
   city: string;
   paymentTerms: string;
   deliveryDays: string;
@@ -54,6 +56,7 @@ export function emptyPartnerForm(kind: PartnerKind): PartnerFormValues {
     code: "",
     phone: "",
     email: "",
+    street: "",
     city: "",
     paymentTerms: "",
     deliveryDays: "",
@@ -68,6 +71,9 @@ export function partnerFormValues(partner: Partner | Supplier): PartnerFormValue
   const text = (value: string | number | null | undefined) =>
     value == null ? "" : String(value);
   const full = partner as Partial<Partner>;
+  // La même que celle que le serveur met à jour.
+  const address =
+    partner.addresses?.find((item) => item.is_primary) ?? partner.addresses?.[0];
   return {
     kind:
       partner.role === "other"
@@ -80,7 +86,8 @@ export function partnerFormValues(partner: Partner | Supplier): PartnerFormValue
     code: text(partner.code),
     phone: text(partner.phone),
     email: text(partner.email),
-    city: text(partner.addresses?.[0]?.city),
+    street: text(address?.line_1),
+    city: text(address?.city),
     paymentTerms: text(partner.payment_terms_days),
     deliveryDays: text(partner.delivery_days),
     customerAccount: text(full.customer_account),
@@ -125,6 +132,7 @@ export function partnerPayload(
   const supplier = isSupplier(values);
   const other = values.kind === "other";
   const city = values.city.trim();
+  const line_1 = values.street.trim();
   return {
     name: values.name.trim(),
     role: other ? "other" : partnerRole(client, supplier),
@@ -137,6 +145,7 @@ export function partnerPayload(
     supplier_account: supplier ? values.supplierAccount : "",
     other_type: other ? values.otherType.trim() : undefined,
     other_account: other ? values.otherAccount : "",
-    addresses: city || isEdit ? [{ address_type: "main", city }] : undefined,
+    addresses:
+      city || line_1 || isEdit ? [{ address_type: "main", line_1, city }] : undefined,
   };
 }

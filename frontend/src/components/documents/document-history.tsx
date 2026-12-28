@@ -150,18 +150,35 @@ function Entry({ entry, currency }: { entry: HistoryEntry; currency: string }) {
   );
 }
 
-export function DocumentHistoryPanel({
-  kind,
-  id,
-  version = 0,
-  className,
-}: {
+interface PanelProps {
   kind: HistoryKind;
-  id: number;
+  /** `null` : document pas encore enregistré, le volet est présent mais vide. */
+  id: number | null;
   /** Horodatage de la dernière lecture du document : relance le volet. */
   version?: number;
   className?: string;
-}) {
+}
+
+export function DocumentHistoryPanel({ id, className, ...props }: PanelProps) {
+  if (id) return <SavedHistory id={id} className={className} {...props} />;
+  return (
+    <Card
+      role="region"
+      aria-label="Historique"
+      className={cn("flex min-w-0 flex-col p-0", className)}
+    >
+      <h2 className="border-b border-line px-4 py-3 text-title font-semibold text-ink">
+        Historique
+      </h2>
+      <p className="px-4 py-6 text-body text-muted">
+        Aucune action pour l&apos;instant. L&apos;historique commence au premier
+        enregistrement.
+      </p>
+    </Card>
+  );
+}
+
+function SavedHistory({ kind, id, version = 0, className }: PanelProps & { id: number }) {
   const [limit, setLimit] = useState(PAGE);
   const [writing, setWriting] = useState(false);
   const [text, setText] = useState("");

@@ -77,7 +77,8 @@ export function FormPage({
         "mx-auto flex w-full flex-col gap-5",
         WIDTHS[size],
         // Un document court garde sa barre du bas en bas de l'écran.
-        full && "min-h-[calc(100dvh-8rem)]",
+        // Marges latérales : 60 px avec celles de la zone de contenu.
+        full && "min-h-[calc(100dvh-8rem)] lg:px-10",
       )}
     >
       <div className="flex items-start gap-3">
