@@ -61,7 +61,7 @@ export function WebRequestsTile({ className }: { className?: string }) {
                         <span className="block truncate text-small font-semibold text-ink">
                           {request.company_name || request.full_name}
                         </span>
-                        <span className="block font-mono text-tiny text-muted">
+                        <span className="block tabular-nums text-tiny text-muted">
                           {request.reference}
                         </span>
                       </span>

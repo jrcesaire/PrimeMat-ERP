@@ -145,7 +145,7 @@ export default function AccountingAuditPage() {
                         {meta.label}
                       </span>
                     </td>
-                    <td className="px-3 py-2 font-mono text-small font-semibold text-muted">
+                    <td className="px-3 py-2 tabular-nums text-small font-semibold text-muted">
                       {field(log.new_values, "reference")}
                     </td>
                     <td className="px-3 py-2 tabular-nums text-muted">

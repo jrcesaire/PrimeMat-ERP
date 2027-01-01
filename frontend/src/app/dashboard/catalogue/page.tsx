@@ -212,7 +212,7 @@ export default function CataloguePage() {
       header: "Référence",
       sortable: true,
       render: (product) => (
-        <span className="font-mono text-small text-muted">{product.reference}</span>
+        <span className="tabular-nums text-small text-muted">{product.reference}</span>
       ),
     },
     {

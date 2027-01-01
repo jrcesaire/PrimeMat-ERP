@@ -191,7 +191,7 @@ export default function PaymentSchedulePage() {
                     : `${l.days_remaining} j`}
                 </td>
                 <td className="px-3 py-2 text-ink">{l.partner_name}</td>
-                <td className="px-3 py-2 font-mono text-small text-muted">
+                <td className="px-3 py-2 tabular-nums text-small text-muted">
                   {l.reference}
                 </td>
                 <td className="px-3 py-2 tabular-nums text-muted">

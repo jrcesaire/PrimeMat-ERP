@@ -134,7 +134,7 @@ export default function RoleDetailPage() {
       />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <span className="font-mono text-small text-faint">{current.code}</span>
+        <span className="tabular-nums text-small text-faint">{current.code}</span>
         {isSystem ? (
           <Badge variant="secondary">Rôle système</Badge>
         ) : (

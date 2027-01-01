@@ -192,7 +192,7 @@ export function UnitsTab() {
               {units.map((unit) => (
                 <tr key={unit.id} className="align-middle hover:bg-subtle">
                   <td className="px-4 py-2.5 font-medium text-ink">{unit.name}</td>
-                  <td className="px-4 py-2.5 font-mono text-small text-muted">{unit.code}</td>
+                  <td className="px-4 py-2.5 tabular-nums text-small text-muted">{unit.code}</td>
                   <td className="px-4 py-2.5 text-muted">{unit.symbol ?? "—"}</td>
                   <td className="px-4 py-2.5">
                     <span

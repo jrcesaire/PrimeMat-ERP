@@ -13,6 +13,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { usePosSessionCloseReport } from "@/hooks/usePosSessions";
 import { PosSessionCloseReport } from "@/lib/types";
+import { openSansFaceCss, printFontsReady } from "@/lib/print-fonts";
 import { formatCurrency, formatDate } from "@/lib/utils";
 
 interface Props {
@@ -91,8 +92,9 @@ export function PosCloseReport({ sessionId, onBack }: Props) {
           <meta charset="utf-8" />
           <title>Rapport de clôture — ${report.reference}</title>
           <style>
+            ${openSansFaceCss()}
             @page { size: A4; margin: 18mm; }
-            body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 11pt; color: #111827; }
+            body { font-family: "Open Sans", "Segoe UI", Arial, sans-serif; font-size: 11pt; color: #111827; }
             .header { border-bottom: 2px solid #111827; padding-bottom: 8px; margin-bottom: 16px; }
             .title { font-size: 16pt; font-weight: 800; margin: 0; }
             .subtitle { color: #6b7280; font-size: 9pt; margin: 2px 0 0 0; }
@@ -175,6 +177,7 @@ export function PosCloseReport({ sessionId, onBack }: Props) {
         </html>
       `);
       win.document.close();
+      await printFontsReady(win);
       win.focus();
       win.print();
       win.onafterprint = () => win.close();

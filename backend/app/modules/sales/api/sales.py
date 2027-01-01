@@ -719,6 +719,9 @@ async def print_pos_ticket_html(
         context = await ContextBuilder().load_pos(order_id)
     except ValueError:
         raise HTTPException(status_code=404, detail="Vente introuvable")
+    # Les polices (plusieurs Mo) ne sont intégrées qu'au PDF : ici, le navigateur
+    # réutilise celle de l'ERP.
+    context["browser_fonts"] = True
     html = DocumentEngine().render_to_html("pos_ticket.html", context)
     return HTMLResponse(html)
 

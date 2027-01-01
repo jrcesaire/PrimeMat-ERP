@@ -1,11 +1,8 @@
 /**
  * Layout racine de la console d'administration.
  *
- * Trois différences avec l'ERP, volontaires :
+ * Deux particularités :
  * - `robots: { index: false }` : la console ne doit jamais être indexée ;
- * - la police de titre (Source Serif 4) donne aux pages et aux chiffres le
- *   registre « registre d'accès » qui distingue la console de l'espace de
- *   travail (cf. plan §7.3), sans changer la police d'interface ;
  * - les polices sont **embarquées dans le dépôt** (`src/app/fonts`), voir
  *   ci-dessous.
  */
@@ -21,8 +18,8 @@ import { Providers } from "./providers";
  * `next/font/google` téléchargeait les `.woff2` **pendant le build** : le
  * résultat dépendait du réseau de la machine (poste de développement, chaîne
  * d'intégration, image Docker de production de test), et une coupure faisait
- * échouer la construction ou changer la police sans prévenir. Les deux fichiers
- * sont donc dans le dépôt : le build ne fait que les copier dans
+ * échouer la construction ou changer la police sans prévenir. Le fichier
+ * est donc dans le dépôt : le build ne fait que le copier dans
  * `/_next/static/media`, avec préchargement et métriques de repli calculées.
  *
  * Sous-ensemble **latin** : l'interface est en français, et c'était déjà le
@@ -30,8 +27,7 @@ import { Providers } from "./providers";
  * n'expose pas d'`unicode-range` par fichier ; ajouter une autre écriture
  * suppose un second appel `localFont` avec sa propre variable.
  *
- * Intervalles de graisse relevés dans les fichiers variables : Open Sans
- * 300–800, Source Serif 4 200–900.
+ * Intervalle de graisse relevé dans le fichier variable : 300–800.
  */
 const openSans = localFont({
   src: "./fonts/OpenSans-latin.woff2",
@@ -41,16 +37,6 @@ const openSans = localFont({
   display: "swap",
   fallback: ["system-ui", "Segoe UI", "Arial", "sans-serif"],
   adjustFontFallback: "Arial",
-});
-
-const sourceSerif = localFont({
-  src: "./fonts/SourceSerif4-latin.woff2",
-  weight: "200 900",
-  style: "normal",
-  variable: "--font-source-serif",
-  display: "swap",
-  fallback: ["Georgia", "Times New Roman", "serif"],
-  adjustFontFallback: "Times New Roman",
 });
 
 export const metadata: Metadata = {
@@ -75,7 +61,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="fr" suppressHydrationWarning>
       <body
-        className={`${openSans.variable} ${sourceSerif.variable} font-sans`}
+        className={`${openSans.variable} font-sans`}
         suppressHydrationWarning
       >
         <Providers>{children}</Providers>

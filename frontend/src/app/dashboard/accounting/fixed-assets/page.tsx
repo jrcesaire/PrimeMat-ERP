@@ -462,7 +462,7 @@ export default function FixedAssetsPage() {
                 posted === a.depreciations.length;
               return (
                 <tr key={a.id} className="hover:bg-subtle">
-                  <td className="px-4 py-2 font-mono text-small font-semibold text-muted">
+                  <td className="px-4 py-2 tabular-nums text-small font-semibold text-muted">
                     {a.code}
                   </td>
                   <td className="px-3 py-2">
@@ -476,7 +476,7 @@ export default function FixedAssetsPage() {
                         : ""}
                     </div>
                   </td>
-                  <td className="px-3 py-2 font-mono text-small text-muted">
+                  <td className="px-3 py-2 tabular-nums text-small text-muted">
                     {a.asset_account} / {a.depreciation_account}
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums text-muted">

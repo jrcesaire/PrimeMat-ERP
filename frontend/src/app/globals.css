@@ -412,11 +412,6 @@ html[data-display="brume"] .rounded-chip {
   border-radius: 4px;
 }
 
-html[data-display="brume"] body {
-  font-family: var(--font-figtree, "Figtree"), var(--font-open-sans, "Open Sans"),
-    ui-sans-serif, system-ui, sans-serif;
-}
-
 /* Fond du cadre : dégradé simple, aucun flou à calculer. */
 .brume-backdrop {
   background: linear-gradient(
@@ -555,11 +550,6 @@ html.dark[data-display="atelier"] {
   --card-tint: var(--tint-dark, 0.55);
   --glass-edge: 205 60% 90% / 0.16;
   --glass-shadow: 210 60% 3% / 0.4;
-}
-
-html[data-display="atelier"] body {
-  font-family: var(--font-figtree, "Figtree"), var(--font-open-sans, "Open Sans"),
-    ui-sans-serif, system-ui, sans-serif;
 }
 
 html[data-display="atelier"] .rounded-card:not(.rounded-none) {

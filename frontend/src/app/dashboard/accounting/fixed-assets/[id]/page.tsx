@@ -120,7 +120,7 @@ export default function FixedAssetDetailPage() {
             : "Chargement…"}
         </p>
         {asset && (
-          <p className="mt-1 font-mono text-small text-muted">
+          <p className="mt-1 tabular-nums text-small text-muted">
             Comptes {asset.asset_account} (immobilisation) /{" "}
             {asset.depreciation_account} (amortissements) /{" "}
             {asset.expense_account} (dotation) · journal {asset.journal_code} ·
@@ -321,7 +321,7 @@ export default function FixedAssetDetailPage() {
                       {d.status === "posted" ? "comptabilisée" : "à comptabiliser"}
                     </span>
                   </td>
-                  <td className="px-4 py-2 font-mono text-small text-muted">
+                  <td className="px-4 py-2 tabular-nums text-small text-muted">
                     {d.journal_entry_id ? `écriture #${d.journal_entry_id}` : "—"}
                   </td>
                 </tr>

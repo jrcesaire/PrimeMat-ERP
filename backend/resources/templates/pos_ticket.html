@@ -1,8 +1,10 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head><meta charset="utf-8"><title>{{ doc_title }}</title><style>
+{# Impression directe : le navigateur a deja la police, on ne l'envoie pas. #}
+{% if not browser_fonts %}/*__OPEN_SANS_FACES__*/{% endif %}
 @page { size: 80mm auto; margin: 3mm 4mm 4mm; }
-body { font-family: monospace; font-size: 11px; color:#000; width:72mm; margin:0 auto; }
+body { font-family: "Open Sans", Arial, sans-serif; font-size: 11px; color:#000; width:72mm; margin:0 auto; }
 /* En-tête centré */
 .tape { text-align:center; }
 .tape img.logo { height:44px; max-width:60px; margin-bottom:2px; }

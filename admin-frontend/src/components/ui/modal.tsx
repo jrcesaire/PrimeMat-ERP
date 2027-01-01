@@ -129,7 +129,7 @@ export function Modal({
             <h2
               id="modal-title"
               className={cn(
-                "font-display text-heading",
+                "font-semibold text-heading",
                 tone === "danger" ? "text-danger" : "text-ink",
               )}
             >

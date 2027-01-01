@@ -73,7 +73,7 @@ export function RolePicker({
             <span className="min-w-0">
               <span className="flex flex-wrap items-center gap-2">
                 <span className="text-body font-medium text-ink">{role.name}</span>
-                <span className="font-mono text-tiny text-faint">{role.code}</span>
+                <span className="tabular-nums text-tiny text-faint">{role.code}</span>
                 {role.is_system && <Badge variant="secondary">Système</Badge>}
               </span>
               {role.description && (

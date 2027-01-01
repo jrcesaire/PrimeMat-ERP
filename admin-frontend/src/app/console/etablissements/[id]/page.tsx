@@ -80,7 +80,7 @@ export default function AgencyDetailPage() {
         meta={
           <span className="flex flex-wrap items-center gap-1.5">
             {agency.short_code && (
-              <span className="font-mono text-tiny text-faint">
+              <span className="tabular-nums text-tiny text-faint">
                 {agency.short_code}
               </span>
             )}
@@ -149,7 +149,7 @@ export default function AgencyDetailPage() {
         <dl className="grid gap-3 text-body sm:grid-cols-3">
           <div>
             <dt className="text-small text-faint">Code établissement</dt>
-            <dd className="font-mono text-ink">{agency.short_code ?? "—"}</dd>
+            <dd className="tabular-nums text-ink">{agency.short_code ?? "—"}</dd>
           </div>
           <div>
             <dt className="text-small text-faint">Téléphone</dt>

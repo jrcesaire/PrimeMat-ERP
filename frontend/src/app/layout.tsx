@@ -20,7 +20,7 @@ import { Providers } from "./providers";
  *
  * Sous-ensemble latin (interface française), graisses 300 à 800 du fichier
  * variable. La variable CSS alimente `font-sans` (cf. `tailwind.config.js`),
- * donc tout l'ERP en hérite.
+ * donc tout l'ERP en hérite, page de connexion et affichages compris.
  */
 const openSans = localFont({
   src: "./fonts/OpenSans-latin.woff2",
@@ -30,21 +30,6 @@ const openSans = localFont({
   display: "swap",
   fallback: ["system-ui", "Segoe UI", "Arial", "sans-serif"],
   adjustFontFallback: "Arial",
-});
-
-/*
- * Police des affichages « Brume » et « Atelier » (Figtree, licence OFL),
- * auto-hébergée elle aussi. `preload: false` : elle n'est téléchargée que si
- * l'un d'eux est choisi.
- */
-const figtree = localFont({
-  src: "./fonts/Figtree-latin.woff2",
-  weight: "300 900",
-  style: "normal",
-  variable: "--font-figtree",
-  display: "swap",
-  preload: false,
-  fallback: ["system-ui", "Segoe UI", "Arial", "sans-serif"],
 });
 
 export const metadata: Metadata = {
@@ -68,7 +53,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className={`${openSans.variable} ${figtree.variable} font-sans`} suppressHydrationWarning>
+      <body className={`${openSans.variable} font-sans`} suppressHydrationWarning>
         <Providers>{children}</Providers>
       </body>
     </html>

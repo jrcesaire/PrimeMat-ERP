@@ -43,7 +43,7 @@ export function KpiTile({
       <div>
         <p
           className={cn(
-            "font-display text-metric tabular",
+            "font-semibold text-metric tabular",
             tone === "attention" ? "text-warning" : "text-ink",
           )}
         >

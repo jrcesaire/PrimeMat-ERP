@@ -142,7 +142,7 @@ export default function PayslipsPage() {
       header: "N°",
       sortable: true,
       render: (payslip) => (
-        <span className="whitespace-nowrap font-mono text-small text-muted">
+        <span className="whitespace-nowrap tabular-nums text-small text-muted">
           {payslip.number}
         </span>
       ),

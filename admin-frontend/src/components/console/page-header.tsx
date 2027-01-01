@@ -19,7 +19,7 @@ export function PageHeader({
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="font-display text-page text-ink">{title}</h1>
+        <h1 className="font-semibold text-page text-ink">{title}</h1>
         {description && (
           <p className="mt-1 max-w-[70ch] text-body text-muted">{description}</p>
         )}

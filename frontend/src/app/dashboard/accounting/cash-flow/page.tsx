@@ -98,7 +98,7 @@ export default function CashFlowPage() {
             )}
             {data?.by_account.map((a) => (
               <tr key={a.account_code} className="hover:bg-subtle">
-                <td className="px-4 py-2 font-mono text-small font-semibold text-muted">
+                <td className="px-4 py-2 tabular-nums text-small font-semibold text-muted">
                   {a.account_code}
                 </td>
                 <td className="px-3 py-2 text-muted">{a.account_name}</td>

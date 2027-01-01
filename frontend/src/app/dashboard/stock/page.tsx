@@ -94,7 +94,7 @@ export default function StockPage() {
             {level.product_name ?? `Produit #${level.product_id}`}
           </p>
           {level.product_reference && (
-            <p className="truncate font-mono text-tiny text-faint">
+            <p className="truncate tabular-nums text-tiny text-faint">
               {level.product_reference}
             </p>
           )}

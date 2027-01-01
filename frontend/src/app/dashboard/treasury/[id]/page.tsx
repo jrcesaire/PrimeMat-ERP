@@ -665,7 +665,7 @@ export default function TreasuryAccountPage() {
                     </td>
                     <td className="px-3 py-2 text-muted">
                       {reconciled ? (
-                        <span className="font-mono text-small">
+                        <span className="tabular-nums text-small">
                           écriture #{l.entry_line_id}
                           {l.reconciled_at
                             ? ` · ${formatDate(l.reconciled_at)}`
@@ -792,7 +792,7 @@ export default function TreasuryAccountPage() {
             )}
             {candidates.map((c) => (
               <tr key={c.entry_line_id} className="hover:bg-subtle">
-                <td className="px-4 py-2 font-mono text-small font-semibold text-muted">
+                <td className="px-4 py-2 tabular-nums text-small font-semibold text-muted">
                   {c.reference}
                 </td>
                 <td className="px-3 py-2 tabular-nums text-muted">

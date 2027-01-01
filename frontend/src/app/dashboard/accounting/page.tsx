@@ -91,7 +91,7 @@ export default function AccountingPage() {
                 <tbody className="divide-y divide-line">
                   {trial.data.lines.map((l) => (
                     <tr key={l.account_code} className="hover:bg-subtle">
-                      <td className="px-4 py-2.5 font-mono text-small">{l.account_code}</td>
+                      <td className="px-4 py-2.5 tabular-nums text-small">{l.account_code}</td>
                       <td className="px-4 py-2.5">{l.account_name}</td>
                       <td className="px-4 py-2.5 text-right tabular-nums">{formatCurrency(l.debit)}</td>
                       <td className="px-4 py-2.5 text-right tabular-nums">{formatCurrency(l.credit)}</td>
@@ -237,7 +237,7 @@ export default function AccountingPage() {
                 <Card key={e.id} className="overflow-hidden p-0">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-subtle px-4 py-3">
                     <div className="flex flex-wrap items-center gap-3">
-                      <span className="font-mono text-small font-semibold text-muted">
+                      <span className="tabular-nums text-small font-semibold text-muted">
                         {e.reference}
                       </span>
                       <span className="rounded bg-neutral-soft px-2 py-0.5 text-small font-medium text-muted">
@@ -271,7 +271,7 @@ export default function AccountingPage() {
                     <tbody className="divide-y divide-line">
                       {e.lines.map((l, i) => (
                         <tr key={i}>
-                          <td className="w-20 px-4 py-2 font-mono text-small">
+                          <td className="w-20 px-4 py-2 tabular-nums text-small">
                             {l.account_code}
                           </td>
                           <td className="px-4 py-2 text-muted">{l.label ?? ""}</td>

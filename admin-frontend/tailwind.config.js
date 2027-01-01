@@ -56,7 +56,7 @@ module.exports = {
         title: ["15px", { lineHeight: "22px" }],
         heading: ["20px", { lineHeight: "28px" }],
         page: ["28px", { lineHeight: "34px" }],
-        /** Valeurs de KPI : Source Serif 4, chiffres tabulaires. */
+        /** Valeurs de KPI, chiffres tabulaires. */
         metric: ["30px", { lineHeight: "34px" }],
       },
       width: {
@@ -69,18 +69,12 @@ module.exports = {
       },
       fontFamily: {
         /**
-         * Deux familles, deux rôles : `sans` pour l'interface (continuité avec
-         * l'ERP), `display` pour les titres de page et les valeurs de KPI
-         * (registre officiel — la console est un registre d'accès).
+         * Une seule famille, celle de l'ERP, y compris pour `code` et `pre`.
          * Le repli dans `var()` est indispensable : si la police n'a pas été
          * chargée, la déclaration entière devient invalide sans lui.
          */
         sans: ["var(--font-open-sans, 'Open Sans')", ...defaultTheme.fontFamily.sans],
-        display: [
-          "var(--font-source-serif, 'Source Serif 4')",
-          "Georgia",
-          ...defaultTheme.fontFamily.serif,
-        ],
+        mono: ["var(--font-open-sans, 'Open Sans')", ...defaultTheme.fontFamily.sans],
       },
       boxShadow: {
         /** Bordure seule — remplace `shadow-sm` sur les cartes. */

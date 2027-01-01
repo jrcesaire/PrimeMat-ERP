@@ -91,7 +91,7 @@ export function ProductMultiSelect({
                     onClick={() => add(product.id, product.name)}
                   >
                     <span className="truncate">{product.name}</span>
-                    <span className="ml-2 shrink-0 font-mono text-micro text-faint">
+                    <span className="ml-2 shrink-0 tabular-nums text-micro text-faint">
                       {product.reference}
                     </span>
                   </button>

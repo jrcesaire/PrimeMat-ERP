@@ -213,7 +213,7 @@ def _open_sans_css() -> str:
 def _inject_open_sans(html: str) -> str:
     """Remplace le marqueur du socle par le CSS embarqué des polices.
 
-    Un HTML sans marqueur (ticket POS, socle « Helvetica » du repli) est
+    Un HTML sans marqueur (socle « Helvetica » du repli) est
     renvoyé inchangé : l'injection reste explicite et maîtrisée.
     """
     if _OPEN_SANS_MARKER not in html:

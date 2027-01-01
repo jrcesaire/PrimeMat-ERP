@@ -160,11 +160,11 @@ export default function TreasuryPage() {
             )}
             {accounts.map((a) => (
               <tr key={a.id} className="hover:bg-subtle">
-                <td className="px-4 py-2 font-mono text-small font-semibold text-muted">
+                <td className="px-4 py-2 tabular-nums text-small font-semibold text-muted">
                   {a.code}
                 </td>
                 <td className="px-3 py-2 font-medium text-ink">{a.name}</td>
-                <td className="px-3 py-2 font-mono text-small text-muted">
+                <td className="px-3 py-2 tabular-nums text-small text-muted">
                   {a.account_code}
                 </td>
                 <td className="px-3 py-2 text-muted">{a.bank_name ?? "—"}</td>

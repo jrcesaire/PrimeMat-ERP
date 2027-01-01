@@ -5,9 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Maquette : connexion à l'ERP</title>
 <style>
-@font-face{font-family:Poppins;font-weight:400;src:url("../../frontend/src/app/fonts/Poppins-400.woff2")}
-@font-face{font-family:Poppins;font-weight:500;src:url("../../frontend/src/app/fonts/Poppins-500.woff2")}
-@font-face{font-family:Poppins;font-weight:600;src:url("../../frontend/src/app/fonts/Poppins-600.woff2")}
+@font-face{font-family:"Open Sans";font-weight:300 800;src:url("../../frontend/src/app/fonts/OpenSans-latin.woff2")}
 :root{
   --nuit:#0a1220; --sol:#0c1728; --panneau:#101c2e; --trait:#2b3b52; --encre:#f3f6fa; --doux:#a9b7c9;
   --ambre:#ffb454; --ambre-vif:#ffc677; --orange:#f07d1f; --bleu:#1f7fc4; --bleu-clair:#39a5de; --alerte:#ffa08f;
@@ -15,7 +13,7 @@
 }
 *{box-sizing:border-box;margin:0}
 html{color-scheme:dark}
-body{font-family:Poppins,system-ui,sans-serif;background:var(--nuit);color:var(--encre);min-height:100vh;min-height:100dvh;overflow-x:hidden;position:relative}
+body{font-family:"Open Sans",system-ui,sans-serif;background:var(--nuit);color:var(--encre);min-height:100vh;min-height:100dvh;overflow-x:hidden;position:relative}
 button,input{font:inherit;color:inherit}
 
 /* Pièce : deux fonds superposés, le chaud apparaît à l'allumage. */
@@ -168,7 +166,7 @@ const calme=matchMedia("(prefers-reduced-motion:reduce)").matches;
     s+=`<rect x="${x+(r%2?0:0)+(d?-0:0)}" y="${y}" width="${l-3}" height="18" rx="2" fill="${rouge[(r*3+c*5)%4]}"/><rect x="${x}" y="${y}" width="${l-3}" height="4" rx="2" fill="#ffc08a" opacity=".55"/>`}
   s+='<path d="M218 284H454V293H218ZM228 293H252V305H228ZM324 293H348V305H324ZM420 293H444V305H420Z" fill="#8f6233"/>';
   for(let i=0;i<4;i++){const y=262-i*41,x=i%2?478:470;
-    s+=`<path d="M${x+6} ${y}Q${x+78} ${y-7} ${x+150} ${y}Q${x+163} ${y+20} ${x+150} ${y+41}Q${x+78} ${y+46} ${x+6} ${y+41}Q${x-7} ${y+20} ${x+6} ${y}Z" fill="${i%2?"#d8cdb8":"#e9dfcc"}" stroke="#a8987c" stroke-width="1.5"/><path d="M${x+38} ${y-2}H${x+118}V${y+43}H${x+38}Z" fill="#1f7fc4"/><text x="${x+78}" y="${y+27}" text-anchor="middle" font-family="Poppins,sans-serif" font-weight="600" font-size="16" fill="#fff">CIMENT</text>`}
+    s+=`<path d="M${x+6} ${y}Q${x+78} ${y-7} ${x+150} ${y}Q${x+163} ${y+20} ${x+150} ${y+41}Q${x+78} ${y+46} ${x+6} ${y+41}Q${x-7} ${y+20} ${x+6} ${y}Z" fill="${i%2?"#d8cdb8":"#e9dfcc"}" stroke="#a8987c" stroke-width="1.5"/><path d="M${x+38} ${y-2}H${x+118}V${y+43}H${x+38}Z" fill="#1f7fc4"/><text x="${x+78}" y="${y+27}" text-anchor="middle" font-family="'Open Sans',sans-serif" font-weight="600" font-size="16" fill="#fff">CIMENT</text>`}
   $("materiaux").innerHTML=s;
 })();
 

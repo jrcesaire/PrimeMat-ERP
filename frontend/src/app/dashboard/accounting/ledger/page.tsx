@@ -159,7 +159,7 @@ export default function AccountLedgerPage() {
                 <td className="px-4 py-2 tabular-nums text-muted">
                   {formatDate(m.entry_date)}
                 </td>
-                <td className="px-3 py-2 font-mono text-small text-muted">
+                <td className="px-3 py-2 tabular-nums text-small text-muted">
                   {m.reference}
                 </td>
                 <td className="px-3 py-2">

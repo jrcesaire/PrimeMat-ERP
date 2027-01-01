@@ -102,7 +102,7 @@ function WebRequests() {
                 >
                   {row.company_name || row.full_name}
                 </Link>
-                <span className="block font-mono text-tiny text-muted">{row.reference}</span>
+                <span className="block tabular-nums text-tiny text-muted">{row.reference}</span>
               </>
             ),
           },
@@ -117,7 +117,7 @@ function WebRequests() {
               <>
                 <RequestStatus status={row.status} />
                 {row.quote && (
-                  <span className="mt-0.5 block font-mono text-tiny text-muted">
+                  <span className="mt-0.5 block tabular-nums text-tiny text-muted">
                     {row.quote.reference}
                   </span>
                 )}

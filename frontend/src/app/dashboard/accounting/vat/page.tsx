@@ -312,7 +312,7 @@ export default function VATPage() {
               )}
               {preview?.lines.map((l) => (
                 <tr key={l.account_code} className="hover:bg-subtle">
-                  <td className="px-2 py-2 font-mono text-small font-semibold text-muted">
+                  <td className="px-2 py-2 tabular-nums text-small font-semibold text-muted">
                     {l.account_code}
                   </td>
                   <td className="px-3 py-2 text-ink">{l.account_name}</td>
@@ -387,7 +387,7 @@ export default function VATPage() {
               return (
                 <Fragment key={v.id}>
                   <tr className="hover:bg-subtle">
-                    <td className="px-4 py-2 font-mono text-small font-semibold text-muted">
+                    <td className="px-4 py-2 tabular-nums text-small font-semibold text-muted">
                       {v.reference}
                     </td>
                     <td className="px-3 py-2">
@@ -490,7 +490,7 @@ export default function VATPage() {
                             )}
                             {v.lines.map((l) => (
                               <tr key={l.id}>
-                                <td className="w-20 py-1 font-mono text-small text-muted">
+                                <td className="w-20 py-1 tabular-nums text-small text-muted">
                                   {l.account_code}
                                 </td>
                                 <td className="py-1 text-muted">

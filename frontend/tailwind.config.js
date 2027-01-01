@@ -139,6 +139,11 @@ module.exports = {
           "var(--font-open-sans, 'Open Sans')",
           ...defaultTheme.fontFamily.sans,
         ],
+        /** Même police pour `code`, `pre` et `kbd` : une seule famille dans l'ERP. */
+        mono: [
+          "var(--font-open-sans, 'Open Sans')",
+          ...defaultTheme.fontFamily.sans,
+        ],
       },
       boxShadow: {
         /** Bordure seule — remplace `shadow-sm` sur les cartes. */

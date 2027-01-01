@@ -251,7 +251,7 @@ export default function EmployeesPage() {
       header: "Matricule",
       sortable: true,
       render: (employee) => (
-        <span className="font-mono text-small text-muted">{employee.reference}</span>
+        <span className="tabular-nums text-small text-muted">{employee.reference}</span>
       ),
     },
     {
@@ -274,7 +274,7 @@ export default function EmployeesPage() {
       key: "cnps",
       header: "N° CNPS",
       render: (employee) => (
-        <span className="font-mono text-small text-muted">
+        <span className="tabular-nums text-small text-muted">
           {employee.cnps_number || "—"}
         </span>
       ),

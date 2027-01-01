@@ -212,7 +212,7 @@ export default function AuditPage() {
                       <span className="block text-body text-ink">
                         {describeAction(entry.action)}
                       </span>
-                      <span className="block font-mono text-tiny text-faint">
+                      <span className="block tabular-nums text-tiny text-faint">
                         {entry.action}
                       </span>
                     </td>
@@ -225,7 +225,7 @@ export default function AuditPage() {
                         ? ` #${entry.entity_id}`
                         : ""}
                     </td>
-                    <td className="px-3 py-2.5 font-mono text-tiny text-faint">
+                    <td className="px-3 py-2.5 tabular-nums text-tiny text-faint">
                       {entry.ip_address ?? "—"}
                     </td>
                   </tr>

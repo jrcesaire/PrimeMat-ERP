@@ -135,7 +135,7 @@ export default function RolesPage() {
                     >
                       {role.name}
                     </Link>
-                    <span className="ml-2 font-mono text-tiny text-faint">
+                    <span className="ml-2 tabular-nums text-tiny text-faint">
                       {role.code}
                     </span>
                     {role.description && (

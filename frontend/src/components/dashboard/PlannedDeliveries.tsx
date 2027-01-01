@@ -74,7 +74,7 @@ function PlannedDeliveryRow({ delivery }: { delivery: PlannedDelivery }) {
           <span className="block truncate text-small font-semibold text-ink">
             {delivery.partner ?? "Client inconnu"}
           </span>
-          <span className="block font-mono text-tiny text-faint">
+          <span className="block tabular-nums text-tiny text-faint">
             {delivery.reference}
           </span>
         </span>

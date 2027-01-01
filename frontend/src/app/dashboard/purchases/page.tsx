@@ -2155,7 +2155,7 @@ function SuppliersTab() {
       header: "Code",
       sortable: true,
       render: (supplier) => (
-        <span className="font-mono text-small text-muted">{supplier.code ?? "—"}</span>
+        <span className="tabular-nums text-small text-muted">{supplier.code ?? "—"}</span>
       ),
     },
     {

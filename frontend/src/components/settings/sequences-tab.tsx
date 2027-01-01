@@ -159,12 +159,12 @@ export function SequencesTab() {
         Séquences en vigueur
       </h2>
       <p className="mb-5 text-body text-muted">
-        Format : <span className="font-mono">PRÉFIXE-CODE-SERIE-SUFFIXE</span> — ex.{" "}
-        <span className="font-mono">
+        Format : <span className="tabular-nums">PRÉFIXE-CODE-SERIE-SUFFIXE</span> — ex.{" "}
+        <span className="tabular-nums">
           MAT{agencyCode ? `-${agencyCode}` : ""}-0001
         </span>{" "}
         (matricule d&apos;un salarié) ou{" "}
-        <span className="font-mono">
+        <span className="tabular-nums">
           FAC{agencyCode ? `-${agencyCode}` : ""}-000123-2609
         </span>
         . Chaque établissement possède sa propre série, préfixée par son code.
@@ -175,7 +175,7 @@ export function SequencesTab() {
         <p className="mb-5 inline-flex items-center gap-2 rounded-chip bg-info-soft px-3 py-1 text-small text-info">
           <Hash className="h-3.5 w-3.5" />
           Numérotation de l&apos;établissement actif — code{" "}
-          <span className="font-mono font-semibold">{agencyCode}</span>
+          <span className="tabular-nums font-semibold">{agencyCode}</span>
         </p>
       )}
       {nomenclatureScope === "agency" && (
@@ -232,7 +232,7 @@ export function SequencesTab() {
                         Prête — aucun numéro émis
                       </span>
                     )}
-                    <span className="rounded-control bg-info-soft px-3 py-1 font-mono text-body text-info">
+                    <span className="rounded-control bg-info-soft px-3 py-1 tabular-nums text-body text-info">
                       Prochaine : {entry.next}
                     </span>
                   </div>

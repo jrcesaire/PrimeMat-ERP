@@ -143,7 +143,7 @@ export default function RunsPage() {
       render: ({ run: lot }) =>
         lot ? (
           <>
-            <span className="whitespace-nowrap font-mono text-small text-muted">
+            <span className="whitespace-nowrap tabular-nums text-small text-muted">
               {lot.reference}
             </span>
             <span className="block whitespace-nowrap text-small text-muted">

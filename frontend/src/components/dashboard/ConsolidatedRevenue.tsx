@@ -91,7 +91,7 @@ export function ConsolidatedRevenue() {
             />
             {agency.name}
             {agency.short_code && (
-              <span className="font-mono text-tiny text-faint">
+              <span className="tabular-nums text-tiny text-faint">
                 {agency.short_code}
               </span>
             )}
@@ -122,7 +122,7 @@ export function ConsolidatedRevenue() {
                   <td className="px-3 py-2 font-medium text-ink">
                     {row.name}
                     {row.short_code && (
-                      <span className="ml-2 font-mono text-tiny font-normal text-faint">
+                      <span className="ml-2 tabular-nums text-tiny font-normal text-faint">
                         {row.short_code}
                       </span>
                     )}

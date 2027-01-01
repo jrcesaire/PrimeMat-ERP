@@ -86,7 +86,7 @@ export function AgencyTable({
                       </span>
                       <span className="text-small text-muted">
                         {agency.short_code ? (
-                          <span className="mr-2 font-mono text-tiny text-faint">
+                          <span className="mr-2 tabular-nums text-tiny text-faint">
                             {agency.short_code}
                           </span>
                         ) : null}

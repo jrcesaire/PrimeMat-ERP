@@ -390,7 +390,7 @@ export default function FiscalYearClosingPage() {
                   )}
                 {preview?.lines.map((l) => (
                   <tr key={l.account_code} className="hover:bg-subtle">
-                    <td className="px-4 py-2 font-mono text-small font-semibold text-muted">
+                    <td className="px-4 py-2 tabular-nums text-small font-semibold text-muted">
                       {l.account_code}
                     </td>
                     <td className="px-3 py-2 text-ink">
@@ -430,7 +430,7 @@ export default function FiscalYearClosingPage() {
               </p>
               {(preview?.closing_entry_reference ||
                 preview?.opening_entry_reference) && (
-                <p className="mt-2 font-mono text-small text-muted">
+                <p className="mt-2 tabular-nums text-small text-muted">
                   {preview?.closing_entry_reference
                     ? `Clôture : ${preview.closing_entry_reference}`
                     : ""}

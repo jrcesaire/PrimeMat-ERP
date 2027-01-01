@@ -222,7 +222,7 @@ export default function CreditNotesPage() {
           <table className="w-full text-body">
             <thead>
               <tr className="border-b border-line text-left text-small text-muted">
-                <th className="px-4 py-3 font-mono">Référence</th>
+                <th className="px-4 py-3 tabular-nums">Référence</th>
                 <th className="px-4 py-3">Date</th>
                 <th className="px-4 py-3">Type</th>
                 <th className="px-4 py-3">Partenaire</th>
@@ -249,7 +249,7 @@ export default function CreditNotesPage() {
               ) : (
                 notes.map((n) => (
                   <tr key={n.id} className="hover:bg-subtle">
-                    <td className="px-4 py-3 font-mono text-small font-medium text-ink">
+                    <td className="px-4 py-3 tabular-nums text-small font-medium text-ink">
                       {n.reference}
                     </td>
                     <td className="px-4 py-3 text-muted">

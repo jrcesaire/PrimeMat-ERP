@@ -84,7 +84,7 @@ export function AgencyPicker({
                   <Building2 className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
                   <span className="text-body font-medium text-ink">{agency.name}</span>
                   {agency.short_code && (
-                    <span className="font-mono text-tiny text-faint">
+                    <span className="tabular-nums text-tiny text-faint">
                       {agency.short_code}
                     </span>
                   )}

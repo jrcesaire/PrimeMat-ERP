@@ -13,6 +13,7 @@
 import { apiClient } from "@/lib/api/client";
 import { filenameFromDisposition, saveBlob } from "@/lib/api/download";
 import { withLoader } from "@/lib/loader";
+import { printFontsReady, withOpenSans } from "@/lib/print-fonts";
 
 export function openPdf(path: string, fallbackName = "document.pdf"): Promise<void> {
   return withLoader(openPdfTask(path, fallbackName), "Génération du PDF…");
@@ -201,7 +202,7 @@ async function printPosHtmlTask(orderId: number | string): Promise<void> {
   const res = await apiClient.get(`/sales/pos/sales/${orderId}/ticket-html`, {
     responseType: "text",
   });
-  const html: string = typeof res.data === "string" ? res.data : String(res.data);
+  const html = withOpenSans(typeof res.data === "string" ? res.data : String(res.data));
 
   const win = window.open("", "_blank", "width=320,height=600");
   if (!win) {
@@ -215,7 +216,8 @@ async function printPosHtmlTask(orderId: number | string): Promise<void> {
   win.focus();
 
   // Attend le chargement complet du document avant le dialogue d'impression
-  const doPrint = () => {
+  const doPrint = async () => {
+    await printFontsReady(win);
     try {
       win.focus();
       win.print();

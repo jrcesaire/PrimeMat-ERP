@@ -99,7 +99,7 @@ export function AvailabilityTable({
                   <span className="block text-body font-medium text-ink">
                     {item.name}
                   </span>
-                  <span className="block font-mono text-tiny text-faint">
+                  <span className="block tabular-nums text-tiny text-faint">
                     {item.reference}
                   </span>
                 </td>

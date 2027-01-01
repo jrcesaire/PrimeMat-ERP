@@ -215,7 +215,7 @@ export default function PartnerLedgerPage() {
                 <td className="px-4 py-2 tabular-nums text-muted">
                   {formatDate(l.entry_date)}
                 </td>
-                <td className="px-3 py-2 font-mono text-small text-muted">
+                <td className="px-3 py-2 tabular-nums text-small text-muted">
                   {l.reference}
                 </td>
                 <td className="px-3 py-2">
@@ -223,7 +223,7 @@ export default function PartnerLedgerPage() {
                     {l.journal_code}
                   </span>
                 </td>
-                <td className="px-3 py-2 font-mono text-small text-muted">
+                <td className="px-3 py-2 tabular-nums text-small text-muted">
                   {l.account_code}
                 </td>
                 <td className="px-3 py-2 text-muted">{l.label ?? "—"}</td>
