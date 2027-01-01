@@ -2,6 +2,7 @@
  * Hooks de configuration initiale (premier lancement) — /core/setup.
  *
  * - useSetupStatus  : état public du premier lancement
+ * - useLoginBranding : identité publique de l'écran de connexion
  * - useSetupAdmin   : création entreprise + compte admin (base vierge)
  * - useSetupCompany : complétion du profil entreprise (admin connecté)
  */
@@ -44,6 +45,25 @@ export function useSetupStatus() {
       return res.data;
     },
     staleTime: 10_000,
+    retry: false,
+  });
+}
+
+/** Identité de l'entreprise, lisible avant la connexion. */
+export interface LoginBranding {
+  name: string | null;
+  slogan: string | null;
+  logo: string | null;
+}
+
+export function useLoginBranding() {
+  return useQuery({
+    queryKey: ["login-branding"],
+    queryFn: async (): Promise<LoginBranding> => {
+      const res = await apiClient.get("/core/setup/branding");
+      return res.data;
+    },
+    staleTime: 1000 * 60 * 5,
     retry: false,
   });
 }

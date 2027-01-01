@@ -196,6 +196,21 @@ async def main() -> int:
             f"(obtenu : {labels(body)})",
         )
 
+        # --- 4 bis. Identité publique de l'écran de connexion --------------
+        pixel = "data:image/png;base64,iVBORw0KGgo="
+        await _set_logo(pixel)
+        # Sans jeton : c'est l'écran d'un visiteur non connecté.
+        brand = (await client.get("/api/v1/core/setup/branding")).json()
+        check("identité publique : logo lisible sans connexion",
+              brand.get("logo") == pixel)
+        check("identité publique : nom, slogan et logo seulement",
+              set(brand) == {"name", "slogan", "logo"} and bool(brand["name"]))
+        await _set_logo("https://exemple.test/logo.png")
+        brand = (await client.get("/api/v1/core/setup/branding")).json()
+        check("identité publique : aucune adresse externe transmise",
+              brand.get("logo") is None)
+        await _set_logo(None)
+
         # --- 5. Report de la configuration ---------------------------------
         skip = await client.post("/api/v1/core/setup/company/skip", headers=auth)
         check("report de la configuration : 200", skip.status_code == 200,
@@ -349,6 +364,18 @@ async def main() -> int:
     if os.path.exists(_db_path):
         os.remove(_db_path)
     return 0
+
+
+async def _set_logo(logo: str | None) -> None:
+    """Remplace le logo de l'entreprise, sans passer par l'API."""
+    from sqlalchemy import update
+
+    from app.core.database import AsyncSessionLocal
+    from app.core.models.company import Company
+
+    async with AsyncSessionLocal() as session:
+        await session.execute(update(Company).values(logo=logo))
+        await session.commit()
 
 
 async def _create_partner(name: str) -> int:

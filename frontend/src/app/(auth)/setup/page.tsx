@@ -86,9 +86,12 @@ export default function SetupPage() {
       // Connexion automatique → le hook useLogin redirige vers
       // /setup/company (profil entreprise) puis le tableau de bord.
       await login.mutateAsync({
-        email: data.email,
-        password: data.password,
-        company_code: data.company_code.toUpperCase(),
+        credentials: {
+          email: data.email,
+          password: data.password,
+          company_code: data.company_code.toUpperCase(),
+        },
+        remember: true,
       });
       window.location.href = "/setup/company";
     } catch (err: unknown) {

@@ -1,270 +1,342 @@
 /**
- * Page de connexion — design inspiré de Kuzma02/Login-Page-In-React :
- * deux panneaux (visuel de marque à gauche, formulaire à droite),
- * champs à bordure basse, boutons « pill », police Poppins.
+ * Page de connexion — un entrepôt dans le noir, dont on allume la lampe en
+ * tirant le cordon pour faire apparaître le formulaire.
+ *
+ * La lampe n'est éteinte qu'à la première visite sur un appareil : ensuite elle
+ * est déjà allumée, pour ne pas ajouter un geste à chaque connexion.
  */
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Eye, EyeOff, Loader2 } from "lucide-react";
 
+import { PullLamp } from "@/components/auth/pull-lamp";
+import styles from "@/components/auth/login-scene.module.css";
+import { WarehouseGoods } from "@/components/auth/warehouse-goods";
 import { useLogin } from "@/hooks/useAuth";
-import { useSetupStatus } from "@/hooks/useSetup";
+import { useLoginBranding, useSetupStatus } from "@/hooks/useSetup";
 
 const loginSchema = z.object({
-  email: z.string().email("Email invalide"),
-  password: z.string().min(1, "Mot de passe requis"),
-  company_code: z.string().optional(),
+  email: z
+    .string()
+    .email("Saisissez une adresse complète, par exemple nom@entreprise.ci"),
+  password: z.string().min(1, "Saisissez votre mot de passe"),
+  company_code: z.string().trim().optional(),
+  remember: z.boolean(),
 });
 
 type LoginForm = z.infer<typeof loginSchema>;
 
-/** Monogramme de marque (remplace le logo importé du repo). */
-function BrandLogo({ size = 56 }: { size?: number }) {
+/** Présent dès que la lampe a été allumée une fois sur cet appareil. */
+const LAMP_SEEN_KEY = "erp-login-lamp";
+
+/** Allume avant le premier affichage, sans attendre React : pas d'éclair noir. */
+const LIGHT_EARLY = `(function(s){try{if(localStorage.getItem("${LAMP_SEEN_KEY}")||matchMedia("(prefers-reduced-motion: reduce)").matches)s.classList.add("${styles.lit}")}catch(e){}})(document.currentScript.parentElement)`;
+
+function startsLit(): boolean {
+  try {
+    return (
+      localStorage.getItem(LAMP_SEEN_KEY) !== null ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Sur écran tactile, placer le curseur ouvrirait le clavier sans prévenir. */
+const hasKeyboard = () => matchMedia("(hover: hover)").matches;
+
+const useIsomorphicLayoutEffect =
+  typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+function refusalMessage(err: unknown): string {
+  const response = (err as { response?: { data?: { detail?: unknown } } })?.response;
+  const detail = response?.data?.detail;
+  // Le backend a répondu (401/400…) : on affiche son message.
+  if (typeof detail === "string" && detail.trim()) return detail;
+  if (response) return "Identifiants incorrects ou serveur injoignable";
+  // Aucune réponse : le backend est arrêté ou l'URL de l'API est fausse. On
+  // affiche l'URL réellement configurée (injectée au build) plutôt qu'un port
+  // codé en dur, pour ne pas envoyer sur une fausse piste.
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8001/api/v1";
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 64 64"
-      aria-label="Logo GEA"
-      role="img"
-    >
-      <circle cx="32" cy="32" r="30" fill="#0a2a6b" />
-      <circle cx="32" cy="32" r="26" fill="none" stroke="#f59e0b" strokeWidth="2" />
-      <text
-        x="32"
-        y="40"
-        textAnchor="middle"
-        fill="#ffffff"
-        fontSize="20"
-        fontWeight="700"
-        fontFamily="var(--font-open-sans), sans-serif"
-      >
-        GEA
-      </text>
-    </svg>
+    "Serveur injoignable. Vérifiez que le backend est démarré sur " +
+    `${apiUrl} (voir frontend/.env.local).`
   );
 }
 
 export default function LoginPage() {
-  const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const router = useRouter();
+  const [lit, setLit] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showCode, setShowCode] = useState(false);
+  const [capsLock, setCapsLock] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [shakes, setShakes] = useState(0);
 
   // Premier lancement (base vierge) → wizard de configuration initiale
   const { data: setupStatus } = useSetupStatus();
   useEffect(() => {
-    if (setupStatus?.needs_admin) {
-      router.replace("/setup");
-    }
+    if (setupStatus?.needs_admin) router.replace("/setup");
   }, [setupStatus, router]);
+
+  const { data: branding } = useLoginBranding();
+  const loginMutation = useLogin();
+  const opened = loginMutation.isSuccess;
 
   const {
     register,
     handleSubmit,
     resetField,
+    setFocus,
+    getValues,
     formState: { errors, isSubmitting },
   } = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
+    defaultValues: { email: "", password: "", company_code: "", remember: false },
   });
+  const pending = isSubmitting || loginMutation.isPending;
 
-  const loginMutation = useLogin();
+  const focusForm = useCallback(() => {
+    if (hasKeyboard()) setFocus(getValues("email") ? "password" : "email");
+  }, [getValues, setFocus]);
 
-  const onSubmit = async (data: LoginForm) => {
+  const toggleLamp = useCallback(() => {
+    // Synchrone : le formulaire doit être visible pour recevoir le curseur.
+    flushSync(() => setLit((value) => !value));
+    try {
+      localStorage.setItem(LAMP_SEEN_KEY, "1");
+    } catch {
+      // Stockage refusé : la lampe sera simplement éteinte la prochaine fois.
+    }
+  }, []);
+
+  useIsomorphicLayoutEffect(() => {
+    if (startsLit()) setLit(true);
+  }, []);
+
+  useEffect(() => {
+    if (startsLit()) focusForm();
+  }, [focusForm]);
+
+  // Lampe éteinte, taper directement son adresse allume et remplit le champ.
+  useEffect(() => {
+    if (lit) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key === "Enter") {
+        event.preventDefault();
+        toggleLamp();
+        focusForm();
+      } else if (event.key.length === 1 && event.key !== " ") {
+        // Le curseur est posé avant la frappe : la lettre arrive dans le champ.
+        toggleLamp();
+        setFocus("email");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [lit, toggleLamp, focusForm, setFocus]);
+
+  const onSubmit = async ({ remember, ...credentials }: LoginForm) => {
     try {
       setError(null);
-      await loginMutation.mutateAsync(data);
-    } catch (err: any) {
-      const detail = err?.response?.data?.detail;
-      let message: string;
-      if (typeof detail === "string" && detail.trim()) {
-        // Le backend a répondu (401/400…) : on affiche son message.
-        message = detail;
-      } else if (!err?.response) {
-        // Aucune réponse : le backend est arrêté ou l'URL de l'API est fausse.
-        // On affiche l'URL réellement configurée (NEXT_PUBLIC_API_URL est
-        // injectée au build) plutôt qu'un port codé en dur, pour ne pas
-        // envoyer sur une fausse piste quand le port change.
-        const apiUrl =
-          process.env.NEXT_PUBLIC_API_URL || "http://localhost:8001/api/v1";
-        message =
-          "Serveur injoignable. Vérifiez que le backend est démarré sur " +
-          `${apiUrl} (voir frontend/.env.local).`;
-      } else {
-        message = "Identifiants incorrects ou serveur injoignable";
-      }
-      setError(message);
-      // Vide les champs sensibles après une erreur
+      await loginMutation.mutateAsync({ credentials, remember });
+    } catch (err) {
+      setError(refusalMessage(err));
+      setShakes((count) => count + 1);
       resetField("password");
-      resetField("company_code");
+      setFocus("password");
     }
   };
 
-  const inputClass =
-    "w-full rounded-none border-0 border-b border-line bg-transparent px-1 py-4 text-body outline-none transition-colors placeholder:text-muted focus:border-primary";
+  // Dans l'ordre de l'écran : le premier champ en erreur reçoit le curseur.
+  const emailField = register("email");
+  const passwordField = register("password");
 
   return (
-    <div className="flex min-h-screen">
-      {/* ------- Panneau gauche : identité visuelle ------- */}
-      <div className="relative hidden flex-1 items-center justify-center overflow-hidden bg-gradient-to-br from-[#0a2a6b] via-[#0d3a8f] to-[#061a45] lg:flex">
-        <div className="absolute -left-24 -top-24 h-72 w-72 rounded-full bg-surface/5" />
-        <div className="absolute -bottom-32 -right-16 h-96 w-96 rounded-full bg-surface/5" />
-        <div className="absolute left-1/4 top-1/3 h-24 w-24 rounded-full border border-white/10" />
+    <div
+      className={`${styles.scene} ${lit ? styles.lit : ""}`}
+      // La classe peut déjà avoir été posée par le script ci-dessous.
+      suppressHydrationWarning
+    >
+      <script dangerouslySetInnerHTML={{ __html: LIGHT_EARLY }} />
 
-        <div className="relative z-10 max-w-md px-10 text-center text-white">
-          <div className="mb-8 flex justify-center">
-            <BrandLogo size={96} />
-          </div>
-          <h1 className="text-page font-bold leading-snug">
-            Groupe Entreprise AKA
-          </h1>
-          <p className="mt-3 text-title font-light italic text-warning">
-            Construisez l&apos;esprit tranquille !
-          </p>
-          <p className="mt-8 text-body leading-relaxed text-white/70">
-            Gestion complète de vos matériaux de construction : ventes,
-            stock, facturation, livraison et point de vente — le tout
-            réuni dans une seule plateforme.
-          </p>
-          <div className="mt-10 flex flex-wrap justify-center gap-3 text-small text-white/50">
-            {["Ventes", "Stock", "Facturation", "Livraison"].map((tag) => (
-              <span
-                key={tag}
-                className="rounded-full border border-white/20 px-4 py-1.5"
-              >
-                {tag}
-              </span>
-            ))}
-          </div>
-        </div>
+      <div className={styles.room} aria-hidden="true">
+        <div className={styles.floor} />
+        <WarehouseGoods className={styles.goods} />
       </div>
 
-      {/* ------- Panneau droit : formulaire ------- */}
-      <div className="flex flex-1 items-stretch justify-center">
-        <div className="flex h-full w-[85%] max-w-lg flex-col justify-center py-10">
-          <div className="mb-10 flex justify-center">
-            <BrandLogo size={56} />
-          </div>
+      <header className={styles.brand}>
+        {branding?.logo ? (
+          // Logo enregistré en base (data URL) : rien à optimiser par Next.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={branding.logo}
+            alt={branding.name ?? "Logo de l'entreprise"}
+            className={styles.logo}
+          />
+        ) : (
+          <p className={styles.brandName}>{branding?.name}</p>
+        )}
+      </header>
 
-          <div className="text-center">
-            <h2 className="text-4xl font-semibold text-ink">
-              Bon retour !
-            </h2>
-            <p className="mt-2 mb-10 text-title text-muted">
-              Veuillez saisir vos informations
-            </p>
-          </div>
+      <PullLamp
+        lit={lit}
+        onToggle={toggleLamp}
+        onRelease={focusForm}
+        shakes={shakes}
+      />
+      <p className={styles.hint} aria-hidden="true">
+        Tirez le cordon
+        <br />
+        pour vous connecter
+      </p>
 
-          {error && (
-            <div className="mb-4 rounded-control bg-danger-soft p-3 text-body text-danger">
-              {error}
-            </div>
-          )}
-
-      <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col">
-            <input
-              type="email"
-              placeholder="Email"
-              className={inputClass}
-              aria-invalid={errors.email ? "true" : "false"}
-              {...register("email")}
-            />
-            {errors.email && (
-              <p className="mb-2 mt-1 text-left text-small text-danger">
-                {errors.email.message}
+      <main className={styles.main}>
+        <section className={styles.panel} aria-labelledby="login-title">
+          <div aria-live="polite">
+            <h1 id="login-title" className={styles.title}>
+              {opened ? "C'est ouvert" : "Bon retour"}
+            </h1>
+            {(opened || branding?.slogan) && (
+              <p className={styles.slogan}>
+                {opened ? "Chargement de votre espace…" : branding?.slogan}
               </p>
             )}
+          </div>
 
-            <div className="relative">
-              <input
-                type={showPassword ? "text" : "password"}
-                placeholder="Mot de passe"
-                className={inputClass}
-                aria-invalid={errors.password ? "true" : "false"}
-                {...register("password")}
-              />
-              {showPassword ? (
-                <EyeOff
-                  className="absolute bottom-4 right-2 h-5 w-5 cursor-pointer text-ink"
-                  onClick={() => setShowPassword(!showPassword)}
-                />
-              ) : (
-                <Eye
-                  className="absolute bottom-4 right-2 h-5 w-5 cursor-pointer text-ink"
-                  onClick={() => setShowPassword(!showPassword)}
-                />
-              )}
-            </div>
-            {errors.password && (
-              <p className="mb-2 mt-1 text-left text-small text-danger">
-                {errors.password.message}
-              </p>
-            )}
-
-            <input
-              type="text"
-              placeholder="Code entreprise (optionnel)"
-              className={inputClass}
-              {...register("company_code")}
-            />
-
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  id="remember-checkbox"
-                  className="h-3.5 w-3.5 cursor-pointer accent-blue-600"
-                />
-                <label
-                  htmlFor="remember-checkbox"
-                  className="cursor-pointer text-body font-medium text-ink"
-                >
-                  Se souvenir de moi pendant 30 jours
-                </label>
-              </div>
-              <a
-                href="#"
-                title="Contactez votre administrateur"
-                className="text-body text-ink hover:underline"
+          {!opened && (
+            <>
+              <form
+                onSubmit={handleSubmit(onSubmit)}
+                className={styles.form}
+                noValidate
               >
-                Mot de passe oublié ?
-              </a>
-            </div>
-
-            <div className="mt-10 flex flex-col gap-2.5">
-              <button
-                type="submit"
-                disabled={isSubmitting || loginMutation.isPending}
-                className="w-full cursor-pointer rounded-full border-[3px] border-primary bg-[var(--btn-primary-bg)] px-4 py-4 text-body font-semibold text-white transition-colors hover:border-primary hover:bg-[var(--btn-primary-hover)] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {isSubmitting || loginMutation.isPending ? (
-                  <>
-                    <Loader2 className="mr-2 inline h-4 w-4 animate-spin" />
-                    Connexion...
-                  </>
-                ) : (
-                  "Se connecter"
+                {error && (
+                  <div role="alert" className={styles.refusal}>
+                    {error}
+                  </div>
                 )}
-              </button>
-            </div>
-          </form>
 
-          <p className="pb-10 pt-10 text-center text-title text-ink">
-            Pas encore de compte ?{" "}
-            <a
-              href="#"
-              title="Contactez l'administrateur de votre entreprise"
-              className="font-semibold text-ink hover:underline"
-            >
-              Contactez votre administrateur
-            </a>
-          </p>
-        </div>
-      </div>
+                <div>
+                  <label htmlFor="login-email" className={styles.label}>
+                    Adresse e-mail
+                  </label>
+                  <input
+                    id="login-email"
+                    type="email"
+                    autoComplete="username"
+                    className={styles.input}
+                    aria-invalid={Boolean(errors.email)}
+                    aria-describedby="login-email-error"
+                    {...emailField}
+                  />
+                  {errors.email && (
+                    <p id="login-email-error" className={styles.error}>
+                      {errors.email.message}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="login-password" className={styles.label}>
+                    Mot de passe
+                  </label>
+                  <div className={styles.field}>
+                    <input
+                      id="login-password"
+                      type={showPassword ? "text" : "password"}
+                      autoComplete="current-password"
+                      className={`${styles.input} ${styles.password}`}
+                      aria-invalid={Boolean(errors.password)}
+                      aria-describedby="login-password-error login-caps"
+                      onKeyUp={(event) =>
+                        setCapsLock(event.getModifierState("CapsLock"))
+                      }
+                      {...passwordField}
+                      onBlur={(event) => {
+                        setCapsLock(false);
+                        void passwordField.onBlur(event);
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className={styles.reveal}
+                      aria-controls="login-password"
+                      aria-label={
+                        showPassword
+                          ? "Masquer le mot de passe"
+                          : "Afficher le mot de passe"
+                      }
+                      onClick={() => setShowPassword((value) => !value)}
+                    >
+                      {showPassword ? "Masquer" : "Afficher"}
+                    </button>
+                  </div>
+                  {capsLock && (
+                    <p id="login-caps" className={styles.note}>
+                      Verrouillage des majuscules activé
+                    </p>
+                  )}
+                  {errors.password && (
+                    <p id="login-password-error" className={styles.error}>
+                      {errors.password.message}
+                    </p>
+                  )}
+                </div>
+
+                {showCode && (
+                  <div>
+                    <label htmlFor="login-code" className={styles.label}>
+                      Code entreprise
+                    </label>
+                    <input
+                      id="login-code"
+                      type="text"
+                      autoComplete="off"
+                      // Le champ apparaît à la demande : on y va directement.
+                      autoFocus
+                      className={styles.input}
+                      {...register("company_code")}
+                    />
+                  </div>
+                )}
+
+                <div className={styles.options}>
+                  <label className={styles.remember}>
+                    <input type="checkbox" {...register("remember")} />
+                    Rester connecté
+                  </label>
+                  {!showCode && (
+                    <button
+                      type="button"
+                      className={styles.link}
+                      onClick={() => setShowCode(true)}
+                    >
+                      J&apos;ai un code entreprise
+                    </button>
+                  )}
+                </div>
+
+                <button type="submit" disabled={pending} className={styles.submit}>
+                  {pending ? "Connexion…" : "Se connecter"}
+                </button>
+              </form>
+
+              <p className={styles.help}>
+                Mot de passe oublié ou pas encore de compte ? L&apos;administrateur
+                de votre entreprise peut vous aider.
+              </p>
+            </>
+          )}
+        </section>
+      </main>
     </div>
   );
 }

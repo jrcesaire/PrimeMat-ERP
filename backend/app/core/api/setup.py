@@ -2,6 +2,7 @@
 Endpoints de configuration initiale (premier lancement).
 
 - GET  /setup/status  — état du premier lancement (public, non sensible)
+- GET  /setup/branding — nom, slogan et logo de l'écran de connexion (public)
 - POST /setup/admin   — crée entreprise + agence + rôles + compte admin
                         (public, refusé dès qu'un utilisateur existe)
 - POST /setup/company — complète le profil de l'entreprise (admin connecté)
@@ -175,6 +176,34 @@ async def _setup_state(session) -> dict:
 async def setup_status(session: SessionDep):
     """État du premier lancement — endpoint public non sensible."""
     return await _setup_state(session)
+
+
+class SetupBranding(BaseModel):
+    """Identité affichée avant la connexion — rien d'autre n'est public."""
+
+    name: str | None = None
+    slogan: str | None = None
+    logo: str | None = None
+
+
+@router.get("/branding", response_model=SetupBranding)
+async def setup_branding(session: SessionDep) -> SetupBranding:
+    """Nom, slogan et logo de l'entreprise, pour l'écran de connexion.
+
+    L'entreprise n'est pas encore connue à ce stade : la première active est
+    retenue. Seule une image embarquée est transmise, jamais une adresse
+    externe que le navigateur d'un visiteur irait appeler.
+    """
+    row = (await session.execute(
+        select(Company.name, Company.slogan, Company.logo)
+        .where(Company.is_active.is_(True))
+        .order_by(Company.id)
+        .limit(1)
+    )).first()
+    if row is None:
+        return SetupBranding()
+    logo = row.logo if (row.logo or "").startswith("data:image/") else None
+    return SetupBranding(name=row.name, slogan=row.slogan, logo=logo)
 
 
 @router.post("/admin", status_code=status.HTTP_201_CREATED)

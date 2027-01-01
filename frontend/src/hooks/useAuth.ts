@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { apiClient, handleApiError } from "@/lib/api/client";
 import { setTokens, clearTokens, isAuthenticated } from "@/lib/auth/auth";
+import { rememberSession } from "@/lib/auth/session";
 import {
   AGENCY_SELECTION_PATH,
   resolvePostLoginRoute,
@@ -34,11 +35,18 @@ export function useLogin() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (data: LoginRequest): Promise<Token> => {
-      const response = await apiClient.post("/core/auth/login", data);
+    mutationFn: async ({
+      credentials,
+    }: {
+      credentials: LoginRequest;
+      /** « Rester connecté » : faux, la session s'arrête avec le navigateur. */
+      remember: boolean;
+    }): Promise<Token> => {
+      const response = await apiClient.post("/core/auth/login", credentials);
       return response.data;
     },
-    onSuccess: async (token) => {
+    onSuccess: async (token, { remember }) => {
+      rememberSession(remember);
       setTokens(token);
       queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.user] });
 

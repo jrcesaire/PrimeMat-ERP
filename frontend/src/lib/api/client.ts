@@ -7,7 +7,12 @@
  * - les réponses d'erreur
  */
 import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
+import { dropClosedSession } from "../auth/session";
 import { readableDetail } from "./errors";
+
+// Avant toute requête : une session « non conservée » ne survit pas à la
+// fermeture du navigateur.
+dropClosedSession();
 
 export const apiClient = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1",
