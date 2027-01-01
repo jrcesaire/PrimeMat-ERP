@@ -1,7 +1,7 @@
 /**
  * Onglet Paramètres → Documents.
  *
- * - Modèle de facture (Modèle 1 / Modèle 2) — choix enregistré en clé stable ;
+ * - Modèle de document, avec aperçu (`invoice-template-card.tsx`) ;
  * - Conditions Générales de Vente (page finale des documents) — PDF ou texte ;
  * - Filigrane des documents (image superposée en transparence, opacité
  *   réglable, pages A4 uniquement).
@@ -15,6 +15,8 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { InvoiceTemplateCard } from "@/components/settings/invoice-template-card";
+import { TEMPLATE_PREVIEW_KEY } from "@/hooks/useInvoiceTemplates";
 import { apiClient } from "@/lib/api/client";
 import { withLoader } from "@/lib/loader";
 
@@ -28,112 +30,11 @@ export function DocumentsTab() {
   );
 }
 
-/**
- * Choix du modèle d'impression des documents.
- *
- * La clé enregistrée (`modele_1`, `modele_2`…) est **stable** : le libellé
- * affiché peut évoluer sans invalider les réglages existants. La liste vient du
- * serveur, seule source de vérité des modèles disponibles.
- *
- * Le modèle choisi ne se limite pas aux factures : il porte aussi le **socle**
- * (l'identité graphique) des devis, commandes, bons de livraison et reçus.
- */
-function InvoiceTemplateCard() {
-  const [templates, setTemplates] = useState<
-    { value: string; label: string; description?: string }[]
-  >([]);
-  const [selected, setSelected] = useState<string>("modele_1");
-  const [saved, setSaved] = useState<string>("modele_1");
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState("");
-
-  useEffect(() => {
-    let active = true;
-    Promise.all([
-      apiClient.get("/core/settings/invoice-templates"),
-      apiClient.get("/core/settings/doc_invoice_template").catch(() => null),
-    ])
-      .then(([list, current]) => {
-        if (!active) return;
-        setTemplates(list.data?.templates ?? []);
-        const value = current?.data?.value ?? list.data?.default ?? "modele_1";
-        setSelected(value);
-        setSaved(value);
-      })
-      .catch(() => active && setMsg("Impossible de charger les modèles de document."))
-      .finally(() => active && setLoading(false));
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const save = async () => {
-    setSaving(true);
-    setMsg("");
-    try {
-      await apiClient.put("/core/settings/doc_invoice_template", { value: selected });
-      setSaved(selected);
-      setMsg("Modèle enregistré : la prochaine impression de chaque document l'utilisera.");
-    } catch {
-      setMsg("Échec de l'enregistrement du modèle.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Card className="p-5">
-      <h3 className="text-body font-semibold text-ink">Modèle de document</h3>
-      <p className="mt-1 text-small text-muted">
-        Modèle utilisé pour imprimer <strong>tous les documents</strong> : factures,
-        devis, commandes, bons de livraison et reçus. Le changement s&apos;applique
-        dès la prochaine impression, sans redémarrage.
-      </p>
-
-      {loading ? (
-        <p className="mt-3 text-body text-muted">Chargement…</p>
-      ) : (
-        <div className="mt-3 space-y-2">
-          {templates.map((template) => (
-            <label
-              key={template.value}
-              className="flex cursor-pointer items-start gap-3 rounded-control border border-line px-3 py-2 hover:bg-subtle"
-            >
-              <input
-                type="radio"
-                name="invoice-template"
-                className="mt-1 h-4 w-4 accent-primary"
-                checked={selected === template.value}
-                onChange={() => setSelected(template.value)}
-              />
-              <span>
-                <span className="block text-body font-medium text-ink">
-                  {template.label}
-                </span>
-                {template.description && (
-                  <span className="block text-small text-muted">
-                    {template.description}
-                  </span>
-                )}
-              </span>
-            </label>
-          ))}
-        </div>
-      )}
-
-      <div className="mt-4 flex items-center gap-3">
-        <Button size="sm" onClick={save} disabled={saving || selected === saved}>
-          {saving ? "Enregistrement…" : "Enregistrer"}
-        </Button>
-        {msg && <span className="text-small text-muted">{msg}</span>}
-      </div>
-    </Card>
-  );
-}
-
 /** Filigrane des documents (image superposée en transparence, opacité réglable — pages A4, jamais le ticket POS). */
 function WatermarkCard() {
+  const queryClient = useQueryClient();
+  const refreshPreview = () =>
+    void queryClient.invalidateQueries({ queryKey: TEMPLATE_PREVIEW_KEY });
   const fileRef = useRef<HTMLInputElement>(null);
   const [info, setInfo] = useState<{
     exists: boolean;
@@ -191,6 +92,7 @@ function WatermarkCard() {
       });
       setDirty(false);
       setSettingsSaved(true);
+      refreshPreview();
       window.setTimeout(() => setSettingsSaved(false), 3000);
     } catch {
       setMsg("Échec de l'enregistrement des réglages du filigrane.");
@@ -214,6 +116,7 @@ function WatermarkCard() {
       });
       setMsg(`Filigrane chargé ✓ (${((res.data.size ?? 0) / 1024).toFixed(0)} Ko) — il couvrira le tableau des produits à l'export du PDF.`);
       refresh();
+      refreshPreview();
     } catch {
       setMsg("Échec du chargement (PNG ou JPEG, max 2 Mo).");
     } finally {
@@ -227,6 +130,7 @@ function WatermarkCard() {
       await apiClient.delete("/core/settings/watermark");
       setMsg("Filigrane supprimé.");
       refresh();
+      refreshPreview();
     } finally {
       setBusy(false);
     }
@@ -398,6 +302,7 @@ function CgvCard() {
       is_public: true,
     });
     setCgvSaved(true);
+    void queryClient.invalidateQueries({ queryKey: TEMPLATE_PREVIEW_KEY });
     setTimeout(() => setCgvSaved(false), 3000);
   };
 

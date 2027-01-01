@@ -98,7 +98,7 @@ export type SettingsSection =
 const SECTION_DESCRIPTIONS: Record<SettingsSection, string> = {
   general: "Configuration de l'application et de l'entreprise",
   sequences: "Nomenclature des références : matricules, pièces et documents",
-  documents: "Filigrane et conditions de vente des documents",
+  documents: "Modèles, filigrane et conditions de vente des documents",
   categories: "Familles, propriétés et unités de mesure du catalogue",
   establishments: "Succursales : création, identité et affectation des comptes",
   modules: "Activation et désactivation des modules métier",
