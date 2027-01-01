@@ -261,8 +261,13 @@ function OpenScreen({
   const latest = useRef({ onOpenChange, pending: page.pending });
   latest.current = { onOpenChange, pending: page.pending };
 
+  // Retrait différé de l'entrée d'historique : annulé si l'écran se remonte
+  // aussitôt (mode strict de React en développement), sinon il se refermerait.
+  const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
+
   useEffect(() => {
     if (routed) return;
+    clearTimeout(closing.current);
     const state = () => window.history.state?.[HISTORY_KEY];
     const push = () =>
       window.history.pushState(
@@ -282,7 +287,7 @@ function OpenScreen({
       window.removeEventListener("popstate", onPopState);
       // Refermé par un bouton : son entrée d'historique est retirée. Après une
       // navigation, l'entrée courante n'est plus la sienne et rien ne bouge.
-      setTimeout(() => state() === id && window.history.back(), 0);
+      closing.current = setTimeout(() => state() === id && window.history.back(), 0);
     };
   }, [routed, id]);
 
