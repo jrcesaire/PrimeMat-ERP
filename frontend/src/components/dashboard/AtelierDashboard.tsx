@@ -172,18 +172,16 @@ function Tile({
   unit,
   hint,
   series,
-  className,
 }: {
   label: string;
   value: string;
   unit?: string;
   hint: string;
   series?: number[];
-  className?: string;
 }) {
   const path = sparkPath(series ?? [], 72, 24);
   return (
-    <div className={cn("flex min-h-[152px] flex-col rounded-control bg-subtle p-4", className)}>
+    <div className="flex min-h-[152px] flex-col rounded-control bg-subtle p-4">
       <p className="text-body text-muted">{label}</p>
       <p className="mt-1 flex flex-wrap items-baseline gap-x-1 text-heading font-semibold tabular-nums text-ink">
         {value}
@@ -344,7 +342,6 @@ export function AtelierDashboard({ firstName }: { firstName: string }) {
               value={formatNumber(kpis?.outstanding ?? 0)}
               unit="FCFA"
               hint={`${formatNumber(kpis?.outstanding_count ?? 0)} facture(s) ouverte(s)`}
-              className="atelier-highlight"
             />
             <Tile
               label="Facturé"

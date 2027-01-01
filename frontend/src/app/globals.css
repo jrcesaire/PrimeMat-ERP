@@ -466,8 +466,8 @@ html[data-display="brume"] .planned-tile {
    ---------------------------------------------------------------------------
    Même principe que Brume : tout est limité à `data-display="atelier"`.
    Bleu nuit et orange de GEA, cartes en verre posées sur une image (ou, à
-   défaut, un dégradé). L'orange est réservé à une seule tuile et aux
-   graphiques, jamais au texte.
+   défaut, un dégradé). L'orange est réservé aux graphiques, jamais
+   au texte.
 
    Le verre n'utilise PAS `backdrop-filter` : il couperait les listes et les
    fenêtres ouvertes depuis une carte. Chaque carte montre une copie déjà
@@ -603,7 +603,7 @@ html[data-display="atelier"] .planned-tile {
   border-color: hsl(var(--glass-edge));
 }
 
-html[data-display="atelier"] .rounded-card .rounded-control.bg-subtle:not(.atelier-highlight) {
+html[data-display="atelier"] .rounded-card .rounded-control.bg-subtle {
   background-color: hsl(var(--subtle) / 0.5);
 }
 
@@ -623,12 +623,6 @@ html[data-display="atelier"] .text-danger { color: hsl(var(--ko)); }
 html[data-display="atelier"] .planned-tile {
   max-height: 480px;
   padding: 24px;
-}
-
-html[data-display="atelier"] .atelier-highlight {
-  --subtle: 26 86% 60%;
-  --ink: 207 67% 12%;
-  --muted: 207 67% 14%;
 }
 
 /* Hauteur prise par le cadre (en-tête, menu du bas, marges) autour d'un document
