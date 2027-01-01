@@ -13,6 +13,20 @@
  */
 const defaultTheme = require("tailwindcss/defaultTheme");
 
+/**
+ * Pas d'espacement qui ne tombent pas sur la grille de 8 px. Chacun garde sa
+ * valeur Tailwind d'origine en repli ; seul l'affichage « Brume » définit les
+ * variables (cf. `globals.css`) et les ramène à un multiple de 8. Les largeurs
+ * et hauteurs (`w-5`, `h-5`…) ne sont pas concernées.
+ */
+const offGridSpacing = {
+  1.5: "var(--sp-1-5, 0.375rem)",
+  2.5: "var(--sp-2-5, 0.625rem)",
+  3: "var(--sp-3, 0.75rem)",
+  3.5: "var(--sp-3-5, 0.875rem)",
+  5: "var(--sp-5, 1.25rem)",
+};
+
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   content: [
@@ -55,6 +69,12 @@ module.exports = {
         /** Fond très clair de la couleur primaire (état actif, chips). */
         "primary-soft": "hsl(var(--primary-hue) / 0.10)",
 
+        // --- Cadre de l'affichage « Brume » (sans effet en classique) ---
+        rail: "hsl(var(--rail) / <alpha-value>)",
+        "rail-ink": "hsl(var(--rail-ink) / <alpha-value>)",
+        header: "hsl(var(--header) / <alpha-value>)",
+        edge: "hsl(var(--edge) / <alpha-value>)",
+
         // --- États ---
         success: "hsl(var(--success) / <alpha-value>)",
         "success-soft": "hsl(var(--success-soft) / <alpha-value>)",
@@ -72,20 +92,24 @@ module.exports = {
        */
       fontSize: {
         /** En-têtes de tableau, eyebrow, intitulés de groupe de navigation. */
-        micro: ["12px", { lineHeight: "16px" }],
+        micro: ["var(--fs-micro, 12px)", { lineHeight: "var(--lh-micro, 16px)" }],
         /** Pastilles, méta dense, aide sous champ. */
-        tiny: ["12px", { lineHeight: "16px" }],
+        tiny: ["var(--fs-tiny, 12px)", { lineHeight: "var(--lh-tiny, 16px)" }],
         /** Méta secondaire, contrôles compacts, pagination. */
-        small: ["12px", { lineHeight: "17px" }],
+        small: ["var(--fs-small, 12px)", { lineHeight: "var(--lh-small, 17px)" }],
         /** Corps par défaut : cellules, champs, boutons, libellés. */
-        body: ["13px", { lineHeight: "20px" }],
+        body: ["var(--fs-body, 13px)", { lineHeight: "var(--lh-body, 20px)" }],
         /** Titre de carte, de section, de modale. */
-        title: ["15px", { lineHeight: "22px" }],
+        title: ["var(--fs-title, 15px)", { lineHeight: "var(--lh-title, 22px)" }],
         /** Titre de sous-section, valeur de KPI. */
-        heading: ["20px", { lineHeight: "28px" }],
+        heading: ["var(--fs-heading, 20px)", { lineHeight: "var(--lh-heading, 28px)" }],
         /** Titre de page — réservé à `PageHeader`. */
-        page: ["28px", { lineHeight: "34px" }],
+        page: ["var(--fs-page, 28px)", { lineHeight: "var(--lh-page, 34px)" }],
       },
+      padding: offGridSpacing,
+      margin: offGridSpacing,
+      gap: offGridSpacing,
+      space: offGridSpacing,
       /** Largeurs structurelles nommées (plus de `w-[228px]`). */
       width: {
         sidebar: "228px",
@@ -97,7 +121,7 @@ module.exports = {
       },
       borderRadius: {
         /** Cartes et panneaux. */
-        card: "10px",
+        card: "6px",
         /** Champs, boutons et entrées de navigation. */
         control: "7px",
         /** Pastilles et chips. */

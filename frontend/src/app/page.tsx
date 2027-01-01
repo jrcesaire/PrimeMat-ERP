@@ -12,11 +12,15 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { isAuthenticated } from "@/lib/auth/auth";
 import { AppLauncher } from "@/components/dashboard/AppLauncher";
+import { AtelierShell } from "@/components/layout/atelier-header";
+import { BrumeShell } from "@/components/layout/brume-shell";
+import { useDisplay } from "@/components/providers/theme-provider";
 import { Header } from "@/components/layout/header";
 import { useCurrentCompany, useCurrentUser } from "@/hooks/useAuth";
 
 export default function HomePage() {
   const router = useRouter();
+  const { display } = useDisplay();
   const { data: company } = useCurrentCompany();
   const { data: currentUser } = useCurrentUser();
   // Attend le montage client avant de lire localStorage : le serveur et le
@@ -42,6 +46,17 @@ export default function HomePage() {
   }, [router, mounted, currentUser]);
 
   if (!mounted || !isAuthenticated()) return null;
+
+  if (display !== "classic") {
+    const Shell = display === "brume" ? BrumeShell : AtelierShell;
+    return (
+      <Shell>
+        <div className="flex h-full min-h-0 flex-col">
+          <AppLauncher />
+        </div>
+      </Shell>
+    );
+  }
 
   return (
     <div className="flex h-screen flex-col bg-canvas">

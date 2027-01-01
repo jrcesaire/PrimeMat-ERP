@@ -8,28 +8,17 @@
  */
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
-import { usePathname, useRouter } from "next/navigation";
-import { useCurrentUser, useLogout } from "@/hooks/useAuth";
-import { AGENCY_SWITCH_PATH } from "@/lib/agency-selection";
+import { useRouter } from "next/navigation";
+import { useCurrentUser } from "@/hooks/useAuth";
+import { useAppLocation } from "@/hooks/useAppLocation";
+import { useBackNavigation } from "@/hooks/useBackNavigation";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { User, LogOut, Menu, Settings, Bell, ArrowLeft, LayoutGrid, PanelLeftClose, PanelLeftOpen, Store } from "lucide-react";
-import { currentLocation } from "@/lib/nav-config";
+import { DropdownMenu, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Menu, Bell, ArrowLeft, LayoutGrid, PanelLeftClose, PanelLeftOpen, Store } from "lucide-react";
+import { AccountMenuContent } from "@/components/layout/account-menu";
 import { GlobalSearch } from "@/components/layout/global-search";
-import { ThemeSelector } from "@/components/dashboard/ThemeSelector";
 import { ThemeToggle } from "@/components/dashboard/ThemeToggle";
 import { useCurrentCompany, useCurrentAgency } from "@/hooks/useAuth";
-
-/** Écran de repli quand il n'y a aucun écran précédent dans l'application. */
-const FALLBACK_ROUTE = "/";
 
 export function Header({
   title = "Tableau de bord",
@@ -51,20 +40,14 @@ export function Header({
   onOpenMenu?: () => void;
 }) {
   const router = useRouter();
-  const pathname = usePathname();
   const { data: user } = useCurrentUser();
   const { data: company } = useCurrentCompany();
   // Établissement actif (porté par le jeton) : c'est lui qui identifie le site
   // sur lequel l'utilisateur travaille, pas le champ libre de l'entreprise.
-  const { agency, canSwitch } = useCurrentAgency();
-  const logoutMutation = useLogout();
+  const { agency } = useCurrentAgency();
 
   // Fil d'Ariane et titre de l'onglet, déduits de `nav-config`.
-  const location = useMemo(() => currentLocation(pathname, title), [pathname, title]);
-  useEffect(() => {
-    const parts = [location.page, location.module, company?.name ?? "GEA ERP"];
-    document.title = parts.filter(Boolean).join(" · ");
-  }, [location, company?.name]);
+  const location = useAppLocation(title);
 
   /** Nom affiché dans le menu du compte. */
   const userName =
@@ -73,34 +56,7 @@ export function Header({
     user?.email ||
     "Utilisateur";
 
-  // Navigations effectuées DANS l'application depuis l'affichage de ce header.
-  // Distingue un vrai « écran précédent » d'un accès direct (lien partagé,
-  // nouvel onglet) derrière lequel il n'y a rien à retrouver.
-  const inAppDepth = useRef(0);
-  const previousPathname = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (
-      previousPathname.current !== null &&
-      previousPathname.current !== pathname
-    ) {
-      inAppDepth.current += 1;
-    }
-    previousPathname.current = pathname;
-  }, [pathname]);
-
-  const handleLogout = async () => {
-    await logoutMutation.mutateAsync();
-  };
-
-  /** Retour à l'écran précédent — repli sur le lanceur si aucun historique. */
-  const handleBack = () => {
-    if (inAppDepth.current === 0) {
-      router.push(FALLBACK_ROUTE);
-      return;
-    }
-    router.back();
-  };
+  const handleBack = useBackNavigation();
 
   return (
     <header className="flex h-20 shrink-0 items-center gap-4 border-b border-line bg-surface px-4 sm:px-6">
@@ -213,35 +169,7 @@ export function Header({
               </span>
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuLabel>Mon compte</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => router.push("/dashboard/settings")}>
-              <User className="mr-2 h-4 w-4" />
-              Profil
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => router.push("/dashboard/settings")}>
-              <Settings className="mr-2 h-4 w-4" />
-              Paramètres
-            </DropdownMenuItem>
-            {/* Changement de site : réservé aux comptes multi-établissements. */}
-            {canSwitch && (
-              <DropdownMenuItem onClick={() => router.push(AGENCY_SWITCH_PATH)}>
-                <Store className="mr-2 h-4 w-4" />
-                Changer d&apos;établissement
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuSeparator />
-            {/* La palette de couleurs est réglée depuis le menu du compte. */}
-            <div className="px-2 py-1.5">
-              <ThemeSelector />
-            </div>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={handleLogout}>
-              <LogOut className="mr-2 h-4 w-4" />
-              Déconnexion
-            </DropdownMenuItem>
-          </DropdownMenuContent>
+          <AccountMenuContent />
         </DropdownMenu>
 
         {showCompany && (

@@ -49,8 +49,9 @@ export const WEB_REQUEST_STATUS: Record<WebRequestStatus, { label: string; tone:
 };
 
 /** Demandes à traiter les plus récentes, et leur nombre total. */
-export function useOpenWebRequests(limit = 8) {
+export function useOpenWebRequests(limit = 8, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: [...WEB_REQUESTS_KEY, "open", limit],
     queryFn: async (): Promise<{ items: WebRequest[]; total: number }> => {
       const res = await apiClient.get("/sales/web-requests", {

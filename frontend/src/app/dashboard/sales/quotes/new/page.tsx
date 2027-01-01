@@ -1620,7 +1620,7 @@ function NewQuotePageInner() {
       </fieldset>
 
       {/* Barre des totaux — collée au bas de la fenêtre pendant le défilement. */}
-      <div className="sticky -bottom-5 z-30 -mx-6 -mb-5 mt-auto">
+      <div className="doc-totals-bar sticky -bottom-5 z-30 -mx-6 -mb-5 mt-auto">
         <Card className="rounded-none border-x-0 border-b-0 border-t border-line p-0 shadow-[0_-6px_16px_rgba(15,23,42,0.08)]">
           <div className="mx-auto flex w-full flex-wrap items-center justify-center gap-x-6 gap-y-2 px-6 py-3">
           <div className="text-body">

@@ -50,7 +50,7 @@ export function RecentOrders() {
           description="Les commandes clients apparaîtront ici dès leur création."
         />
       ) : (
-        <TableShell>
+        <TableShell className="overflow-x-auto">
           <table className="w-full">
             <thead>
               <TableHeadRow>

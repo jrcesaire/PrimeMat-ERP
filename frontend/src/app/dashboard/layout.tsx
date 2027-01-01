@@ -17,6 +17,20 @@ import { usePathname } from "next/navigation";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
 import { MobileNav } from "@/components/layout/mobile-nav";
+import { BrumeRail } from "@/components/layout/brume-rail";
+import {
+  BRUME_COLUMN,
+  BRUME_FRAME,
+  BRUME_PANEL,
+  BrumeHeader,
+} from "@/components/layout/brume-shell";
+import {
+  ATELIER_COLUMN,
+  ATELIER_FRAME,
+  ATELIER_PANEL,
+  AtelierHeader,
+} from "@/components/layout/atelier-header";
+import { useDisplay } from "@/components/providers/theme-provider";
 import { subscribePosFocus } from "@/lib/pos-focus";
 
 const SIDEBAR_KEY = "erp-sidebar-collapsed";
@@ -34,6 +48,7 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const { display } = useDisplay();
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   // Mode focus caisse : la page POS masque sidebar + header pendant la vente.
@@ -72,16 +87,46 @@ export default function DashboardLayout({
     });
   };
 
+  // « Brume » et « Atelier » : même contenu, autre cadre. En mode focus caisse,
+  // tous les affichages laissent l'écran entier à la vente.
+  //
+  // Les affichages partagent VOLONTAIREMENT la même arborescence (seuls
+  // les classes, le menu et l'en-tête changent) : React conserve ainsi la page
+  // en place pendant la bascule. Avec des `return` distincts, elle serait
+  // recréée et une saisie en cours (devis, facture…) serait perdue.
+  const brume = display === "brume" && !posFocus;
+  const atelier = display === "atelier" && !posFocus;
+  const framed = brume || atelier;
+
   return (
-    <div className="flex h-screen bg-subtle">
-      {showSidebar && (
-        <div className="hidden lg:flex">
-          <Sidebar collapsed={collapsed} />
-        </div>
+    <div
+      className={
+        brume ? BRUME_FRAME : atelier ? ATELIER_FRAME : "flex h-screen bg-subtle"
+      }
+    >
+      {brume ? (
+        <BrumeRail orientation="vertical" />
+      ) : (
+        !atelier &&
+        showSidebar && (
+          <div className="hidden lg:flex">
+            <Sidebar collapsed={collapsed} />
+          </div>
+        )
       )}
       <MobileNav open={drawerOpen} onOpenChange={setDrawerOpen} />
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        {!posFocus && (
+      <div
+        className={
+          brume
+            ? BRUME_COLUMN
+            : atelier
+              ? ATELIER_COLUMN
+              : "flex min-w-0 flex-1 flex-col overflow-hidden"
+        }
+      >
+        {brume && <BrumeHeader />}
+        {atelier && <AtelierHeader />}
+        {!framed && !posFocus && (
           <Header
             showBackButton
             showSidebarToggle={showSidebar}
@@ -94,28 +139,38 @@ export default function DashboardLayout({
         <main
           tabIndex={0}
           className={
-            posFocus
-              ? "app-main min-h-0 flex-1 overflow-hidden"
-              : "app-main flex-1 overflow-y-auto focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary bg-canvas px-4 py-6 lg:px-5"
+            brume
+              ? BRUME_PANEL
+              : atelier
+                ? ATELIER_PANEL
+                : posFocus
+                  ? "app-main min-h-0 flex-1 overflow-hidden"
+                  : "app-main flex-1 overflow-y-auto focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary bg-canvas px-4 py-6 lg:px-5"
           }
         >
-          {posFocus ? (
-            children
-          ) : (
-            // Conteneur centré de la maquette (1212 px), qui remplace l'ancien
-            // rembourrage fixe `px-[150px]` — illisible sur petit écran. Les
-            // Paramètres en sont exemptés : plein écran, ils profitent aux
-            // grilles, tableaux et listes de modules.
-            <div
-              className={
-                fullWidth ? "w-full" : "mx-auto w-full max-w-[1212px]"
-              }
-            >
-              {children}
-            </div>
-          )}
+          {/* Un seul conteneur, présent aussi en mode focus caisse : si `children`
+              changeait de place dans l'arbre, React recréerait la page au passage
+              en plein écran et la caisse perdrait la vente demandée, le produit
+              scanné ou la vente suspendue qu'on vient de reprendre.
+
+              Hors focus : largeur de la maquette (1212 px), qui remplace l'ancien
+              rembourrage fixe `px-[150px]` — illisible sur petit écran. Les
+              Paramètres en sont exemptés : plein écran, ils profitent aux
+              grilles, tableaux et listes de modules. */}
+          <div
+            className={
+              posFocus
+                ? "h-full"
+                : fullWidth || framed
+                  ? "w-full"
+                  : "mx-auto w-full max-w-[1212px]"
+            }
+          >
+            {children}
+          </div>
         </main>
       </div>
+      {framed && <BrumeRail orientation="horizontal" />}
     </div>
   );
 }

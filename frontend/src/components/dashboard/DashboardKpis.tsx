@@ -46,10 +46,11 @@ export function DashboardKpis() {
       />
       <StatCard
         label="Restes à recouvrer"
+        className="brume-highlight"
         value={formatCurrency(kpis?.outstanding ?? 0)}
         dot="warning"
         hint="créances clients ouvertes"
       />
     </div>
   );
-}
+}
