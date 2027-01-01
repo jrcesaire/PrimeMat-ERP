@@ -13,7 +13,6 @@ export const OPERATIONS_KEYS = {
   billableOrders: "invoicing-billable-orders",
   payments: "payments",
   deliveries: "deliveries",
-  expenses: "expenses",
   journals: "journals",
 };
 
@@ -126,18 +125,6 @@ export interface DeliveryNote {
     quantity_returned?: number;
     unit: string | null;
   }[];
-}
-
-export interface Expense {
-  id: number;
-  reference: string;
-  label: string;
-  category: string;
-  amount: number;
-  expense_date: string | null;
-  payment_method: string;
-  supplier_id: number | null;
-  notes: string | null;
 }
 
 // --- Factures ---
@@ -783,45 +770,6 @@ export function useDeleteDelivery() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [OPERATIONS_KEYS.deliveries] });
       queryClient.invalidateQueries({ queryKey: ["sales-orders"] });
-    },
-  });
-}
-
-// --- Dépenses ---
-export function useExpenses() {
-  return useQuery({
-    queryKey: [OPERATIONS_KEYS.expenses],
-    queryFn: () => fetchAll<Expense>("/finance/expenses"),
-  });
-}
-
-export function useExpense(expenseId: number) {
-  return useQuery({
-    queryKey: [OPERATIONS_KEYS.expenses, expenseId],
-    queryFn: async (): Promise<Expense> => {
-      const res = await apiClient.get(`/finance/expenses/${expenseId}`);
-      return res.data;
-    },
-    enabled: !!expenseId,
-  });
-}
-
-export function useCreateExpense() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (data: {
-      label: string;
-      category?: string;
-      amount: number;
-      expense_date?: string | null;
-      payment_method?: string;
-      notes?: string | null;
-    }): Promise<Expense> => {
-      const res = await apiClient.post("/finance/expenses", data);
-      return res.data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [OPERATIONS_KEYS.expenses] });
     },
   });
 }

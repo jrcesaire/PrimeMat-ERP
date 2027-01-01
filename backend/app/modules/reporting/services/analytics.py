@@ -106,6 +106,10 @@ class AnalyticsService:
             *self._scope(Payment),
         ]
 
+    def _spent(self) -> list[Any]:
+        """Dépenses comptabilisées — ni annulées, ni en attente d'accord."""
+        return [Expense.status == "posted", *self._scope(Expense)]
+
     # ------------------------------------------------------------------ #
     # KPIs consolidés
     # ------------------------------------------------------------------ #
@@ -144,7 +148,7 @@ class AnalyticsService:
             (
                 await self._rows(
                     select(func.coalesce(func.sum(Expense.amount), 0)).where(
-                        *self._scope(Expense)
+                        *self._spent()
                     )
                 )
             )[0][0]
@@ -239,7 +243,7 @@ class AnalyticsService:
         for column, (model, amount, conditions), count_column in (
             ("invoiced", (Invoice, Invoice.amount_total, self._revenue()), "invoice_count"),
             ("collected", (Payment, Payment.amount, self._received()), None),
-            ("expenses", (Expense, Expense.amount, self._scope(Expense)), None),
+            ("expenses", (Expense, Expense.amount, self._spent()), None),
         ):
             for agency_id, total, count in await self._rows(
                 select(model.agency_id, func.sum(amount), func.count(model.id))
@@ -268,7 +272,7 @@ class AnalyticsService:
         for column, day, amount, conditions in (
             ("invoiced", Invoice.invoice_date, Invoice.amount_total, self._revenue()),
             ("collected", Payment.payment_date, Payment.amount, self._received()),
-            ("expenses", Expense.expense_date, Expense.amount, self._scope(Expense)),
+            ("expenses", Expense.expense_date, Expense.amount, self._spent()),
         ):
             year, month = func.extract("year", day), func.extract("month", day)
             for y, m, total in await self._rows(
@@ -392,5 +396,5 @@ class AnalyticsService:
         """Dépenses par catégorie."""
         return await self._breakdown(
             "category", Expense.category, Expense.id, Expense.amount,
-            self._scope(Expense),
+            self._spent(),
         )

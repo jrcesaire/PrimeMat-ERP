@@ -296,9 +296,9 @@ async def main() -> int:
 
 
         # -------------------------------------------------------------- #
-        # 4. Règlement par mobile money : décaissement de la banque
+        # 4. Règlement par mobile money : compte de monnaie électronique
         # -------------------------------------------------------------- #
-        print("\n[4] Achat réglé par mobile money (banque 511)")
+        print("\n[4] Achat réglé par mobile money (552)")
         mobile = await invoices.create_pos_purchase(
             PosPurchaseCreate(
                 supplier_id=supplier.id,
@@ -323,9 +323,9 @@ async def main() -> int:
         )
         b = await balances()
         check(
-            "grand livre : 511 (banque) créditée de 11 800",
-            close_to(b.get("521000", 0), -11_800),
-            f"({b.get('511')})",
+            "grand livre : 552000 (Mobile Money) crédité de 11 800",
+            close_to(b.get("552000", 0), -11_800),
+            f"({b.get('552000')})",
         )
         check(
             "grand livre : caisse (531) non touchée",

@@ -32,6 +32,7 @@ from sqlalchemy.orm import aliased
 
 from app.modules.accounting.data import (
     expense_key,
+    get_chart,
     resolve_accounts,
     treasury_kind,
 )
@@ -42,6 +43,7 @@ from app.modules.accounting.schemas import (
 )
 from app.modules.accounting.services.account_service import AccountService
 from app.modules.accounting.services.journal_service import LedgerService
+from app.modules.finance.data import vat_account
 
 logger = logging.getLogger(__name__)
 
@@ -513,41 +515,116 @@ class PostingService:
     # ------------------------------------------------------------------ #
     # Dépense
     # ------------------------------------------------------------------ #
-    async def post_expense(self, expense) -> tuple[JournalEntry, bool] | None:
-        """Dépense : D compte de charge (selon catégorie) / C 511|531."""
-        amount = Decimal(str(expense.amount or 0))
-        if amount <= 0:
-            return None
+    async def account_code(self, company_id: int, key: str) -> str:
+        """Compte désigné par ``key`` (caisse, banque…) dans le plan courant."""
+        return await self._code(company_id, key)
 
+    async def _vat_code(self, company_id: int, charge_account: str) -> str:
+        """TVA récupérable d'une charge ; le SYCEBNL n'a qu'un compte commun."""
+        code = vat_account(charge_account)
+        template = await AccountService(self.session).company_template(company_id)
+        if any(row[0] == code for row in get_chart(template)):
+            return code
+        return await self._code(company_id, "tax_deductible")
+
+    async def expense_entry(self, expense) -> JournalEntryCreate:
+        """Écriture d'une dépense : D charge (et TVA) / C trésorerie ou fournisseur.
+
+        Le compte de charge est celui retenu à la saisie ; seules les dépenses
+        antérieures aux catégories comptables le déduisent encore de leur libellé.
+        """
         company_id = expense.company_id
-        charge_account = await self._code(company_id, expense_key(expense.category))
-        kind = treasury_kind(expense.payment_method)
-        treasury = await self._code(company_id, kind)
-
+        amount = Decimal(str(expense.amount or 0))
+        tax = Decimal(str(expense.tax_amount or 0))
+        charge_account = expense.charge_account or await self._code(
+            company_id, expense_key(expense.category)
+        )
         lines = [
             JournalEntryLineCreate(
                 account_code=charge_account,
                 label=f"{expense.label} — {expense.reference}",
-                debit=float(amount),
+                debit=float(amount - tax),
                 credit=0,
-            ),
-            JournalEntryLineCreate(
-                account_code=treasury,
-                label=f"Décaissement — {expense.reference}",
-                debit=0,
-                credit=float(amount),
-            ),
+            )
         ]
-
-        data = JournalEntryCreate(
+        if tax:
+            lines.append(
+                JournalEntryLineCreate(
+                    account_code=await self._vat_code(company_id, charge_account),
+                    label=f"TVA récupérable — {expense.reference}",
+                    debit=float(tax),
+                    credit=0,
+                )
+            )
+        if expense.on_credit:
+            journal = "ACH"
+            lines.append(
+                JournalEntryLineCreate(
+                    account_code=await self._code(company_id, "suppliers"),
+                    label=f"Fournisseur — {expense.reference}",
+                    debit=0,
+                    credit=float(amount),
+                    partner_id=expense.supplier_id,
+                )
+            )
+        else:
+            kind = treasury_kind(expense.payment_method)
+            journal = "CAI" if kind == "cash" else "BAN"
+            lines.append(
+                JournalEntryLineCreate(
+                    account_code=expense.treasury_account
+                    or await self._code(company_id, kind),
+                    label=f"Décaissement — {expense.reference}",
+                    debit=0,
+                    credit=float(amount),
+                )
+            )
+        return JournalEntryCreate(
             entry_date=expense.expense_date or date.today(),
-            journal_code="CAI" if kind == "cash" else "BAN",
+            journal_code=journal,
             source_type="expense",
             source_id=expense.id,
             description=f"Dépense — {expense.label}",
             lines=lines,
         )
-        return await self._post(expense.company_id, "expense", expense.id, data)
+
+    async def post_expense(self, expense) -> tuple[JournalEntry, bool] | None:
+        """Comptabilise une dépense, sauf en attente d'accord ou annulée."""
+        if expense.status != "posted" or Decimal(str(expense.amount or 0)) <= 0:
+            return None
+        return await self._post(
+            expense.company_id, "expense", expense.id, await self.expense_entry(expense)
+        )
+
+    async def post_expense_payment(self, expense) -> tuple[JournalEntry, bool]:
+        """Règlement d'une dépense due : D fournisseur / C trésorerie."""
+        company_id = expense.company_id
+        kind = treasury_kind(expense.payment_method)
+        amount = float(expense.amount)
+        data = JournalEntryCreate(
+            entry_date=expense.paid_on or date.today(),
+            journal_code="CAI" if kind == "cash" else "BAN",
+            source_type="expense_payment",
+            source_id=expense.id,
+            description=f"Règlement de dépense — {expense.label}"[:500],
+            lines=[
+                JournalEntryLineCreate(
+                    account_code=await self._code(company_id, "suppliers"),
+                    label=f"Fournisseur — règlement {expense.reference}",
+                    debit=amount,
+                    credit=0,
+                    partner_id=expense.supplier_id,
+                ),
+                JournalEntryLineCreate(
+                    account_code=expense.treasury_account
+                    or await self._code(company_id, kind),
+                    label=f"Décaissement — {expense.reference}",
+                    debit=0,
+                    credit=amount,
+                ),
+            ],
+        )
+        return await self._post(company_id, "expense_payment", expense.id, data)
 
     # ------------------------------------------------------------------ #
     # Avoir / note de crédit

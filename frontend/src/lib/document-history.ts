@@ -3,7 +3,7 @@
  */
 import { formatCurrency, formatNumber } from "@/lib/utils";
 
-export type HistoryKind = "quote" | "order" | "delivery" | "invoice" | "payment";
+export type HistoryKind = "quote" | "order" | "delivery" | "invoice" | "payment" | "expense";
 
 const PATHS: Record<HistoryKind, string> = {
   quote: "/sales/quotes",
@@ -11,6 +11,7 @@ const PATHS: Record<HistoryKind, string> = {
   delivery: "/delivery/notes",
   invoice: "/invoicing/invoices",
   payment: "/payments/payments",
+  expense: "/finance/expenses",
 };
 export type ValueType = "text" | "date" | "money" | "percent" | "number";
 export type HistoryValue = string | number | null | undefined;

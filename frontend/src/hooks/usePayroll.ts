@@ -342,7 +342,7 @@ export function usePayRun() {
       paymentDate,
     }: {
       runId: number;
-      treasury: "bank" | "cash";
+      treasury: "bank" | "cash" | "mobile_money";
       paymentDate?: string;
     }): Promise<PayrollRun> => {
       const res = await apiClient.post(`/payroll/runs/${runId}/pay`, null, {

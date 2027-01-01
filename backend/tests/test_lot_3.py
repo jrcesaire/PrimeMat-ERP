@@ -198,9 +198,9 @@ def test_paiement_et_depense_lus_par_identifiant_dans_leur_entreprise() -> None:
             await c.s.commit()
             ids = payment.id, expense.id
             assert (await PaymentService(c.s).find_payment(ids[0])).reference == "P1"
-            assert (await ExpenseService(c.s).get_expense(ids[1])).reference == "E1"
+            assert (await ExpenseService(c.s, c.company_id).get_expense(ids[1])).reference == "E1"
             c.s.expunge_all()
             set_current_company(c.company_id + 1)
             assert await PaymentService(c.s).find_payment(ids[0]) is None
-            assert await ExpenseService(c.s).get_expense(ids[1]) is None
+            assert await ExpenseService(c.s, c.company_id + 1).get_expense(ids[1]) is None
     _run(scenario())

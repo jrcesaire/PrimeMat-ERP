@@ -93,7 +93,8 @@ SYSTEM_PERMISSIONS: dict[str, list[str]] = {
     "purchase_reception": ["view", "create", "validate"],
     "purchase_invoice": ["view", "edit", "post", "pay"],
     "delivery": ["view", "create", "edit", "confirm", "delete"],
-    "expense": ["view", "create", "edit", "delete"],
+    # ``approve`` : donner son accord aux dépenses dépassant le seuil réglé.
+    "expense": ["view", "create", "edit", "delete", "approve"],
     "treasury": ["view", "create", "edit", "delete"],
     "report": ["view"],
     "pos": ["view", "create", "edit", "close"],
@@ -207,7 +208,7 @@ ROLES: list[dict] = [
             "purchase_reception": ["view", "create", "validate"],
             "purchase_invoice": ["view", "edit", "post", "pay"],
             "delivery": ["view", "create", "confirm", "delete"],
-            "expense": ["view", "create"],
+            "expense": ["view", "create", "edit", "approve"],
             # Trésorerie : comptes, relevés bancaires et rapprochement
             "treasury": ["view", "create", "edit"],
             # Comptabilité : états, écritures et clôture d'exercice

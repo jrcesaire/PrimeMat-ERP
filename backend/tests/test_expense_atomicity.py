@@ -19,7 +19,10 @@ from app.core.services.setting_service import _CACHE
 from app.core.tenant import reset_tenant_context, set_current_company
 from app.modules.accounting.services.posting_service import PostingService
 from app.modules.finance.models.expense import Expense
-from app.modules.finance.schemas import ExpenseCreate
+from app.modules.finance.schemas import ExpenseWrite
+from app.modules.finance.services.expense_category_service import (
+    ExpenseCategoryService,
+)
 from app.modules.finance.services.expense_service import ExpenseService
 
 import app.main  # noqa: E402, F401
@@ -27,9 +30,9 @@ import app.main  # noqa: E402, F401
 
 def test_expense_amount_must_be_positive() -> None:
     with pytest.raises(ValidationError):
-        ExpenseCreate(label="Carburant", amount=0)
+        ExpenseWrite(label="Carburant", category_id=1, amount=0)
     with pytest.raises(ValidationError):
-        ExpenseCreate(label="Carburant", amount=-100)
+        ExpenseWrite(label="Carburant", category_id=1, amount=-100)
 
 
 def test_expense_posting_failure_rolls_back(monkeypatch) -> None:
@@ -54,13 +57,16 @@ async def _scenario(monkeypatch) -> None:
             set_current_company(company.id)
             await session.commit()
 
+            category = (await ExpenseCategoryService(session, company.id).categories())[0]
+            company_id = company.id
+
             async def boom(self, expense):  # noqa: ANN001
                 raise RuntimeError("panne comptable simulée")
 
             monkeypatch.setattr(PostingService, "post_expense", boom)
             try:
-                await ExpenseService(session).create_expense(
-                    ExpenseCreate(label="Carburant", amount=25000)
+                await ExpenseService(session, company_id).create_expense(
+                    ExpenseWrite(label="Carburant", category_id=category.id, amount=25000)
                 )
             except RuntimeError:
                 pass

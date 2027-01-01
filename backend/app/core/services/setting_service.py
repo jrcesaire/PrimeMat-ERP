@@ -74,6 +74,13 @@ DEFAULT_SETTINGS: dict[str, dict[str, Any]] = {
         "is_public": True,
         "description": "Seuil de validation hiérarchique des demandes d'achat (FCFA)",
     },
+    # Accord d'un responsable sur les dépenses : 0 = aucun accord demandé.
+    "expense_approval_threshold": {
+        "value": "0",
+        "type": "integer",
+        "is_public": False,
+        "description": "Montant au-delà duquel une dépense attend l'accord d'un responsable",
+    },
     # Conditions generales de vente (derniere page des devis et factures)
     "cgv_content": {
         "value": "",

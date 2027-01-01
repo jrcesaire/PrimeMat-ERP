@@ -81,6 +81,7 @@ describe("modèle des paramètres", () => {
     expect(SETTINGS_MODULE_LINKS.accounting.map((link) => link.permissions)).toEqual([
       ["account:edit"],
       ["account:view"],
+      ["account:view"],
     ]);
   });
 });

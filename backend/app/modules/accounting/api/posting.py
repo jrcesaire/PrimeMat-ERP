@@ -94,7 +94,7 @@ async def post_expense(
         await session.rollback()
         raise HTTPException(400, str(exc))
     if result is None:
-        raise HTTPException(422, "Dépense vide ou déjà annulée")
+        raise HTTPException(422, "Dépense annulée, vide ou en attente d'accord")
     entry, _created = result
     return {"reference": entry.reference, "total": float(entry.total_debit)}
 
@@ -154,7 +154,7 @@ async def backfill(
             created["payments"] += 1
 
     # Dépenses
-    result = await session.execute(select(Expense))
+    result = await session.execute(select(Expense).where(Expense.status == "posted"))
     for expense in result.scalars():
         try:
             posted = await service.post_expense(expense)

@@ -79,7 +79,7 @@ class VATReturn(Base, TenantMixin, AgencyMixin):
     #: Compte de l'État servant de contrepartie (``441`` par défaut).
     counterpart_account: Mapped[str] = MappedColumn(String(10), default="444000")
     #: Compte de trésorerie débité au règlement (``521`` par défaut).
-    payment_account: Mapped[str] = MappedColumn(String(10), default="521")
+    payment_account: Mapped[str] = MappedColumn(String(10), default="521000")
     #: Journal des écritures de liquidation et de règlement.
     journal_code: Mapped[str] = MappedColumn(String(10), default="OD")
 

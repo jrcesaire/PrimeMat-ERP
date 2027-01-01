@@ -54,7 +54,7 @@ export default function RunsPage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   const [paying, setPaying] = useState<PayrollPeriod | null>(null);
-  const [payment, setPayment] = useState<{ treasury: "bank" | "cash"; date: string }>({
+  const [payment, setPayment] = useState<{ treasury: "bank" | "cash" | "mobile_money"; date: string }>({
     treasury: "bank",
     date: "",
   });
@@ -279,12 +279,13 @@ export default function RunsPage() {
                   onChange={(e) =>
                     setPayment({
                       ...payment,
-                      treasury: e.target.value === "cash" ? "cash" : "bank",
+                      treasury: e.target.value as typeof payment.treasury,
                     })
                   }
                 >
                   <option value="bank">Banque</option>
                   <option value="cash">Caisse</option>
+                  <option value="mobile_money">Mobile Money</option>
                 </Select>
               )}
             </Field>

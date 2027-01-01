@@ -36,6 +36,14 @@ _FOOTER_DISCOUNT = 9998
 
 #: Champs suivis : clé → (libellé, type d'affichage), dans l'ordre d'affichage.
 FIELDS: dict[str, tuple[str, str]] = {
+    "label": ("Libellé", "text"),
+    "category": ("Catégorie", "text"),
+    "charge_account": ("Compte de charge", "text"),
+    "expense_date": ("Date de la dépense", "date"),
+    "method": ("Mode de paiement", "text"),
+    "treasury_account": ("Compte payeur", "text"),
+    "supplier": ("Fournisseur", "text"),
+    "piece_number": ("N° de pièce", "text"),
     "partner": ("Client", "text"),
     "site": ("Chantier", "text"),
     "billing_address": ("Adresse de facturation", "text"),
@@ -77,6 +85,7 @@ _DOC = {
     "delivery": "le bon de livraison",
     "invoice": "la facture",
     "payment": "le paiement",
+    "expense": "la dépense",
 }
 
 #: Nom de l'entité dans le journal d'audit, s'il diffère du type de document.
@@ -118,6 +127,12 @@ _TITLES: dict[str, str] = {
     "returned": "a enregistré un retour de marchandise",
     # Paiement
     "confirm": "a confirmé {doc}",
+    # Dépense
+    "approved": "a donné son accord pour {doc}",
+    "settled": "a réglé {doc}",
+    "settlement_cancelled": "a annulé le règlement de {doc}",
+    "attachment_added": "a joint un justificatif",
+    "attachment_removed": "a retiré le justificatif",
 }
 
 _ORIGINS = {
@@ -132,6 +147,7 @@ _METHODS = {
     "mobile_money": "Mobile Money",
     "bank": "Virement",
     "check": "Chèque",
+    "credit": "À payer plus tard",
 }
 _CHANNELS = {"email": "e-mail", "whatsapp": "WhatsApp"}
 _DELIVERY_STATUS = {
@@ -201,16 +217,42 @@ async def _cut_labels(
     return {line_id: ", ".join(parts) for line_id, parts in labels.items()}
 
 
+async def _expense_snapshot(session: AsyncSession, expense: Any) -> dict[str, Any]:
+    """Photo d'une dépense : elle n'a pas de ligne d'article."""
+    from app.modules.crm.models.partner import Partner
+
+    suppliers = await _names(session, Partner, {expense.supplier_id} - {None})
+    return {
+        "fields": {
+            "label": expense.label,
+            "category": _text(expense.category),
+            "charge_account": expense.charge_account,
+            "expense_date": _iso(expense.expense_date),
+            "method": _METHODS.get(expense.payment_method, expense.payment_method),
+            "treasury_account": expense.treasury_account,
+            "supplier": suppliers.get(expense.supplier_id),
+            "piece_number": _text(expense.piece_number),
+            "notes": _text(expense.notes),
+            "tax_amount": _number(expense.tax_amount),
+            "amount_total": _number(expense.amount),
+        },
+        "lines": [],
+    }
+
+
 async def snapshot(session: AsyncSession, document: Any) -> dict[str, Any]:
-    """Photo d'un devis, d'une commande ou d'une facture : champs et lignes."""
+    """Photo d'un devis, d'une commande, d'une facture ou d'une dépense."""
     from app.modules.catalogue.models.product import Product
     from app.modules.crm.models.partner import Partner
     from app.modules.crm.models.site import Site
+    from app.modules.finance.models.expense import Expense
     from app.modules.invoicing.models.invoice import Invoice, InvoiceLineCut
     from app.modules.sales.models.order import OrderLineCut, SalesOrder
     from app.modules.sales.models.quote import QuoteLineCut
 
     await session.flush()
+    if isinstance(document, Expense):
+        return await _expense_snapshot(session, document)
     is_invoice = isinstance(document, Invoice)
     is_order = isinstance(document, SalesOrder)
     if "lines" in inspect(document).unloaded:
@@ -485,7 +527,10 @@ def _details(event: str, data: dict[str, Any]) -> list[dict[str, Any]]:
     if data.get("origin") in _ORIGINS:
         details.append(_info("Origine", _ORIGINS[data["origin"]]))
     if event == "created" and data.get("after"):
-        details.append(_info("Articles", str(len(data["after"]["lines"]))))
+        if category := data["after"]["fields"].get("category"):
+            details.append(_info("Catégorie", category))
+        else:
+            details.append(_info("Articles", str(len(data["after"]["lines"]))))
         details.append(_amount("Total", data["after"]["fields"]["amount_total"]))
     # Certaines traces portent la référence du document lui-même : inutile ici.
     hidden = {"reference"} if event in ("credit_override", "returned") else set()
@@ -496,6 +541,8 @@ def _details(event: str, data: dict[str, Any]) -> list[dict[str, Any]]:
     ):
         if data.get(key) and key not in hidden and event != "accepted_online":
             details.append(_info(label, data[key]))
+    if data.get("file"):
+        details.append(_info("Fichier", data["file"]))
     if data.get("method"):
         details.append(_info("Mode", _METHODS.get(data["method"], data["method"])))
     if event == "created" and data.get("expected_date"):

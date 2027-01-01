@@ -2070,7 +2070,11 @@ function InvoicesTab() {
                       {payment.payment_date ? formatDate(payment.payment_date) : "—"}
                     </td>
                     <td className="px-3 py-2 text-muted">
-                      {payment.treasury === "cash" ? "Caisse" : "Banque"}
+                      {payment.treasury === "cash"
+                        ? "Caisse"
+                        : payment.treasury === "mobile_money"
+                          ? "Mobile Money"
+                          : "Banque"}
                       {payment.journal_code ? ` · ${payment.journal_code}` : ""}
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums text-ink">

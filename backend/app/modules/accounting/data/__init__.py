@@ -82,6 +82,7 @@ SEMANTIC_ACCOUNTS: dict[str, dict[str, str]] = {
         # Trésorerie
         "cash": "571000",
         "bank": "521000",
+        "mobile_money": "552000",
         # Charges d'exploitation
         "transport": "612000",
         "subcontracting": "621000",
@@ -127,6 +128,7 @@ SEMANTIC_ACCOUNTS: dict[str, dict[str, str]] = {
         # Trésorerie
         "cash": "570000",
         "bank": "521000",
+        "mobile_money": "552000",
         # Charges d'exploitation
         "transport": "610000",
         "subcontracting": "621000",
@@ -179,7 +181,7 @@ TREASURY_KINDS: dict[str, str] = {
     "bank_transfer": "bank",
     "check": "bank",
     "card": "bank",
-    "mobile_money": "bank",
+    "mobile_money": "mobile_money",
     "fintech": "bank",
     "other": "bank",
 }
