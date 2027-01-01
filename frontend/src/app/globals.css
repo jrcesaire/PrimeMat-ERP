@@ -462,24 +462,6 @@ html[data-display="brume"] .planned-tile {
   box-shadow: none;
 }
 
-/* Hauteur prise par le cadre (en-tête, menu du bas, marges) autour d'un document
-   en plein écran ; 8rem dans l'affichage classique. */
-html[data-display="brume"] { --frame-height: 226px; }
-html[data-display="atelier"] { --frame-height: 184px; }
-@media (min-width: 768px) {
-  html[data-display="brume"] { --frame-height: 154px; }
-  html[data-display="atelier"] { --frame-height: 112px; }
-}
-
-/* Brume et Atelier : marges de la zone de contenu de 24 px dès 768 px. La barre
-   des totaux d'un devis les rattrape pour aller d'un bord à l'autre. */
-@media (min-width: 768px) {
-  html[data-display] .doc-totals-bar { margin-inline: -24px; }
-}
-@media (min-width: 1024px) {
-  html[data-display] .doc-totals-bar { margin-inline: -64px; }
-}
-
 /* ===== AFFICHAGE « ATELIER » =====
    ---------------------------------------------------------------------------
    Même principe que Brume : tout est limité à `data-display="atelier"`.
@@ -647,4 +629,22 @@ html[data-display="atelier"] .atelier-highlight {
   --subtle: 26 86% 60%;
   --ink: 207 67% 12%;
   --muted: 207 67% 14%;
+}
+
+/* Hauteur prise par le cadre (en-tête, menu du bas, marges) autour d'un document
+   en plein écran ; 8rem dans l'affichage classique. */
+html[data-display="brume"] { --frame-height: 226px; }
+html[data-display="atelier"] { --frame-height: 184px; }
+@media (min-width: 768px) {
+  html[data-display="brume"] { --frame-height: 154px; }
+  html[data-display="atelier"] { --frame-height: 112px; }
+}
+
+/* Brume et Atelier : marges de la zone de contenu de 24 px dès 768 px. La barre
+   des totaux d'un devis les rattrape pour aller d'un bord à l'autre. */
+@media (min-width: 768px) {
+  html[data-display] .doc-totals-bar { margin-inline: -24px; }
+}
+@media (min-width: 1024px) {
+  html[data-display] .doc-totals-bar { margin-inline: -64px; }
 }

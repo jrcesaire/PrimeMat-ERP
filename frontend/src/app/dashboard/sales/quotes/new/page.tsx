@@ -1235,8 +1235,9 @@ function NewQuotePageInner() {
 
       <fieldset disabled={locked} className="space-y-5">
         {activeTab === "lines" && (
-          <Card className="overflow-hidden p-0">
-            <table className="w-full text-body">
+          <Card className="overflow-x-auto p-0">
+            {/* Les chiffres gardent leur place ; c'est le nom du produit qui s'abrège. */}
+            <table className="w-full min-w-[760px] text-body">
               <thead>
                 <tr className="border-b border-line bg-subtle text-left text-micro uppercase tracking-[0.06em] text-muted">
                   <th className="px-3 py-2.5">Produit</th>
@@ -1274,7 +1275,7 @@ function NewQuotePageInner() {
                         <Fragment key={line.key}>
                           {/* Ligne principale */}
                           <tr className="border-b border-line">
-                            <td className="px-3 py-2">
+                            <td className="w-full max-w-0 px-3 py-2">
                               <div className="flex items-start gap-2">
                                 <div className="min-w-0 flex-1">
                                   <ProductPicker
@@ -1351,7 +1352,7 @@ function NewQuotePageInner() {
                               ) : (
                                 <NumberInput aria-label="Quantité"
                                   min={0}
-                                  className="h-8 text-right"
+                                  className="h-8 min-w-[4.5rem] text-right"
                                   value={line.quantity}
                                   onChange={(v) => updateLine(line.key, {
                                       quantity: v,
@@ -1370,7 +1371,7 @@ function NewQuotePageInner() {
                             <td className="px-3 py-2">
                               <NumberInput aria-label="Prix unitaire"
                                 min={0}
-                                className="h-8 text-right"
+                                className="h-8 min-w-[6rem] text-right"
                                 value={line.unit_price}
                                 onChange={(v) => updateLine(line.key, {
                                     unit_price: v,
@@ -1382,7 +1383,7 @@ function NewQuotePageInner() {
                               <NumberInput aria-label="Remise (%)"
                                 min={0}
                                 max={100}
-                                className="h-8 text-right"
+                                className="h-8 min-w-[3.5rem] text-right"
                                 value={line.discount_percent}
                                 onChange={(v) => updateLine(line.key, {
                                     discount_percent: v,
@@ -1390,7 +1391,7 @@ function NewQuotePageInner() {
                                 }
                               />
                             </td>
-                            <td className="px-3 py-2 text-right font-semibold text-ink">
+                            <td className="whitespace-nowrap px-3 py-2 text-right font-semibold text-ink">
                               {formatCurrency(totals.subtotal)}
                             </td>
                             <td className="px-2 py-2 text-center">
