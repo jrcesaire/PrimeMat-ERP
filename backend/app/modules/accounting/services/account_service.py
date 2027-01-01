@@ -8,7 +8,8 @@ Fournit :
 - accès comptes (CRUD léger)
 
 Le référentiel est porté par ``Company.chart_of_accounts`` ; le plan et la
-codification en découlent (six chiffres dans les deux cas). Le type de compte
+codification en découlent ; le nombre de chiffres est réglé par entreprise
+(``Company.account_digits``). Le type de compte
 (asset / liability / equity / income / expense) est dérivé du code par
 ``data.account_type_for`` pour alimenter les états financiers (bilan, résultat).
 """
@@ -22,11 +23,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.accounting.data import (
     ACCOUNT_CHARTS,
+    CHART_DIGITS,
     CHART_LABELS,
     account_type_for,
     chart_key,
     get_chart,
     probe_account,
+    resolve_accounts,
+    to_digits,
 )
 from app.modules.accounting.models.account import Account
 from app.modules.accounting.models.journal import Journal
@@ -129,6 +133,36 @@ class AccountService:
         ).scalar_one_or_none()
         return chart_key(template)
 
+    async def digits(self, company_id: int) -> tuple[int, int]:
+        """Nombre de chiffres des comptes du plan, puis des comptes de tiers."""
+        from app.core.models.company import Company
+
+        row = (
+            await self.session.execute(
+                select(Company.account_digits, Company.partner_account_digits).where(
+                    Company.id == company_id
+                )
+            )
+        ).one_or_none()
+        return tuple(row) if row else (CHART_DIGITS, CHART_DIGITS + 1)
+
+    async def aliases(self, company_id: int) -> dict[str, str]:
+        """Comptes usuels (caisse, clients…) au format de l'entreprise."""
+        return resolve_accounts(
+            await self.company_template(company_id), (await self.digits(company_id))[0]
+        )
+
+    async def match_code(self, company_id: int, code: str) -> str:
+        """Compte du plan désigné par une saisie : ``411`` ou ``411000`` → ``4110000``.
+
+        Rendu tel quel s'il existe déjà ou si aucun compte n'y correspond.
+        """
+        code = code.strip()
+        if not code.isdigit() or await self.get_account(company_id, code):
+            return code
+        full = to_digits(code, (await self.digits(company_id))[0])
+        return full if await self.get_account(company_id, full) else code
+
     # ------------------------------------------------------------------ #
     # Référentiel comptable
     # ------------------------------------------------------------------ #
@@ -143,7 +177,10 @@ class AccountService:
         """Référentiel courant et possibilité de le modifier."""
         template = await self.company_template(company_id)
         blockers = await self.chart_change_blockers(company_id)
+        account_digits, partner_digits = await self.digits(company_id)
         return {
+            "account_digits": account_digits,
+            "partner_account_digits": partner_digits,
             "chart_of_accounts": template,
             "label": CHART_LABELS.get(template, template),
             "account_count": len(
@@ -252,7 +289,9 @@ class AccountService:
             )
         }
         created = updated = 0
-        for code, name, technical in chart:
+        digits, _ = await self.digits(company_id)
+        for base_code, name, technical in chart:
+            code = to_digits(base_code, digits)
             acc_type = account_type_for(code)
             acc = by_code.get(code)
             if acc is not None:
@@ -294,7 +333,8 @@ class AccountService:
         antérieure (comptes à 2 à 4 chiffres) échoue au test et est rechargée.
         """
         template = await self.company_template(company_id)
-        if not await self.get_account(company_id, probe_account(template)):
+        probe = to_digits(probe_account(template), (await self.digits(company_id))[0])
+        if not await self.get_account(company_id, probe):
             return await self.seed_ohada_chart(company_id, template)
         return 0
 

@@ -13,7 +13,7 @@ Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 class ExpenseCategoryWrite(BaseModel):
     name: Name
     group_name: Name = "Divers"
-    account_code: str = Field(min_length=6, max_length=6)
+    account_code: str = Field(min_length=3, max_length=10)
     is_active: bool = True
 
 

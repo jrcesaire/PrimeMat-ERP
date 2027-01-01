@@ -33,7 +33,7 @@ from sqlalchemy.orm import aliased
 from app.modules.accounting.data import (
     expense_key,
     get_chart,
-    resolve_accounts,
+    to_digits,
     treasury_kind,
 )
 from app.modules.accounting.models.journal_entry import JournalEntry
@@ -70,8 +70,7 @@ class PostingService:
     async def _aliases(self, company_id: int) -> dict[str, str]:
         """Table d'alias du référentiel de l'entreprise (mise en cache)."""
         if self._alias is None:
-            template = await AccountService(self.session).company_template(company_id)
-            self._alias = resolve_accounts(template)
+            self._alias = await AccountService(self.session).aliases(company_id)
         return self._alias
 
     async def _code(self, company_id: int, key: str) -> str:
@@ -522,9 +521,9 @@ class PostingService:
     async def _vat_code(self, company_id: int, charge_account: str) -> str:
         """TVA récupérable d'une charge ; le SYCEBNL n'a qu'un compte commun."""
         code = vat_account(charge_account)
-        template = await AccountService(self.session).company_template(company_id)
-        if any(row[0] == code for row in get_chart(template)):
-            return code
+        accounts = AccountService(self.session)
+        if any(row[0] == code for row in get_chart(await accounts.company_template(company_id))):
+            return to_digits(code, (await accounts.digits(company_id))[0])
         return await self._code(company_id, "tax_deductible")
 
     async def expense_entry(self, expense) -> JournalEntryCreate:

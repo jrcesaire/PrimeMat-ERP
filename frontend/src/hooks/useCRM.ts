@@ -93,6 +93,8 @@ export interface AuxiliaryAccountSuggestion {
   kind: PartnerAccountKind;
   roots: { code: string; label: string }[];
   root: string;
+  /** Nombre de chiffres du compte, réglé dans les paramètres comptables. */
+  length: number;
   /** `null` : tous les numéros de ce compte collectif sont attribués. */
   number: number | null;
   account: string | null;

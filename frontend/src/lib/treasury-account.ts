@@ -19,11 +19,11 @@ export interface TreasuryAccountFormState {
   is_active: boolean;
 }
 
-/** Formulaire vierge — 521 (banque) par défaut, devise de la zone XOF. */
+/** Formulaire vierge — 521 (banque), complété par le serveur ; devise XOF. */
 export const EMPTY_TREASURY_ACCOUNT_FORM: TreasuryAccountFormState = {
   code: "",
   name: "",
-  account_code: "521000",
+  account_code: "521",
   bank_name: "",
   account_number: "",
   currency: "XOF",

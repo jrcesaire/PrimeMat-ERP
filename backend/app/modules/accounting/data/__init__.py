@@ -9,10 +9,13 @@ partageant l'arborescence des classes 1 à 9 :
 Les modules de données sont **générés** par
 ``backend/scripts/build_account_charts.py`` : ne pas les modifier à la main.
 
-Chaque compte est un tuple ``(code, libellé, nom_technique)``. Le code porte
-six chiffres — le code SYSCOHADA à quatre chiffres complété de deux zéros —
+Chaque compte est un tuple ``(code, libellé, nom_technique)``. Le code embarqué
+porte six chiffres — le code SYSCOHADA à quatre chiffres complété de deux zéros —
 et ``significant_code()`` en retire le remplissage pour retrouver le code du
 plan officiel, ce qui rend les règles de typage indépendantes du référentiel.
+
+Le nombre de chiffres **employé** est un réglage de l'entreprise : ``to_digits()``
+y ramène les codes embarqués.
 """
 
 from __future__ import annotations
@@ -169,10 +172,13 @@ AUXILIARY_ROOTS: dict[str, dict[str, tuple[str, ...]]] = {
     },
 }
 
-#: Longueur **fixe** d'un compte auxiliaire : 4111 + n° 1 → ``4111001``. Sans
-#: elle, un logiciel qui complète les comptes par des zéros confondrait 41111
-#: (n° 1) et 411110 (n° 10).
-AUXILIARY_ACCOUNT_LENGTH = 7
+#: Nombre de chiffres des codes embarqués dans ce module.
+CHART_DIGITS = 6
+
+#: Nombres de chiffres réglables. Au-dessous de 6, des comptes du plan se
+#: confondraient ; 10 est la place disponible en base.
+MIN_ACCOUNT_DIGITS = 6
+MAX_ACCOUNT_DIGITS = 10
 
 #: Mode de règlement → nature de trésorerie (clé de ``SEMANTIC_ACCOUNTS``).
 TREASURY_KINDS: dict[str, str] = {
@@ -231,6 +237,17 @@ EXPENSE_NATURES: dict[str, str] = {
 DEFAULT_EXPENSE_KEY = "misc_expenses"
 
 
+def to_digits(code: str, digits: int) -> str:
+    """Ramène un compte au nombre de chiffres voulu : ``411000`` → ``4110000``.
+
+    Seuls des zéros de remplissage sont ajoutés ou retirés ; un compte plus
+    finement subdivisé est rendu tel quel.
+    """
+    if len(code) <= digits:
+        return code.ljust(digits, "0")
+    return code if code[digits:].strip("0") else code[:digits]
+
+
 def resolve_account(template: str | Enum | None, key: str) -> str | None:
     """Code du compte désigné par ``key``, ou ``None`` s'il n'existe pas.
 
@@ -240,9 +257,14 @@ def resolve_account(template: str | Enum | None, key: str) -> str | None:
     return SEMANTIC_ACCOUNTS.get(chart_key(template), {}).get(key)
 
 
-def resolve_accounts(template: str | Enum | None) -> dict[str, str]:
+def resolve_accounts(
+    template: str | Enum | None, digits: int = CHART_DIGITS
+) -> dict[str, str]:
     """Table d'alias complète du référentiel (copie modifiable)."""
-    return dict(SEMANTIC_ACCOUNTS.get(chart_key(template), {}))
+    return {
+        key: to_digits(code, digits)
+        for key, code in SEMANTIC_ACCOUNTS.get(chart_key(template), {}).items()
+    }
 
 
 def auxiliary_roots(template: str | Enum | None, kind: str) -> tuple[str, ...]:
@@ -381,10 +403,12 @@ def account_type_for(code: str) -> str:
 
 __all__ = [
     "ACCOUNT_CHARTS",
-    "AUXILIARY_ACCOUNT_LENGTH",
     "AUXILIARY_ROOTS",
     "auxiliary_roots",
+    "CHART_DIGITS",
     "CHART_LABELS",
+    "MAX_ACCOUNT_DIGITS",
+    "MIN_ACCOUNT_DIGITS",
     "DEFAULT_EXPENSE_KEY",
     "EXPENSE_NATURES",
     "PROBE_ACCOUNTS",
@@ -400,5 +424,6 @@ __all__ = [
     "resolve_account",
     "resolve_accounts",
     "significant_code",
+    "to_digits",
     "treasury_kind",
 ]

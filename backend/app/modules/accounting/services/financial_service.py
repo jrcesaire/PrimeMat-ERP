@@ -272,6 +272,7 @@ class FinancialService:
         date_from: date | None = None, date_to: date | None = None,
     ) -> dict:
         """Grand livre d'un compte : mouvements chronologiques + cumul."""
+        account_code = await self.accounts.match_code(company_id, account_code)
         movements, opening, closing, total_debit, total_credit = (
             await self.ledger.account_movements(
                 company_id, account_code, date_from=date_from, date_to=date_to

@@ -32,6 +32,7 @@ from app.modules.accounting.schemas import (
     SeedResult,
 )
 from app.modules.accounting.schemas.chart import (
+    AccountNumberingUpdate,
     ChartSettingsRead,
     ChartSettingsUpdate,
 )
@@ -40,6 +41,7 @@ from app.modules.accounting.services.account_service import (
     AccountService,
     ChartChangeBlocked,
 )
+from app.modules.accounting.services.account_numbering import AccountNumberingService
 from app.modules.accounting.services.journal_service import LedgerService
 from app.shared.pagination import Limit, Skip
 
@@ -128,6 +130,28 @@ async def update_accounts_chart(
     return await service.chart_state(company_id)
 
 
+@router.put("/accounts/numbering", response_model=ChartSettingsRead)
+async def update_accounts_numbering(
+    body: AccountNumberingUpdate,
+    session: SessionDep,
+    company_id: int = Depends(get_current_company_id),
+    user: User = Depends(require_permission("account", "edit")),
+):
+    """Change le nombre de chiffres des comptes et renumérote l'existant.
+
+    Aucun montant ne change. Refusé (409) si deux comptes se confondraient.
+    """
+    try:
+        await AccountNumberingService(session).change(
+            company_id, body.account_digits, body.partner_account_digits, user_id=user.id
+        )
+    except ValueError as exc:
+        await session.rollback()
+        raise HTTPException(status_code=409, detail=str(exc))
+    await session.commit()
+    return await AccountService(session).chart_state(company_id)
+
+
 @router.get("/journals", response_model=list[JournalRead])
 async def list_journals(
     session: SessionDep,
@@ -201,6 +225,8 @@ async def list_entries(
 ):
     """Écritures comptables (filtrées par compte éventuellement)."""
     service = LedgerService(session)
+    if account_code:
+        account_code = await service.accounts.match_code(company_id, account_code)
     return await service.list_entries(
         company_id, skip=skip, limit=limit, account_code=account_code
     )

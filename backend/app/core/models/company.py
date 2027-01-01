@@ -100,13 +100,21 @@ class Company(Base):
     )
 
     # Référentiel du plan comptable — commercial par défaut. Il détermine le
-    # plan chargé par le seed et la codification des comptes (6 chiffres dans
-    # les deux cas, mais les comptes de capitaux et la classe 7 diffèrent).
+    # plan chargé par le seed et la codification des comptes (les comptes de
+    # capitaux et la classe 7 diffèrent de l'un à l'autre).
     chart_of_accounts: Mapped[ChartOfAccounts] = MappedColumn(
         Enum(ChartOfAccounts),
         nullable=False,
         default=ChartOfAccounts.SYSCOHADA,
         server_default=ChartOfAccounts.SYSCOHADA.value,
+    )
+    #: Nombre de chiffres des comptes du plan et des comptes de tiers. Réglés dans
+    #: les paramètres comptables : ``AccountNumberingService`` renumérote l'existant.
+    account_digits: Mapped[int] = MappedColumn(
+        Integer, nullable=False, default=6, server_default="6"
+    )
+    partner_account_digits: Mapped[int] = MappedColumn(
+        Integer, nullable=False, default=7, server_default="7"
     )
 
     is_active: Mapped[bool] = MappedColumn(Boolean, default=True)

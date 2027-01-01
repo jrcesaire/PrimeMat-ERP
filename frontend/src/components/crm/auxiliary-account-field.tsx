@@ -56,6 +56,7 @@ export function AuxiliaryAccountField({
   const [awaitedRoot, setAwaitedRoot] = useState<string | null>(null);
   const { data: base } = useAuxiliaryAccountSuggestion(kind);
   const roots = base?.roots ?? [];
+  const length = base?.length ?? 7;
   const parts = splitAuxiliaryAccount(value, roots.map((item) => item.code));
   const root = value ? parts.root : pickedRoot ?? (free ? "" : parts.root);
   const { data: suggestion } = useAuxiliaryAccountSuggestion(kind, root || undefined);
@@ -70,7 +71,7 @@ export function AuxiliaryAccountField({
       onChange("");
       setAwaitedRoot(next || null);
     } else if (number) {
-      onChange(composeAuxiliaryAccount(next, number) ?? "");
+      onChange(composeAuxiliaryAccount(next, number, length) ?? "");
     }
   };
 
@@ -124,7 +125,7 @@ export function AuxiliaryAccountField({
           value={number}
           onChange={(event) => {
             setPickedRoot(root);
-            const account = composeAuxiliaryAccount(root, event.target.value);
+            const account = composeAuxiliaryAccount(root, event.target.value, length);
             // Un chiffre de trop est ignoré : la longueur du compte est fixe.
             if (account !== null) onChange(account);
           }}

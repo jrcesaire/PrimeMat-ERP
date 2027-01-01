@@ -9,18 +9,19 @@ const ROOTS = ["4111", "4112", "4114", "4115"];
 
 describe("compte auxiliaire", () => {
   it("assemble le compte collectif et le numéro", () => {
-    expect(composeAuxiliaryAccount("4111", "1")).toBe("4111001");
-    expect(composeAuxiliaryAccount("4011", " 0 12 ")).toBe("4011012");
-    expect(composeAuxiliaryAccount("412", "7")).toBe("4120007");
-    expect(composeAuxiliaryAccount("4111", "")).toBe("");
-    expect(composeAuxiliaryAccount("4111", "000")).toBe("");
+    expect(composeAuxiliaryAccount("4111", "1", 7)).toBe("4111001");
+    expect(composeAuxiliaryAccount("4011", " 0 12 ", 7)).toBe("4011012");
+    expect(composeAuxiliaryAccount("412", "7", 7)).toBe("4120007");
+    expect(composeAuxiliaryAccount("4111", "", 7)).toBe("");
+    expect(composeAuxiliaryAccount("4111", "000", 7)).toBe("");
   });
 
   it("garde une longueur fixe pendant la frappe", () => {
     // « 001 » affiché, puis « 2 » tapé à la suite : le numéro devient 12.
-    expect(composeAuxiliaryAccount("4111", "0012")).toBe("4111012");
-    expect(composeAuxiliaryAccount("4111", "999")).toBe("4111999");
-    expect(composeAuxiliaryAccount("4111", "1000")).toBeNull();
+    expect(composeAuxiliaryAccount("4111", "0012", 7)).toBe("4111012");
+    expect(composeAuxiliaryAccount("4111", "999", 7)).toBe("4111999");
+    expect(composeAuxiliaryAccount("4111", "1000", 7)).toBeNull();
+    expect(composeAuxiliaryAccount("4111", "1000", 8)).toBe("41111000");
   });
 
   it("retrouve le collectif et le numéro d'un compte existant", () => {

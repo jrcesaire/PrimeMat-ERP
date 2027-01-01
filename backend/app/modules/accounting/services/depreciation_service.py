@@ -64,8 +64,7 @@ def derived_depreciation_account(asset_account: str) -> str:
     compte d'amortissement correspondant est ``28`` + ce chiffre
     (``245000`` → ``284000``, ``213000`` → ``281000``).
 
-    La longueur du code d'origine est conservée : les plans embarqués
-    numérotent sur six chiffres, une entité peut subdiviser plus finement.
+    La longueur du code d'origine est conservée.
     """
     if len(asset_account) >= 2 and asset_account.startswith("2"):
         return f"28{asset_account[1]}".ljust(len(asset_account), "0")
@@ -240,25 +239,19 @@ class DepreciationService:
         self, company_id: int, asset: FixedAsset
     ) -> None:
         """Vérifie comptes et journal : sans eux, aucune dotation ne pourrait
-        jamais être comptabilisée."""
+        jamais être comptabilisée. Les comptes saisis en abrégé sont complétés."""
         from app.modules.accounting.models.journal import Journal
-        from app.modules.accounting.services.account_service import (
-    ACCOUNT_FETCH_LIMIT,
-    AccountService,
-)
+        from app.modules.accounting.services.account_service import AccountService
 
-        accounts = {
-            a.code
-            for a in await AccountService(self.session).list_accounts(
-                company_id, active_only=False, limit=ACCOUNT_FETCH_LIMIT
-            )
-        }
-        for label, code in (
-            ("compte d'immobilisation", asset.asset_account),
-            ("compte d'amortissement", asset.depreciation_account),
-            ("compte de dotation", asset.expense_account),
+        accounts = AccountService(self.session)
+        for label, field in (
+            ("compte d'immobilisation", "asset_account"),
+            ("compte d'amortissement", "depreciation_account"),
+            ("compte de dotation", "expense_account"),
         ):
-            if code not in accounts:
+            code = await accounts.match_code(company_id, getattr(asset, field) or "")
+            setattr(asset, field, code)
+            if not await accounts.get_account(company_id, code):
                 raise ValueError(
                     f"Le {label} « {code} » est introuvable dans le plan comptable."
                 )

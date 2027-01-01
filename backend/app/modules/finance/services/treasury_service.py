@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.modules.accounting.models.journal_entry import JournalEntry, JournalEntryLine
+from app.modules.accounting.services.account_service import AccountService
 from app.modules.finance.models.treasury import (
     BankStatement,
     BankStatementLine,
@@ -80,7 +81,11 @@ class TreasuryService:
         )
         if existing.scalar_one_or_none() is not None:
             raise ValueError(f"Le code tresorerie {data.code} existe deja.")
-        account = TreasuryAccount(company_id=company_id, **data.model_dump())
+        values = data.model_dump()
+        values["account_code"] = await AccountService(self.session).match_code(
+            company_id, data.account_code
+        )
+        account = TreasuryAccount(company_id=company_id, **values)
         self.session.add(account)
         await self.session.commit()
         await self.session.refresh(account)
@@ -104,6 +109,10 @@ class TreasuryService:
             )
             if existing.scalar_one_or_none() is not None:
                 raise ValueError(f"Le code tresorerie {new_code} existe deja.")
+        if updates.get("account_code"):
+            updates["account_code"] = await AccountService(self.session).match_code(
+                company_id, updates["account_code"]
+            )
         for key, value in updates.items():
             setattr(account, key, value)
         await self.session.commit()

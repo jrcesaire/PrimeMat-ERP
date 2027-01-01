@@ -295,14 +295,9 @@ class OHADAService:
 
     async def _closing_codes(self, company_id: int) -> dict[str, str]:
         """Codes des comptes de clôture du référentiel de l'entreprise."""
-        from app.modules.accounting.data import resolve_accounts
-        from app.modules.accounting.services.account_service import (
-    ACCOUNT_FETCH_LIMIT,
-    AccountService,
-)
+        from app.modules.accounting.services.account_service import AccountService
 
-        template = await AccountService(self.session).company_template(company_id)
-        aliases = resolve_accounts(template)
+        aliases = await AccountService(self.session).aliases(company_id)
         return {
             key: aliases[key]
             for key in (

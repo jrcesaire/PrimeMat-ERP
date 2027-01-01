@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.tenant import INCLUDE_ALL_AGENCIES
-from app.modules.accounting.data import significant_code
+from app.modules.accounting.data import significant_code, to_digits
 from app.modules.accounting.models.account import Account
 from app.modules.accounting.services.account_service import (
     ACCOUNT_FETCH_LIMIT,
@@ -31,10 +31,11 @@ class ExpenseCategoryService:
         """Comptes de charge de détail, actifs, qu'aucun module n'alimente."""
         accounts = AccountService(self.session)
         await accounts.ensure_seeded(self.company_id)
+        digits, _ = await accounts.digits(self.company_id)
         rows = await accounts.list_accounts(
             self.company_id, account_class="6", limit=ACCOUNT_FETCH_LIMIT
         )
-        rows = [row for row in rows if len(row.code) == 6]
+        rows = [row for row in rows if len(row.code) == digits]
         # Triés, les subdivisions d'un compte le suivent immédiatement.
         keys = sorted({significant_code(row.code) for row in rows})
         parents = {
@@ -58,7 +59,7 @@ class ExpenseCategoryService:
         if code not in {row.code for row in await self.charge_accounts()}:
             raise ValueError(
                 f"Le compte {code} ne convient pas : choisissez un compte de charge "
-                "actif, à six chiffres et sans subdivision."
+                "actif et sans subdivision."
             )
 
     # -- Liste --------------------------------------------------------- #
@@ -75,9 +76,12 @@ class ExpenseCategoryService:
 
     async def _create_defaults(self) -> None:
         names = {row.code for row in await self.charge_accounts()}
+        digits, _ = await AccountService(self.session).digits(self.company_id)
         rows: list[ExpenseCategory] = []
         for position, (group, name, code) in enumerate(DEFAULT_CATEGORIES):
-            account = code if code in names else f"{code[:3]}000"
+            account = to_digits(code, digits)
+            if account not in names:
+                account = to_digits(code[:3], digits)
             if account in names:
                 rows.append(
                     ExpenseCategory(
@@ -160,8 +164,15 @@ class ExpenseCategoryService:
             await self.session.rollback()
             raise ValueError("Une catégorie porte déjà ce nom.") from exc
 
+    async def _with_full_account(self, data: ExpenseCategoryWrite) -> ExpenseCategoryWrite:
+        code = await AccountService(self.session).match_code(
+            self.company_id, data.account_code
+        )
+        return data.model_copy(update={"account_code": code})
+
     async def create(self, data: ExpenseCategoryWrite) -> ExpenseCategory:
         rows = await self.categories()
+        data = await self._with_full_account(data)
         await self._check_account(data.account_code)
         category = ExpenseCategory(
             company_id=self.company_id,
@@ -176,6 +187,7 @@ class ExpenseCategoryService:
         self, category: ExpenseCategory, data: ExpenseCategoryWrite
     ) -> ExpenseCategory:
         """Ne touche à aucune dépense déjà enregistrée."""
+        data = await self._with_full_account(data)
         if data.account_code != category.account_code:
             await self._check_account(data.account_code)
         for field, value in data.model_dump().items():

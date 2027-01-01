@@ -18,7 +18,9 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.models.company import Company
 from app.core.services.sequence_service import SequenceService
+from app.modules.accounting.data import to_digits
 from app.modules.accounting.models.fiscal_year import FiscalYear
 from app.modules.accounting.models.invoice_allocation import InvoiceAllocation
 from app.modules.accounting.models.journal_entry import (
@@ -160,13 +162,24 @@ class LedgerService:
         if not all(Decimal(str(l.debit)) * Decimal(str(l.credit)) == 0 for l in data.lines):
             raise ValueError("Une ligne ne peut pas être à la fois débit et crédit.")
 
+        # Un changement du nombre de chiffres renumérote les comptes : il attend
+        # la fin des écritures en cours, et elles attendent la sienne.
+        await self.session.execute(
+            select(Company.id).where(Company.id == company_id).with_for_update(read=True)
+        )
         # Comptes existants
         accounts = {a.code: a for a in await self.accounts.list_accounts(
             company_id, active_only=False, limit=ACCOUNT_FETCH_LIMIT
         )}
+        digits, _ = await self.accounts.digits(company_id)
+        codes: list[str] = []
         for line in data.lines:
-            if line.account_code not in accounts:
+            code = line.account_code
+            if code not in accounts:
+                code = to_digits(code, digits)
+            if code not in accounts:
                 raise ValueError(f"Compte inconnu : {line.account_code}")
+            codes.append(code)
 
         # Exercice comptable : rattachement (et refus si l'exercice est clôturé)
         fiscal_year_id = await self._assert_year_open(company_id, data.entry_date)
@@ -193,7 +206,7 @@ class LedgerService:
         for i, l in enumerate(data.lines):
             entry.lines.append(
                 JournalEntryLine(
-                    account_code=l.account_code,
+                    account_code=codes[i],
                     label=l.label,
                     debit=(sign * l.debit) or 0,
                     credit=(sign * l.credit) or 0,

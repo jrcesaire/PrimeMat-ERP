@@ -301,6 +301,9 @@ export interface ChartSettings {
   chart_of_accounts: string;
   label: string;
   account_count: number;
+  /** Nombre de chiffres des comptes du plan, puis des comptes de tiers. */
+  account_digits: number;
+  partner_account_digits: number;
   /** Faux tant que la comptabilité n'est pas vierge (cf. ``blockers``). */
   can_change: boolean;
   /** Ce qui empêche la bascule — « 12 écritures », « 3 immobilisations »… */
@@ -340,6 +343,21 @@ export function useChangeAccountingChart() {
       queryClient.invalidateQueries({ queryKey: [OHADA_KEYS.constraints] });
       queryClient.invalidateQueries({ queryKey: COMPANY_KEY });
     },
+  });
+}
+
+/** Change le nombre de chiffres des comptes ; le serveur renumérote l'existant. */
+export function useChangeAccountNumbering() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (
+      body: Pick<ChartSettings, "account_digits" | "partner_account_digits">,
+    ): Promise<ChartSettings> => {
+      const res = await apiClient.put("/accounting/accounts/numbering", body);
+      return res.data;
+    },
+    // Les numéros de compte apparaissent partout : tout est rechargé.
+    onSuccess: () => queryClient.invalidateQueries(),
   });
 }
 

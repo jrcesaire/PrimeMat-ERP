@@ -2,12 +2,9 @@
  * Compte auxiliaire d'un tiers — logique pure.
  *
  * Il se compose du compte collectif suivi du numéro du tiers, sur une longueur
- * fixe : client n° 1 au compte 4111 → 4111001. Le serveur reste juge de la
- * validité et de l'unicité.
+ * fixe réglée dans les paramètres comptables : client n° 1 au compte 4111 →
+ * 4111001 sur sept chiffres. Le serveur reste juge de la validité et de l'unicité.
  */
-
-/** Longueur d'un compte auxiliaire, identique à celle du serveur. */
-export const AUXILIARY_ACCOUNT_LENGTH = 7;
 
 export type PartnerAccountKind = "customer" | "supplier" | "other";
 
@@ -42,12 +39,16 @@ export function splitAuxiliaryAccount(
 /**
  * Recompose le compte en complétant le numéro par des zéros ; vide sans numéro.
  *
- * `null` : le numéro dépasse la place disponible (999 au plus sous 4111).
+ * `null` : le numéro dépasse la place disponible (999 au plus sous 4111, sur sept chiffres).
  */
-export function composeAuxiliaryAccount(root: string, number: string): string | null {
+export function composeAuxiliaryAccount(
+  root: string,
+  number: string,
+  length: number,
+): string | null {
   const digits = number.replace(/\D/g, "").replace(/^0+/, "");
   if (!digits) return "";
-  const width = AUXILIARY_ACCOUNT_LENGTH - root.length;
+  const width = length - root.length;
   return digits.length > width ? null : `${root}${digits.padStart(width, "0")}`;
 }
 

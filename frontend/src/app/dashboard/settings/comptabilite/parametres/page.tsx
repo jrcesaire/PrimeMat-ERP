@@ -1,5 +1,5 @@
 /**
- * Paramètres comptables — référentiel du plan comptable.
+ * Paramètres comptables — nombre de chiffres des comptes et référentiel du plan.
  *
  * Le référentiel (SYSCOHADA commercial ou SYCEBNL) se choisit à
  * l'initialisation, dans l'assistant de configuration. Il reste modifiable ici
@@ -16,6 +16,7 @@ import { CheckCircle2, Info, Loader2, Lock } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { AccountNumberingCard } from "@/components/settings/account-numbering-card";
 import { SettingsSectionHeader } from "@/components/settings/settings-section-header";
 import { usePermission } from "@/hooks/useAuth";
 import { useAccountingChart, useChangeAccountingChart } from "@/hooks/useOHADA";
@@ -74,8 +75,10 @@ export default function AccountingSettingsPage() {
     <div className="space-y-6">
       <SettingsSectionHeader
         title="Paramètres comptables"
-        description="Référentiel du plan comptable de l'entreprise"
+        description="Numéros de compte et référentiel du plan comptable"
       />
+
+      {chart && <AccountNumberingCard chart={chart} canEdit={canEdit} />}
 
       <Card className="space-y-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
