@@ -1638,7 +1638,7 @@ function NewQuotePageInner() {
       {/* Barre des totaux — collée au bas de l'écran pendant le défilement
           (décalages : rembourrage de la zone de contenu). L'erreur s'y affiche pour
           rester visible où que l'on soit dans le document. */}
-      <div className="sticky -bottom-6 z-30 -mx-4 -mb-6 mt-auto lg:-mx-[3.75rem]">
+      <div className="doc-totals-bar sticky -bottom-6 z-30 -mx-4 -mb-6 mt-auto lg:-mx-[3.75rem]">
         {error && (
           <div className="bg-canvas px-4 pb-3 lg:px-[3.75rem]">
             <Notice tone="danger">{error}</Notice>

@@ -63,7 +63,7 @@ module.exports = {
         sidebar: "232px",
       },
       borderRadius: {
-        card: "10px",
+        card: "6px",
         control: "7px",
         chip: "5px",
       },

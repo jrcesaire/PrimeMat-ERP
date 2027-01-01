@@ -8,7 +8,7 @@
  */
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 
 type Question = () => Promise<boolean>;
@@ -18,6 +18,15 @@ let current: Question | null = null;
 /** Vrai si rien n'est en attente, ou si l'utilisateur accepte de quitter. */
 export async function canLeave(): Promise<boolean> {
   return current ? current() : true;
+}
+
+/** Ouvre une page, après accord si une saisie n'est pas enregistrée. */
+export function useGuardedPush(): (href: string) => void {
+  const router = useRouter();
+  return useCallback(
+    (href) => void canLeave().then((leave) => leave && router.push(href)),
+    [router],
+  );
 }
 
 /** Adresse interne visée par un clic simple sur un lien, sinon `null`. */

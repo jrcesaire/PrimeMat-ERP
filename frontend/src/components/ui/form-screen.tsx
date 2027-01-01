@@ -78,7 +78,7 @@ export function FormPage({
         WIDTHS[size],
         // Un document court garde sa barre du bas en bas de l'écran.
         // Marges latérales : 60 px avec celles de la zone de contenu.
-        full && "min-h-[calc(100dvh-8rem)] lg:px-10",
+        full && "min-h-[calc(100dvh-var(--frame-height,8rem))] lg:px-10",
       )}
     >
       <div className="flex items-start gap-3">
@@ -167,7 +167,14 @@ export function backClosesScreen(): boolean {
 }
 
 /** Zone de contenu du tableau de bord : la page, ou l'écran ouvert à sa place. */
-export function FormScreenProvider({ children }: { children: React.ReactNode }) {
+export function FormScreenProvider({
+  enabled = true,
+  children,
+}: {
+  /** Faux en caisse plein écran : les formulaires y restent des fenêtres. */
+  enabled?: boolean;
+  children: React.ReactNode;
+}) {
   const [host, setHost] = useState<HTMLElement | null>(null);
   const [stack, setStack] = useState<string[]>([]);
   // Où revenir une fois le dernier écran refermé.
@@ -212,8 +219,8 @@ export function FormScreenProvider({ children }: { children: React.ReactNode }) 
 
   const value = useMemo(() => ({ host, top, open }), [host, top, open]);
   return (
-    <ScreenContext.Provider value={value}>
-      <div className={cn(top && "hidden", onNewRoute && !ready && "invisible")}>
+    <ScreenContext.Provider value={enabled ? value : null}>
+      <div className={cn(!enabled && "h-full", top && "hidden", onNewRoute && !ready && "invisible")}>
         {children}
       </div>
       <div ref={setHost} />

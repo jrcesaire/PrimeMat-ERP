@@ -8,6 +8,13 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 
+import {
+  DEFAULT_DISPLAY,
+  DISPLAY_KEY,
+  parseDisplay,
+  type Display,
+} from "@/lib/display";
+
 type Theme = {
   primary: string;
   secondary: string;
@@ -17,6 +24,9 @@ type Theme = {
 type ThemeContextType = {
   theme: Theme;
   setTheme: (theme: Theme) => void;
+  /** Disposition des écrans : « classic » (défaut), « brume » ou « atelier ». */
+  display: Display;
+  setDisplay: (display: Display) => void;
 };
 
 const defaultTheme: Theme = {
@@ -54,12 +64,35 @@ const LEGACY_THEME_KEY = "erp-theme";
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(defaultTheme);
 
+  const [display, setDisplayState] = useState<Display>(DEFAULT_DISPLAY);
+
   const apply = (palette: Theme) => {
     const root = document.documentElement;
+    // Brume et Atelier ont leurs propres teintes (cf. `globals.css`) : la palette
+    // choisie reste mémorisée et revient avec l'affichage classique.
+    if (root.dataset.display) {
+      for (const name of ["--primary-hue", "--secondary-hue", "--accent-hue"]) {
+        root.style.removeProperty(name);
+      }
+      return;
+    }
     root.style.setProperty("--primary-hue", palette.primary);
     root.style.setProperty("--secondary-hue", palette.secondary);
     root.style.setProperty("--accent-hue", palette.accent);
   };
+
+  // Restaurer l'affichage choisi. Le script de `layout.tsx` a déjà posé
+  // `data-display` ; la page reste masquée jusqu'ici pour ne pas montrer
+  // l'affichage classique une fraction de seconde (cf. `globals.css`).
+  useEffect(() => {
+    setDisplayState(parseDisplay(document.documentElement.dataset.display));
+  }, []);
+
+  useEffect(() => {
+    if (display !== "classic") {
+      document.documentElement.dataset.displayReady = "";
+    }
+  }, [display]);
 
   // Restaurer la palette sauvegardée (nouvelle clé, puis ancienne).
   useEffect(() => {
@@ -90,8 +123,26 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem(THEME_KEY, JSON.stringify(merged));
   };
 
+  const setDisplay = (next: Display) => {
+    const root = document.documentElement;
+    if (next !== "classic") {
+      root.dataset.display = next;
+      root.dataset.displayReady = "";
+    } else {
+      delete root.dataset.display;
+      delete root.dataset.displayReady;
+    }
+    setDisplayState(next);
+    apply(theme);
+    try {
+      localStorage.setItem(DISPLAY_KEY, next);
+    } catch {
+      // Stockage indisponible : le choix vaut pour la session en cours.
+    }
+  };
+
   return (
-    <ThemeContext.Provider value={{ theme, setTheme }}>
+    <ThemeContext.Provider value={{ theme, setTheme, display, setDisplay }}>
       {children}
     </ThemeContext.Provider>
   );
@@ -109,6 +160,12 @@ export function usePalette() {
     throw new Error("usePalette must be used within ThemeProvider");
   }
   return context;
+}
+
+/** Disposition des écrans choisie par l'utilisateur, et de quoi en changer. */
+export function useDisplay() {
+  const { display, setDisplay } = usePalette();
+  return { display, setDisplay };
 }
 
 // Available theme presets

@@ -578,3 +578,19 @@ export function visibleNavModules(
     ({ item, children }) => isAllowed(item.permission) || children.length > 0,
   );
 }
+
+/**
+ * Module auquel appartient une route : celui dont l'adresse correspond le plus
+ * précisément. `/dashboard` préfixe tous les modules et `/dashboard/sales`
+ * préfixe la caisse : prendre la première correspondance donnerait le mauvais.
+ */
+export function moduleOfRoute(
+  pathname: string | null | undefined,
+): NavItem | undefined {
+  const route = (pathname ?? "").replace(/\/+$/, "") || "/";
+  return NAV_ITEMS.filter((item) =>
+    item.href === "/dashboard"
+      ? route === item.href
+      : route === item.href || route.startsWith(`${item.href}/`),
+  ).sort((a, b) => b.href.length - a.href.length)[0];
+}

@@ -20,6 +20,7 @@ import {
   FolderTree,
   Hash,
   MessageSquare,
+  Palette,
   Plug,
   Settings as SettingsIcon,
   Sparkles,
@@ -65,6 +66,13 @@ export const SETTINGS_APP_GROUP: SettingsGroup = {
       description: "Configuration de l'application et de l'entreprise",
       href: "/dashboard/settings/general",
       icon: SettingsIcon,
+    },
+    {
+      key: "appearance",
+      label: "Apparence",
+      description: "Affichage de l'application et image d'arrière-plan",
+      href: "/dashboard/settings/apparence",
+      icon: Palette,
     },
     {
       key: "sequences",

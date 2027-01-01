@@ -321,3 +321,330 @@ input[type="radio"] {
 .picker-panel .picker-empty { color: hsl(var(--muted)); }
 .picker-panel .picker-footer { border-top-color: hsl(var(--line)); }
 .picker-panel .hover\:text-red-600:hover { color: hsl(var(--danger)); }
+
+/* ===== AFFICHAGE « BRUME » =====
+   ---------------------------------------------------------------------------
+   Activé par `data-display="brume"` sur `<html>` (cf. `ThemeProvider` et le
+   script de `layout.tsx`). Tout est limité à ce sélecteur : sans lui, ces
+   règles n'ont aucun effet et l'affichage classique est inchangé.
+
+   Les composants gardent leurs classes ; seules les valeurs des jetons
+   changent : teintes, arrondis (8 px, 4 px pour les étiquettes), tailles de
+   texte et espacements ramenés à la grille de 8 px.
+   --------------------------------------------------------------------------- */
+html[data-display="brume"] {
+  --primary-hue: 174 68% 23%;    /* #13625A */
+  --secondary-hue: 174 68% 23%;
+  --accent-hue: 30 71% 41%;
+
+  --ink: 167 15% 12%;
+  --muted: 168 7% 35%;
+  --faint: 168 6% 39%;
+  --ghost: 168 6% 62%;
+  --line: 158 9% 83%;
+  --canvas: 156 11% 94%;
+  --surface: 120 6% 98%;
+  --subtle: 150 10% 92%;
+  --neutral-soft: 150 9% 89%;
+
+  --rail: 170 9% 25%;
+  --rail-ink: 160 12% 91%;
+  --header: 150 12% 97%;
+  --edge: 0 0% 100%;
+
+  --success: 160 65% 26%;
+  --success-soft: 165 27% 88%;
+  --warning: 28 74% 34%;
+  --warning-soft: 34 63% 89%;
+  --danger: 8 55% 42%;
+
+  --fs-micro: 12px;   --lh-micro: 16px;
+  --fs-tiny: 12px;    --lh-tiny: 16px;
+  --fs-small: 13px;   --lh-small: 16px;
+  --fs-body: 14px;    --lh-body: 24px;
+  --fs-title: 16px;   --lh-title: 24px;
+  --fs-heading: 20px; --lh-heading: 24px;
+  --fs-page: 20px;    --lh-page: 24px;
+
+  --sp-1-5: 0.5rem;
+  --sp-2-5: 0.5rem;
+  --sp-3: 0.5rem;
+  --sp-3-5: 1rem;
+  --sp-5: 1rem;
+}
+
+html.dark[data-display="brume"] {
+  --primary-hue: 172 59% 30%;
+  --secondary-hue: 172 59% 30%;
+
+  --ink: 160 16% 93%;
+  --muted: 162 8% 67%;
+  --faint: 162 7% 61%;
+  --ghost: 165 7% 45%;
+  --line: 165 12% 26%;
+  --canvas: 165 16% 9%;
+  --surface: 168 16% 13%;
+  --subtle: 170 14% 17%;
+  --neutral-soft: 170 13% 21%;
+
+  --rail: 168 12% 24%;
+  --header: 169 15% 14%;
+  --edge: 166 13% 19%;
+
+  --success-soft: 170 35% 18%;
+  --warning-soft: 33 39% 18%;
+}
+
+/* Le profil d'affichage n'est connu qu'au montage de React : la page attend
+   ce moment pour apparaître, sinon l'affichage classique clignoterait. */
+html[data-display]:not([data-display-ready]) body {
+  visibility: hidden;
+}
+
+/* Arrondis de Brume. Ceux de l'affichage classique restent dans
+   `tailwind.config.js` : on peut les régler sans toucher à celui-ci. */
+html[data-display="brume"] .rounded-card:not(.rounded-none),
+html[data-display="brume"] .rounded-control {
+  border-radius: 8px;
+}
+
+html[data-display="brume"] .rounded-chip {
+  border-radius: 4px;
+}
+
+html[data-display="brume"] body {
+  font-family: var(--font-figtree, "Figtree"), var(--font-open-sans, "Open Sans"),
+    ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Fond du cadre : dégradé simple, aucun flou à calculer. */
+.brume-backdrop {
+  background: linear-gradient(
+    118deg,
+    hsl(158 9% 83%) 0%,
+    hsl(156 10% 90%) 28%,
+    hsl(160 9% 79%) 46%,
+    hsl(156 11% 91%) 70%,
+    hsl(160 10% 84%) 100%
+  );
+}
+
+.dark .brume-backdrop {
+  background: linear-gradient(
+    118deg,
+    hsl(168 18% 7%) 0%,
+    hsl(168 17% 11%) 28%,
+    hsl(168 17% 6%) 46%,
+    hsl(168 16% 12%) 70%,
+    hsl(171 18% 8%) 100%
+  );
+}
+
+.brume-header {
+  box-shadow: 0 8px 24px -16px rgb(26 35 33 / 0.45);
+}
+
+/* Carte mise en avant : mêmes composants, jetons redéfinis sur la carte. */
+html[data-display="brume"] .brume-highlight {
+  --surface: var(--rail);
+  --line: var(--rail);
+  --ink: 0 0% 100%;
+  --muted: 160 11% 85%;
+  --faint: 160 11% 85%;
+  --warning: 33 80% 66%;
+}
+
+/* La tuile des livraisons suit la page au lieu d'occuper toute la hauteur. */
+html[data-display="brume"] .planned-tile {
+  position: static;
+  height: auto;
+  max-height: 640px;
+  box-shadow: none;
+}
+
+/* Hauteur prise par le cadre (en-tête, menu du bas, marges) autour d'un document
+   en plein écran ; 8rem dans l'affichage classique. */
+html[data-display="brume"] { --frame-height: 226px; }
+html[data-display="atelier"] { --frame-height: 184px; }
+@media (min-width: 768px) {
+  html[data-display="brume"] { --frame-height: 154px; }
+  html[data-display="atelier"] { --frame-height: 112px; }
+}
+
+/* Brume et Atelier : marges de la zone de contenu de 24 px dès 768 px. La barre
+   des totaux d'un devis les rattrape pour aller d'un bord à l'autre. */
+@media (min-width: 768px) {
+  html[data-display] .doc-totals-bar { margin-inline: -24px; }
+}
+@media (min-width: 1024px) {
+  html[data-display] .doc-totals-bar { margin-inline: -64px; }
+}
+
+/* ===== AFFICHAGE « ATELIER » =====
+   ---------------------------------------------------------------------------
+   Même principe que Brume : tout est limité à `data-display="atelier"`.
+   Bleu nuit et orange de GEA, cartes en verre posées sur une image (ou, à
+   défaut, un dégradé). L'orange est réservé à une seule tuile et aux
+   graphiques, jamais au texte.
+
+   Le verre n'utilise PAS `backdrop-filter` : il couperait les listes et les
+   fenêtres ouvertes depuis une carte. Chaque carte montre une copie déjà
+   floutée de l'image, alignée sur le fond par `background-attachment: fixed`.
+   Les voiles sont calculés par `lib/background.ts` d'après l'image.
+   --------------------------------------------------------------------------- */
+html[data-display="atelier"] {
+  --primary-hue: 205 69% 34%;    /* #1B6091 */
+  --secondary-hue: 205 69% 34%;
+  --accent-hue: 26 86% 32%;
+
+  --ink: 207 55% 14%;
+  --muted: 209 25% 24%;
+  --faint: 209 20% 28%;
+  --link: 205 80% 22%;
+  --ok: 155 80% 20%;
+  --warn: 38 88% 20%;
+  --ko: 4 66% 30%;
+  --ghost: 209 12% 66%;
+  --line: 208 20% 89%;
+  --canvas: 208 22% 92%;
+  --surface: 0 0% 100%;
+  --subtle: 208 25% 96%;
+  --neutral-soft: 208 20% 92%;
+
+  --rail: 207 55% 16%;
+  --rail-ink: 205 30% 90%;
+  --chart: 26 86% 55%;
+  --chart-out: 207 45% 24%;
+
+  --default-image:
+    radial-gradient(60% 70% at 12% 8%, hsl(200 85% 80%), transparent),
+    radial-gradient(50% 60% at 92% 18%, hsl(28 95% 84%), transparent),
+    radial-gradient(70% 70% at 70% 100%, hsl(212 75% 84%), transparent),
+    linear-gradient(hsl(205 45% 90%), hsl(205 45% 90%));
+  --page-image: var(--default-image);
+  --card-image: var(--default-image);
+  --page-veil: var(--veil-light, 0);
+  --card-tint: var(--tint-light, 0.55);
+  --glass-edge: 0 0% 100% / 0.7;
+  --glass-shadow: 207 55% 14% / 0.12;
+
+  --fs-micro: 12px;   --lh-micro: 16px;
+  --fs-tiny: 12px;    --lh-tiny: 16px;
+  --fs-small: 13px;   --lh-small: 16px;
+  --fs-body: 14px;    --lh-body: 24px;
+  --fs-title: 16px;   --lh-title: 24px;
+  --fs-heading: 24px; --lh-heading: 32px;
+  --fs-page: 32px;    --lh-page: 40px;
+
+  --sp-1-5: 0.5rem;
+  --sp-2-5: 0.5rem;
+  --sp-3: 0.5rem;
+  --sp-3-5: 1rem;
+  --sp-5: 1rem;
+}
+
+html.dark[data-display="atelier"] {
+  --primary-hue: 205 60% 40%;
+  --secondary-hue: 205 60% 40%;
+
+  --ink: 205 25% 94%;
+  --muted: 207 18% 84%;
+  --faint: 207 15% 78%;
+  --link: 205 60% 80%;
+  --ok: 155 55% 72%;
+  --warn: 45 96% 68%;
+  --ko: 6 80% 85%;
+  --ghost: 207 12% 46%;
+  --line: 209 22% 24%;
+  --canvas: 210 38% 8%;
+  --surface: 209 32% 13%;
+  --subtle: 209 28% 17%;
+  --neutral-soft: 209 25% 21%;
+
+  --rail: 205 50% 32%;
+  --chart-out: 205 30% 62%;
+
+  --default-image:
+    radial-gradient(60% 70% at 12% 8%, hsl(205 75% 22%), transparent),
+    radial-gradient(50% 60% at 92% 18%, hsl(22 60% 20%), transparent),
+    radial-gradient(70% 70% at 70% 100%, hsl(215 60% 20%), transparent),
+    linear-gradient(hsl(210 45% 9%), hsl(210 45% 9%));
+  --page-veil: var(--veil-dark, 0);
+  --card-tint: var(--tint-dark, 0.55);
+  --glass-edge: 205 60% 90% / 0.16;
+  --glass-shadow: 210 60% 3% / 0.4;
+}
+
+html[data-display="atelier"] body {
+  font-family: var(--font-figtree, "Figtree"), var(--font-open-sans, "Open Sans"),
+    ui-sans-serif, system-ui, sans-serif;
+}
+
+html[data-display="atelier"] .rounded-card:not(.rounded-none) {
+  border-radius: 16px;
+}
+
+html[data-display="atelier"] .rounded-control {
+  border-radius: 8px;
+}
+
+html[data-display="atelier"] .rounded-chip {
+  border-radius: 4px;
+}
+
+/* Les boutons posés dans une pastille en suivent la forme. */
+html[data-display="atelier"] .atelier-group .rounded-control {
+  border-radius: 9999px;
+}
+
+/* Fond de page : l'image, sous son voile. */
+.atelier-backdrop {
+  background:
+    linear-gradient(hsl(var(--canvas) / var(--page-veil)), hsl(var(--canvas) / var(--page-veil))),
+    var(--page-image) center / cover fixed;
+}
+
+/* Verre : cartes, menus, fenêtres et pastilles de l'en-tête. */
+html[data-display="atelier"] .rounded-card.bg-surface,
+html[data-display="atelier"] .atelier-group {
+  background:
+    linear-gradient(hsl(var(--surface) / var(--card-tint)), hsl(var(--surface) / var(--card-tint))),
+    var(--card-image) center / cover fixed;
+  box-shadow:
+    inset 0 1px 0 hsl(var(--glass-edge)),
+    0 8px 32px -8px hsl(var(--glass-shadow));
+}
+
+/* Arête claire du verre. Les bordures colorées (alertes) restent. */
+html[data-display="atelier"] .rounded-card.border-line,
+html[data-display="atelier"] .planned-tile {
+  border-color: hsl(var(--glass-edge));
+}
+
+html[data-display="atelier"] .rounded-card .rounded-control.bg-subtle:not(.atelier-highlight) {
+  background-color: hsl(var(--subtle) / 0.5);
+}
+
+/* Teintes de texte plus soutenues : le fond n'est plus uni. */
+html[data-display="atelier"] .text-primary { color: hsl(var(--link)); }
+html[data-display="atelier"] .text-success { color: hsl(var(--ok)); }
+html[data-display="atelier"] .text-warning { color: hsl(var(--warn)); }
+html[data-display="atelier"] .text-danger { color: hsl(var(--ko)); }
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  html[data-display="atelier"] {
+    --page-veil: 1;
+    --card-tint: 1;
+  }
+}
+
+html[data-display="atelier"] .planned-tile {
+  max-height: 480px;
+  padding: 24px;
+}
+
+html[data-display="atelier"] .atelier-highlight {
+  --subtle: 26 86% 60%;
+  --ink: 207 67% 12%;
+  --muted: 207 67% 14%;
+}
