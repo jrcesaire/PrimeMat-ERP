@@ -5,12 +5,14 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, MessageSquarePlus } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, MessageSquarePlus, ShieldAlert } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Notice } from "@/components/ui/notice";
 import { Textarea } from "@/components/ui/textarea";
+import { useCurrentUser } from "@/hooks/useAuth";
 import { useAddHistoryNote, useDocumentHistory } from "@/hooks/useDocumentHistory";
 import {
   authorInitial,
@@ -186,6 +188,7 @@ function SavedHistory({ kind, id, version = 0, className }: PanelProps & { id: n
     kind, id, limit, version,
   );
   const addNote = useAddHistoryNote(kind, id);
+  const { data: user } = useCurrentUser();
 
   const save = () =>
     addNote.mutate(text.trim(), {
@@ -204,16 +207,27 @@ function SavedHistory({ kind, id, version = 0, className }: PanelProps & { id: n
       <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
         <h2 className="text-title font-semibold text-ink">Historique</h2>
         {!writing && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="gap-1.5"
-            onClick={() => setWriting(true)}
-          >
-            <MessageSquarePlus className="h-4 w-4" />
-            Ajouter une note
-          </Button>
+          <div className="flex flex-wrap justify-end gap-2">
+            {user?.is_superuser && (
+              <Link
+                href={`/dashboard/settings/corrections?type=${kind}&id=${id}`}
+                className={buttonVariants({ variant: "outline", size: "sm", className: "gap-1.5" })}
+              >
+                <ShieldAlert className="h-4 w-4" />
+                Corriger
+              </Link>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={() => setWriting(true)}
+            >
+              <MessageSquarePlus className="h-4 w-4" />
+              Ajouter une note
+            </Button>
+          </div>
         )}
       </div>
 

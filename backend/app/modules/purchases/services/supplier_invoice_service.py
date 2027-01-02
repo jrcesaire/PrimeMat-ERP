@@ -332,7 +332,13 @@ class SupplierInvoiceService:
                     "avant comptabilisation."
                 )
 
-        invoice.status = SupplierInvoiceStatus.POSTED.value
+        # Facture rouverte par le superadministrateur : ses règlements comptent encore.
+        paid = float(invoice.paid_amount or 0)
+        invoice.status = (
+            SupplierInvoiceStatus.PAID.value
+            if paid > 0 and paid >= float(invoice.amount_total or 0) - 1e-9
+            else SupplierInvoiceStatus.POSTED.value
+        )
         invoice.posted_at = datetime.utcnow()
         await self.session.flush()
 

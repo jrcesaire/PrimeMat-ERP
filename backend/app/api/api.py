@@ -11,6 +11,7 @@ import logging
 from fastapi import APIRouter
 
 from app.core.api import router as core_router
+from app.core.api.corrections import router as corrections_router
 from app.core.api.webhooks import router as webhooks_router
 
 logger = logging.getLogger(__name__)
@@ -19,6 +20,9 @@ api_router = APIRouter()
 
 # Core — toujours disponible
 api_router.include_router(core_router, prefix="/core")
+
+# Corrections du superadministrateur — tous modules
+api_router.include_router(corrections_router, prefix="/core/corrections", tags=["corrections"])
 
 # Webhooks externes (Meta) — publics, protégés par signature
 api_router.include_router(webhooks_router, prefix="/webhooks", tags=["webhooks"])

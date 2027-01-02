@@ -913,7 +913,14 @@ class InvoiceService:
             )
         try:
             await self._assert_within_order(invoice)
-            invoice.status = InvoiceStatus.POSTED.value
+            # Facture rouverte par le superadministrateur : ses paiements comptent encore.
+            paid = float(invoice.paid_amount or 0)
+            invoice.status = (
+                InvoiceStatus.POSTED.value if paid <= AMOUNT_EPSILON
+                else InvoiceStatus.PARTIALLY_PAID.value
+                if paid < float(invoice.amount_total or 0) - AMOUNT_EPSILON
+                else InvoiceStatus.PAID.value
+            )
             await self.session.flush()
             from app.modules.accounting.services.posting_service import PostingService
 

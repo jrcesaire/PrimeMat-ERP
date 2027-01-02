@@ -24,6 +24,7 @@ import {
   Plug,
   Receipt,
   Settings as SettingsIcon,
+  ShieldAlert,
   Sparkles,
   Store,
   Users,
@@ -113,6 +114,14 @@ export const SETTINGS_APP_GROUP: SettingsGroup = {
       href: "/dashboard/settings/categories",
       icon: FolderTree,
       permissions: ["category:view"],
+    },
+    {
+      key: "corrections",
+      label: "Corrections",
+      description: "Supprimer, rouvrir ou modifier n'importe quelle pièce",
+      href: "/dashboard/settings/corrections",
+      icon: ShieldAlert,
+      superuserOnly: true,
     },
     {
       key: "modules",
