@@ -5,7 +5,8 @@ Deux jeux de tables dans un même schéma, car le poste relais est le même ERP 
 - côté **serveur** : ``relays`` (postes déclarés) et ``relay_conflicts``
   (saisies du relais écartées au profit du serveur) ;
 - côté **relais** : ``relay_links`` (serveur de rattachement, une seule ligne),
-  ``relay_rows`` (ce qui a été reçu), ``relay_outbox`` (ce qui reste à envoyer)
+  ``relay_rows`` (ce qui a été reçu), ``relay_outbox`` (ce qui reste à envoyer),
+  ``relay_counters`` (identifiants déjà donnés)
   et ``relay_balances`` (ce que les clients doivent dans les autres succursales).
 """
 from __future__ import annotations
@@ -102,6 +103,17 @@ class RelayBalance(Base):
     #: Fiche commune du client.
     partner_id: Mapped[int] = MappedColumn(Integer, primary_key=True, autoincrement=False)
     amount: Mapped[float] = MappedColumn(Numeric(14, 2), nullable=False)
+
+
+class RelayCounter(Base):
+    """Côté relais : identifiants déjà réservés dans la plage du poste.
+
+    Celui d'une pièce supprimée ne doit jamais resservir, même après un
+    redémarrage : le serveur prendrait la nouvelle pièce pour l'ancienne.
+    """
+
+    table_name: Mapped[str] = MappedColumn(String(60), primary_key=True)
+    reserved: Mapped[int] = MappedColumn(Integer, nullable=False)
 
 
 class RelayOutbox(Base):

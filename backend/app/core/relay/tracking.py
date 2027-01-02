@@ -9,10 +9,10 @@ from typing import Any
 from weakref import WeakKeyDictionary
 
 from sqlalchemy import delete, event, func, insert, select, update
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from sqlalchemy.orm import Mapper
 
-from app.core.models.relay import RelayOutbox, RelayRow
+from app.core.models.relay import RelayCounter, RelayOutbox, RelayRow
 from app.core.relay import state
 
 _FLAG = "relay_outbox_changed"
@@ -46,6 +46,40 @@ _HISTORY = {"quote": "quotes", "sales_order": "sales_orders", "delivery": "deliv
 
 #: Derniers identifiants donnés, par base : le poste n'a qu'un seul processus.
 _last: WeakKeyDictionary[Any, dict[str, int]] = WeakKeyDictionary()
+#: Identifiants réservés d'avance à chaque démarrage, puis au fil des ventes.
+_AHEAD = 1000
+_ready_for: state.Link | None = None
+
+
+async def reserve_ids(engine: AsyncEngine) -> None:
+    """Note en base un plafond d'identifiants que les suivants dépasseront.
+
+    Au démarrage, la numérotation reprend à ce plafond : les pièces supprimées
+    avant l'arrêt ne laissent pas leur identifiant à une autre.
+    """
+    global _ready_for
+    if state.link is None:
+        return
+    counters = RelayCounter.__table__
+    start = state.link.slot * state.SLOT_SIZE
+    last = _last.setdefault(engine.sync_engine, {})
+    first = _ready_for is not state.link
+    async with engine.connect() as conn:
+        kept = dict((await conn.execute(
+            select(counters.c.table_name, counters.c.reserved)
+            .where(counters.c.reserved.between(start, start + state.SLOT_SIZE - 1))
+        )).tuples().all())
+    if first:
+        for name in _OWN:
+            last[name] = max(last.get(name, start), kept.get(name, start))
+    low = [name for name in _OWN if last[name] + _AHEAD // 2 > kept.get(name, 0)]
+    if low:
+        async with engine.begin() as conn:
+            await conn.execute(delete(counters).where(counters.c.table_name.in_(low)))
+            await conn.execute(insert(counters), [
+                {"table_name": name, "reserved": last[name] + _AHEAD} for name in low
+            ])
+    _ready_for = state.link
 
 
 @event.listens_for(Mapper, "before_insert")

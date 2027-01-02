@@ -53,4 +53,9 @@ pas sur un relais : leur mot de passe n'y est pas copié.
 - Une fiche refusée reste sur le poste, avec le motif, dans le menu d'état.
 - Versions différentes : l'échange s'arrête et le poste demande sa mise à jour.
   Mettre à jour le serveur, puis les postes.
+- Une vente annulée sur le serveur mais déjà livrée par le poste est rétablie, avec
+  un avis.
+- Ne pas remettre en service une ancienne copie de la base d'un poste : ses numéros
+  internes resserviraient. Installer plutôt une base vide et rattacher un nouveau
+  poste.
 - Poste perdu ou volé : le révoquer. Il ne peut plus rien recevoir ni envoyer.

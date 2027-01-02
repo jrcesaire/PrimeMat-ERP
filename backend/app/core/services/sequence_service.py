@@ -26,6 +26,7 @@ import logging
 from datetime import date
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.models.company import Agency, Company
@@ -372,8 +373,14 @@ class SequenceService:
                 reset=(template.reset if template else "never") or "never",
                 is_active=True,
             )
-            self.session.add(seq)
-            await self.session.flush()
+            try:
+                async with self.session.begin_nested():
+                    self.session.add(seq)
+            except IntegrityError:
+                # Deux premières pièces au même instant : l'autre a créé le compteur.
+                seq = await self._find(model, company_id, for_update=True)
+                if seq is None:
+                    raise
         elif prefix and not seq.prefix:
             seq.prefix = prefix
         return seq

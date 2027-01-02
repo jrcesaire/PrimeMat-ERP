@@ -144,7 +144,8 @@ def main(server: Erp, relay: Erp) -> None:
     hq.move("inbound", store, cement, 1000, unit_cost=4000)
     hq.move("inbound", store, sheet, 500)
     hq.move("inbound", store, brick, 30)
-    awa, ben, cas, dia, eli = (client(name) for name in ("Awa", "Ben", "Cas", "Dia", "Eli"))
+    awa, ben, cas, dia, eli, fia = (
+        client(name) for name in ("Awa", "Ben", "Cas", "Dia", "Eli", "Fia"))
     # Dia doit déjà 177 000 FCFA dans l'autre succursale.
     server.login(ADMIN, away)
     debt = hq.sell(dia, cement, 30)
@@ -251,6 +252,7 @@ def main(server: Erp, relay: Erp) -> None:
     both = shop.sell(eli, cement, 3)
     replaced = shop.sell(eli, cement, 4)
     kept = shop.sell(eli, cement, 6)
+    left, stayed = shop.sell(fia, cement, 5), shop.sell(fia, cement, 1)
     online()
 
     def elsewhere() -> None:
@@ -259,6 +261,8 @@ def main(server: Erp, relay: Erp) -> None:
         hq.deliver(both["id"], credit_override=True)
         hq.note(replaced["id"])
         server.call("POST", "/invoicing/invoices/from-order", json={"order_id": kept["id"]})
+        for item in (left, stayed):
+            server.call("POST", f"/sales/quotes/{item['quote_id']}/cancel")
         hq.move("outbound", store, brick, 22)
 
     cut(elsewhere)
@@ -268,7 +272,9 @@ def main(server: Erp, relay: Erp) -> None:
     shop.deliver(both["id"], credit_override=True)
     paper = shop.deliver(replaced["id"], credit_override=True)
     relay.call("POST", f"/sales/quotes/{kept['quote_id']}/cancel")
-    last = shop.sell(ben, brick, 20)
+    shop.deliver(left["id"], credit_override=True)
+    idle = shop.note(stayed["id"])
+    last = shop.sell(cas, brick, 20)
     shop.deliver(last["id"], credit_override=True)
     online()
     conflicts(
@@ -276,6 +282,8 @@ def main(server: Erp, relay: Erp) -> None:
         "quotes",                             # devis modifié là-bas, confirmé ici
         "delivery_notes", "stock_movements",  # vente livrée des deux côtés
         "quotes", "sales_orders",             # annulée ici, facturée là-bas
+        "sales_orders",                       # annulée là-bas, livrée ici
+        "sales_orders", "delivery_notes",     # annulée là-bas, bon préparé ici
         "stock_levels",                       # briques vendues deux fois
     )
     orders = server.sql("select id from sales_orders where quote_id = ?", twice["id"])
@@ -292,11 +300,25 @@ def main(server: Erp, relay: Erp) -> None:
                       replaced["id"])[1] == (paper["reference"], "delivered")
     assert server.sql("select status from sales_orders where id = ?", kept["id"]) == [("confirmed",)]
     assert hq.stock(brick, store)[0] == -12
-    # Ciment : 2 (twice) + 3 (both, une seule fois) + 4 (replaced).
-    assert hq.stock(cement, store)[0] == 850 - 9
+    assert server.sql("select status from sales_orders where id = ?", left["id"]) == [("confirmed",)]
+    assert not server.sql("select 1 from sales_orders where id = ?", stayed["id"])
+    assert not relay.sql("select 1 from delivery_notes where id = ?", idle["id"])
+    # Ciment : 2 (twice) + 3 (both, une seule fois) + 4 (replaced) + 5 (left).
+    assert hq.stock(cement, store)[0] == 850 - 14
+
+    # --- Une pièce supprimée ne prête pas son identifiant, même après un arrêt --- #
+    cut()
+    first = shop.sell(fia, nail, 1)
+    relay.call("POST", f"/sales/quotes/{first['quote_id']}/cancel")
+    relay.stop()
+    relay.start()
+    relay.login(SELLER)
+    assert shop.sell(fia, nail, 1)["id"] > first["id"]
+    online()
+    conflicts()
 
     # --- Poste toujours utilisable ensuite --------------------------------------- #
-    shop.deliver(shop.sell(ben, nail, 1)["id"], credit_override=True)
+    shop.deliver(shop.sell(fia, nail, 1)["id"], credit_override=True)
     online()
     conflicts()
     clean_logs()

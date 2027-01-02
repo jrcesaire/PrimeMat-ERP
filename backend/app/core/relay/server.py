@@ -129,14 +129,20 @@ class Deposit:
                     result = await self._one(
                         name, doc, item.get("base") or None, item.get("sent") or None
                     )
+                # Pièce par pièce : garder les verrous de tout un lot bloquerait
+                # les ventes en cours sur les mêmes articles.
+                await self.session.commit()
             except OperationalError:
-                raise  # base occupée ou coupée : tout le lot sera renvoyé
+                raise  # base occupée ou coupée : le lot sera renvoyé
             except Rejected as exc:
                 result = {"status": "rejected", "message": str(exc)}
-            except IntegrityError:
+            except IntegrityError as exc:
+                logger.warning("Dépôt refusé : %s %s", name, doc.get("id"), exc_info=exc)
+                taken = any(word in str(exc.orig) for word in ("reference", "code"))
                 result = {
                     "status": "rejected",
-                    "message": "Le serveur possède déjà une fiche avec ce numéro.",
+                    "message": "Le serveur possède déjà une fiche avec ce numéro."
+                    if taken else "Le serveur n'a pas pu enregistrer cette fiche.",
                 }
             except (SQLAlchemyError, LookupError, TypeError, ValueError, AttributeError):
                 logger.exception("Dépôt illisible du relais %s", self.relay.id)
@@ -145,7 +151,6 @@ class Deposit:
                 # La suite du lot peut citer cette fiche, ou ne plus la trouver.
                 self._forget(name)
             results.append({"table": name, "id": sent_id, **result})
-        await self.session.commit()
         return results
 
     async def _scope(self) -> spec.Scope:
@@ -203,11 +208,10 @@ class Deposit:
         if current is None:
             if await conn.scalar(select(source.c.id).where(source.c.id == row_id)):
                 raise Rejected("Cette fiche appartient à un autre établissement.")
-            if base is not None:
-                await self._conflict(name, doc, "La fiche a été supprimée sur le serveur.")
-                return {"status": "conflict"}
             try:
-                await self._create(name, doc, scope)
+                if name == "sales_orders":
+                    await self._only_order(doc)
+                await self._recreate(name, doc, base, scope)
             except Overruled as exc:
                 if exc.moved_to:
                     self.redirects[name][row_id] = doc["id"] = exc.moved_to
@@ -247,6 +251,21 @@ class Deposit:
         return None
 
     # -------------------------------------------------------------- #
+    def _is_ours(self, row_id: int) -> bool:
+        """Identifiant donné par ce poste."""
+        start = self.relay.slot * SLOT_SIZE
+        return start <= row_id < start + SLOT_SIZE
+
+    async def _logged(self, name: str, row_id: Any) -> bool:
+        """Cette fiche du poste a-t-elle déjà été mise de côté ?"""
+        conflict = spec.table("relay_conflicts")
+        return bool(await (await self.session.connection()).scalar(
+            select(conflict.c.id).where(
+                conflict.c.table_name == name, conflict.c.record_id == row_id,
+                conflict.c.relay_id == self.relay.id,
+            ).limit(1)
+        ))
+
     async def _conflict(self, name: str, doc: dict[str, Any], reason: str) -> None:
         title = next(
             (doc[key] for key in ("reference", "name", "notes") if doc.get(key)), doc["id"]
@@ -255,7 +274,7 @@ class Deposit:
         # Un envoi répété, après une réponse perdue, ne redonne pas le même avis.
         known = await self.session.execute(select(RelayConflict.payload).where(
             RelayConflict.relay_id == self.relay.id, RelayConflict.table_name == name,
-            RelayConflict.record_id == doc["id"], RelayConflict.reason == reason,
+            RelayConflict.record_id == doc["id"],
         ))
         if doc in known.scalars().all():
             return
@@ -295,13 +314,34 @@ class Deposit:
             out["agency_id"] = partner_agency if name == "partners" else self.relay.agency_id
         return out
 
-    async def _create(self, name: str, doc: dict[str, Any], scope: spec.Scope) -> None:
-        start = self.relay.slot * SLOT_SIZE
-        if not start <= doc["id"] < start + SLOT_SIZE:
+    async def _recreate(
+        self, name: str, doc: dict[str, Any], base: str | None, scope: spec.Scope
+    ) -> None:
+        """Ajoute une fiche absente du serveur, sauf s'il l'avait supprimée.
+
+        Une commande dont la marchandise est partie est rétablie malgré tout.
+        """
+        if base is not None or await self._logged(name, doc["id"]):
+            shipped = name == "sales_orders" and any(
+                float(line.get("quantity_delivered") or 0) > 0
+                for line in (doc.get("_children") or {}).get("sales_order_lines", [])
+            )
+            if not shipped:
+                raise Overruled("La fiche a été supprimée sur le serveur.")
+            await self._conflict(name, doc, (
+                "Annulée sur le serveur, mais la marchandise est partie du poste : "
+                "la commande a été rétablie."
+            ))
+        elif not self._is_ours(doc["id"]):
             raise Rejected("Identifiant hors de la plage de ce poste relais.")
-        if name == "sales_orders":
-            await self._only_order(doc)
+        await self._create(name, doc, scope)
+
+    async def _create(self, name: str, doc: dict[str, Any], scope: spec.Scope) -> None:
         if name == "delivery_notes":
+            if doc.get("order_id") and doc["order_id"] not in await scope.keys("sales_orders") and (
+                doc.get("_order_known") or await self._logged("sales_orders", doc["order_id"])
+            ):
+                raise Overruled("La commande de ce bon a été annulée sur le serveur.")
             await self._only_note(doc)
         values = await self._checked(name, doc, scope)
         for field in spec.ACCOUNTS:
@@ -311,6 +351,11 @@ class Deposit:
         conn = await self.session.connection()
         await conn.execute(insert(spec.table(name)).values(**values))
         if name == "sales_orders":
+            # Une commande supprimée laisse ses réservations, déjà libérées.
+            booked = spec.table("stock_reservations")
+            await conn.execute(delete(booked).where(
+                booked.c.order_id == doc["id"], booked.c.status != "active"
+            ))
             await self._book(doc, None, scope)
         await self._insert_children(doc, doc["id"], spec.ROOTS[name], scope)
         if name == "delivery_notes" and doc["status"] in _GONE:
@@ -400,8 +445,8 @@ class Deposit:
 
     def _line_id(self, child: spec.Child, row: dict[str, Any]) -> dict[str, int]:
         """Identifiant donné par le poste à une ligne citée ailleurs."""
-        start, given = self.relay.slot * SLOT_SIZE, row.get("id")
-        if child.fixed and isinstance(given, int) and start <= given < start + SLOT_SIZE:
+        given = row.get("id")
+        if child.fixed and isinstance(given, int) and self._is_ours(given):
             return {"id": given}
         return {}
 
@@ -594,14 +639,19 @@ class Deposit:
     ) -> None:
         """Reporte sur les niveaux ce que la commande réserve en plus ou en moins."""
         from app.modules.stock.models.inventory import StockLevel
+        from app.modules.stock.services.stock_service import StockService
 
         def active(row: dict[str, Any]) -> float:
             return float(row["quantity"]) if row["status"] == "active" else 0.0
 
+        rows = (doc.get("_children") or {}).get("stock_reservations", [])
+        await StockService(self.session).lock_products(
+            row["_level"][1] for row in rows if row.get("_level")
+        )
         deltas: dict[int, float] = {}
         for row in ((current or {}).get("_children") or {}).get("stock_reservations", []):
             deltas[row["level_id"]] = deltas.get(row["level_id"], 0.0) - active(row)
-        for row in (doc.get("_children") or {}).get("stock_reservations", []):
+        for row in rows:
             place = row.get("_level")
             if not place:
                 raise Rejected("Une réservation de stock est illisible.")
@@ -658,6 +708,7 @@ class Deposit:
             .where(notes.c.order_id == order.id, notes.c.status.in_(_GONE))
             .group_by(lines.c.order_line_id)
         )).tuples().all())
+        await StockService(self.session).lock_products(line.product_id for line in order.lines)
         for line in order.lines:
             known = float(line.quantity_delivered or 0)
             total = min(float(gone.get(line.id) or 0), float(line.quantity_ordered or 0))
@@ -679,8 +730,7 @@ class Deposit:
             moves.c.agency_id == self.relay.agency_id,
         )):
             return {"status": "ok"}  # la réponse précédente s'était perdue
-        start = self.relay.slot * SLOT_SIZE
-        if not start <= doc["id"] < start + SLOT_SIZE:
+        if not self._is_ours(doc["id"]):
             raise Rejected("Identifiant hors de la plage de ce poste relais.")
         kind, quantity = doc.get("movement_type"), float(doc["quantity"])
         if not 0 <= quantity < 1e11 or kind not in {*_SIGNS, "adjustment"}:
@@ -696,6 +746,10 @@ class Deposit:
                 return {"status": "conflict"}
         values = await self._checked("stock_movements", doc, scope)
         values |= self._owned("stock_movements")
+        if kind == "transfer":
+            from app.modules.stock.services.stock_service import StockService
+
+            await StockService(self.session).lock_products([doc["product_id"]])
         level = await self._level(doc["warehouse_id"], doc["product_id"], scope)
         if kind == "adjustment":
             # L'écart constaté, pas le nombre : d'autres ventes ont pu passer.
@@ -724,12 +778,7 @@ class Deposit:
             notes.c.agency_id == self.relay.agency_id,
         ))).first()
         if note is None:
-            conflict = spec.table("relay_conflicts")
-            if await conn.scalar(select(conflict.c.id).where(
-                conflict.c.table_name == "delivery_notes",
-                conflict.c.record_id == doc.get("reference_id"),
-                conflict.c.relay_id == self.relay.id,
-            ).limit(1)):
+            if await self._logged("delivery_notes", doc.get("reference_id")):
                 return "Le bon de livraison du poste n'a pas été repris : stock non déduit."
             raise Rejected("Le serveur n'a pas encore reçu le bon de livraison.")
         start = self.relay.slot * SLOT_SIZE

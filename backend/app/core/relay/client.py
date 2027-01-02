@@ -8,6 +8,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from typing import Any
 from urllib.parse import quote, urlsplit
@@ -20,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from app.core import database
 from app.core.config import settings
 from app.core.models.relay import RelayLink, RelayOutbox, RelayRow
-from app.core.relay import files, spec, state
+from app.core.relay import files, spec, state, tracking
 from app.core.services.setting_service import clear_cache
 
 logger = logging.getLogger(__name__)
@@ -139,6 +141,7 @@ async def load_link() -> None:
     state.link = None if row is None else state.Link(
         **{key: row[key] for key in state.Link.__dataclass_fields__}
     )
+    await tracking.reserve_ids(database.engine)
 
 
 async def pair(server_url: str, code: str) -> None:
@@ -211,6 +214,11 @@ async def _payload(conn: AsyncConnection, entries: list[Any]) -> list[dict[str, 
             await _describe_variants(conn, doc, spec.LINES[entry.table_name])
         if entry.table_name == "sales_orders":
             await _describe_levels(conn, doc)
+        if entry.table_name == "delivery_notes" and doc.get("order_id"):
+            # Commande déjà connue du serveur : s'il ne l'a plus, il l'a annulée.
+            doc["_order_known"] = bool(await conn.scalar(select(_rows.c.base).where(
+                _rows.c.table_name == "sales_orders", _rows.c.row_key == str(doc["order_id"])
+            )))
         items.append({
             "version": entry.id, "table": entry.table_name, "doc": doc,
             "base": known.base if known else "", "sent": known.sent if known else "",
@@ -256,14 +264,17 @@ async def push(retry: bool = False) -> bool:
     ``retry`` : représente aussi les fiches que le serveur avait refusées.
     """
     order = {name: rank for rank, name in enumerate(spec.ROOTS)}
-    async with database.engine.connect() as conn:
-        stmt = select(_box).order_by(_box.c.id)
-        if not retry:
-            stmt = stmt.where(_box.c.error.is_(None))
-        entries = (await conn.execute(stmt)).all()
-    entries.sort(key=lambda entry: order[entry.table_name])
-    for batch in spec.chunks(entries, BATCH):
-        async with database.engine.begin() as conn:
+    done: set[int] = set()
+    while True:
+        # La boîte est relue à chaque lot, avec les fiches, d'un seul regard : une
+        # livraison enregistrée entre-temps partirait sinon avant sa commande.
+        async with _snapshot() as conn:
+            stmt = select(_box).order_by(_box.c.id)
+            if not retry:
+                stmt = stmt.where(_box.c.error.is_(None))
+            entries = [row for row in await conn.execute(stmt) if row.id not in done]
+            entries.sort(key=lambda entry: order[entry.table_name])
+            batch = entries[:BATCH]
             items = await _payload(conn, batch)
             for item in items:
                 if not item["doc"].get("_deleted"):
@@ -271,6 +282,9 @@ async def push(retry: bool = False) -> bool:
                         conn, item["table"], str(item["doc"]["id"]),
                         sent=spec.doc_base(item["doc"], item["table"]),
                     )
+        if not batch:
+            return bool(done)
+        done |= {entry.id for entry in batch}
         if not items:
             continue
         response = await call("POST", "/sync/push", json={
@@ -281,7 +295,27 @@ async def push(retry: bool = False) -> bool:
         async with database.engine.begin() as conn:
             for result in response.json()["results"]:
                 await _settle(conn, result, versions[result["table"], result["id"]])
-    return bool(entries)
+
+
+@asynccontextmanager
+async def _snapshot() -> AsyncIterator[AsyncConnection]:
+    """Transaction où toutes les lectures voient la base au même instant."""
+    async with database.engine.connect() as conn:
+        if conn.dialect.name == "postgresql":
+            await conn.execution_options(isolation_level="REPEATABLE READ")
+        async with conn.begin():
+            await _lock_sqlite(conn)
+            yield conn
+
+
+async def _lock_sqlite(conn: AsyncConnection) -> None:
+    """SQLite : prend le verrou d'écriture avant de lire.
+
+    Une lecture ne peut pas y devenir une écriture si une vente s'enregistre
+    entre-temps.
+    """
+    if conn.dialect.name == "sqlite":
+        await conn.execute(delete(_box).where(false()))
 
 
 async def _settle(conn: AsyncConnection, result: dict[str, Any], version: int) -> None:
@@ -366,9 +400,7 @@ async def _store(
 ) -> None:
     tables = [item.name for item in spec.ordered_tables() if item.name in changes]
     async with database.engine.begin() as conn:
-        # Sous SQLite, une lecture ne peut pas devenir une écriture si une vente
-        # s'enregistre entre-temps : le verrou d'écriture est pris d'abord.
-        await conn.execute(delete(_box).where(false()))
+        await _lock_sqlite(conn)
         if first:
             # Poste neuf : ne restent que les données de départ de l'ERP.
             for name in reversed(tables):
@@ -689,6 +721,7 @@ async def run_forever() -> None:
         pull_now, _pull_now = _pull_now, False
         _wakeup.clear()
         try:
+            await tracking.reserve_ids(database.engine)
             await run_once(pull_now)
         except (SQLAlchemyError, OSError, LookupError, TypeError, ValueError) as exc:
             logger.exception("Synchronisation interrompue")
