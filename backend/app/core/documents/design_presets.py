@@ -255,6 +255,8 @@ def _model_3(long_terms: bool) -> dict[str, Any]:
                     b.block("info", fields=["slogan"], size=13, bold=True, color=orange),
                     width=2,
                 ),
+                # Hauteur du bandeau : sans logo ni slogan, le client ne remonte pas dessus.
+                b.cell(b.block("space", height=112), width=0.05),
                 b.cell(
                     b.block("info", fields=["rccm", "ncc"], inline=True, size=11, bold=True),
                     b.block("text", text="Siège social : {adresse}", size=11, bold=True),

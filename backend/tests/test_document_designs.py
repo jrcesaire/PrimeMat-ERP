@@ -333,6 +333,28 @@ def test_le_filigrane_passe_sur_les_fonds_et_sous_les_textes(monkeypatch, tmp_pa
     document.close()
 
 
+def test_sans_logo_le_client_reste_sous_le_bandeau_du_modele_3() -> None:
+    import io
+
+    import pypdfium2
+    from playwright.async_api import Error
+
+    engine = DocumentEngine()
+    context = {
+        **sample_quote_context(SimpleNamespace(name="Sans logo")),
+        "doc_socle": "_model_base_modele_3.html",
+    }
+    try:
+        pdf = engine._render_with_chromium(engine.render_template(*engine.quote_source(context)))
+    except Error:
+        pytest.skip("Chromium absent")
+    page = pypdfium2.PdfDocument(io.BytesIO(pdf))[0]
+    content = page.get_textpage()
+    index, _ = content.search("Client d'exemple").get_next()
+    top = (page.get_height() - content.get_charbox(index)[3]) * 96 / 72
+    assert top > 188, "le client est imprimé sur le bandeau"
+
+
 @pytest.fixture
 def base(monkeypatch):
     """Base en mémoire : deux entreprises, l'API vue par l'une ou l'autre."""
