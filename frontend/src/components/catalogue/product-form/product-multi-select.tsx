@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Search, X } from "lucide-react";
 import { useProducts } from "@/hooks/useCatalogue";
+import { selectable } from "@/lib/archive";
 
 export interface SelectedProduct {
   id: number;
@@ -30,7 +31,7 @@ export function ProductMultiSelect({
   const { data: products = [] } = useProducts(query, 20);
   const selectedIds = new Set(value.map((item) => item.id));
 
-  const options = products
+  const options = selectable(products)
     .filter((product) => product.id !== excludeId && !selectedIds.has(product.id))
     .slice(0, 8);
 

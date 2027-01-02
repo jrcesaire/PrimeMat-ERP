@@ -30,6 +30,7 @@ import {
   type Expense,
   type ExpensePayload,
 } from "@/lib/expenses";
+import { selectable } from "@/lib/archive";
 
 const ACCEPTED = "application/pdf,image/jpeg,image/png,image/webp";
 
@@ -249,7 +250,7 @@ function OpenForm({ open, onOpenChange, routed, expense, onSaved }: ExpenseFormP
                 onChange={(event) => set({ supplierId: Number(event.target.value) || null })}
               >
                 <option value="">Aucun</option>
-                {suppliers.map((supplier) => (
+                {selectable(suppliers, draft.supplierId).map((supplier) => (
                   <option key={supplier.id} value={supplier.id}>{supplier.name}</option>
                 ))}
               </Select>

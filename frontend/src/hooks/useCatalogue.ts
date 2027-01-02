@@ -61,6 +61,7 @@ export function useProductsPage({
   page = 1,
   pageSize = 20,
   search,
+  archived = false,
   sort,
   order = "asc",
   enabled = true,
@@ -68,6 +69,7 @@ export function useProductsPage({
   page?: number;
   pageSize?: number;
   search?: string;
+  archived?: boolean;
   sort?: string | null;
   order?: "asc" | "desc";
   enabled?: boolean;
@@ -79,11 +81,13 @@ export function useProductsPage({
       page,
       pageSize,
       search ?? "",
+      archived,
       sort ?? "",
       order,
     ],
     queryFn: async (): Promise<{ items: Product[]; total: number }> => {
-      const params: Record<string, string | number> = {
+      const params: Record<string, string | number | boolean> = {
+        archived,
         skip: (page - 1) * pageSize,
         limit: pageSize,
       };
@@ -657,3 +661,16 @@ export function useProductSuppliers(productId: number | null) {
   );
 }
 
+
+/** Archive un produit, ou le remet dans les listes de choix. */
+export function useArchiveProduct() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, archived }: { id: number; archived: boolean }): Promise<void> => {
+      await apiClient.post(`/catalogue/products/${id}/${archived ? "archive" : "unarchive"}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [CATALOGUE_KEYS.products] });
+    },
+  });
+}

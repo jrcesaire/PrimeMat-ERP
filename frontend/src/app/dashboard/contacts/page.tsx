@@ -13,11 +13,12 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Mail, Pencil, Phone, Plus, Trash2, Undo2, Upload, Users } from "lucide-react";
+import { Archive, ArchiveRestore, Mail, Pencil, Phone, Plus, Trash2, Undo2, Upload, Users } from "lucide-react";
 import { PartnerFormScreen } from "@/components/crm/partner-form-screen";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { EntityTable, type EntityColumn } from "@/components/ui/entity-table";
+import { Switch } from "@/components/ui/switch";
 import { ViewSwitcher } from "@/components/ui/view-switcher";
 import { ImportScreen } from "@/components/shared/import-screen";
 import { ExportButton } from "@/components/shared/export-button";
@@ -27,6 +28,7 @@ import { useConfirm } from "@/components/ui/confirm";
 import { usePermission } from "@/hooks/useAuth";
 import {
   CRM_KEYS,
+  useArchivePartner,
   useDeletePartner,
   usePartner,
   usePartners,
@@ -34,7 +36,9 @@ import {
   useRestorePartnerOverride,
 } from "@/hooks/useCRM";
 import { canRestoreGroupVersion } from "@/lib/socle";
+import { useRecordRemoval } from "@/hooks/useRecordRemoval";
 import { useViewPreference } from "@/hooks/useViewPreference";
+import { isArchived } from "@/lib/archive";
 import { handleApiError } from "@/lib/api/client";
 import { NO_SORT, type SortState } from "@/lib/table";
 import type { Partner } from "@/lib/types";
@@ -125,7 +129,9 @@ export default function ContactsPage() {
   const roleParam = role === "all" ? undefined : role;
 
   // Cartes : liste complète (comportement historique, aucune régression)
-  const { data: partners = [], isLoading } = usePartners(roleParam);
+  const { data: allPartners = [], isLoading } = usePartners(roleParam);
+  const [showArchived, setShowArchived] = useState(false);
+  const partners = allPartners.filter((partner) => isArchived(partner) === showArchived);
 
   // Tableau : page serveur, tri et recherche délégués à l'API
   const { data: partnerPage, isLoading: isLoadingPage } = usePartnersPage({
@@ -133,6 +139,7 @@ export default function ContactsPage() {
     pageSize: PAGE_SIZE,
     role: roleParam,
     search: debouncedSearch,
+    archived: showArchived,
     sort: sort.key,
     order: sort.direction,
     enabled: view === "table",
@@ -149,7 +156,7 @@ export default function ContactsPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [sort.key, sort.direction, role]);
+  }, [sort.key, sort.direction, role, showArchived]);
 
   const rows = partnerPage?.items ?? [];
   const total = partnerPage?.total ?? 0;
@@ -157,11 +164,13 @@ export default function ContactsPage() {
 
   // Actions de liste (modifier / supprimer) — mêmes règles que le reste de l'app.
   const confirm = useConfirm();
+  const removal = useRecordRemoval();
   const can = usePermission();
   const canCreate = can("partner:create");
   const canEdit = can("partner:edit");
   const canDelete = can("partner:delete");
   const deletePartner = useDeletePartner();
+  const archivePartner = useArchivePartner();
   const restorePartner = useRestorePartnerOverride();
 
   /**
@@ -194,30 +203,13 @@ export default function ContactsPage() {
     }
   };
 
-  const handleDelete = async (partner: Partner) => {
-    const { confirmed } = await confirm({
-      title: `Supprimer « ${partner.name} » ?`,
-      description:
-        "La fiche contact sera définitivement supprimée. " +
-        "La suppression est refusée si des documents y sont rattachés.",
-      confirmLabel: "Supprimer",
-      cancelLabel: "Annuler",
-      tone: "danger",
+  const handleDelete = (partner: Partner) =>
+    removal.remove({
+      name: partner.name,
+      consequence: "La fiche et ses contacts seront définitivement supprimés.",
+      remove: () => deletePartner.mutateAsync(partner.id),
+      archive: () => archivePartner.mutateAsync({ id: partner.id, archived: true }),
     });
-    if (!confirmed) return;
-    try {
-      await deletePartner.mutateAsync(partner.id);
-    } catch (error: unknown) {
-      const { message } = handleApiError(error);
-      await confirm({
-        title: "Suppression impossible",
-        description: message,
-        confirmLabel: "Fermer",
-        hideCancelButton: true,
-        tone: "warning",
-      });
-    }
-  };
 
   /** Menu d'actions partagé par les cartes et le tableau. */
   const actionsFor = (partner: Partner): RowAction[] => [
@@ -237,11 +229,30 @@ export default function ContactsPage() {
       onSelect: () => void handleRestore(partner),
     },
     {
+      key: "archive",
+      label: "Archiver",
+      icon: <Archive className="h-4 w-4" />,
+      separatorBefore: true,
+      hidden: !canDelete || isArchived(partner),
+      onSelect: () =>
+        void removal.archive(partner.name, () =>
+          archivePartner.mutateAsync({ id: partner.id, archived: true }),
+        ),
+    },
+    {
+      key: "unarchive",
+      label: "Désarchiver",
+      icon: <ArchiveRestore className="h-4 w-4" />,
+      separatorBefore: true,
+      hidden: !canDelete || !isArchived(partner),
+      onSelect: () =>
+        void removal.restore(() => archivePartner.mutateAsync({ id: partner.id, archived: false })),
+    },
+    {
       key: "delete",
       label: "Supprimer",
       icon: <Trash2 className="h-4 w-4" />,
       danger: true,
-      separatorBefore: true,
       hidden: !canDelete,
       onSelect: () => void handleDelete(partner),
     },
@@ -301,6 +312,14 @@ export default function ContactsPage() {
           <p className="text-body text-muted">Clients, fournisseurs et autres tiers</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 text-small text-muted">
+            <Switch
+              checked={showArchived}
+              onCheckedChange={setShowArchived}
+              label="Afficher les fiches archivées"
+            />
+            Archivés
+          </label>
           <ViewSwitcher value={view} onChange={setView} />
           <ExportButton
             endpoint="/crm/partners/export"
@@ -394,6 +413,12 @@ export default function ContactsPage() {
             <div key={index} className="h-[176px] animate-pulse rounded-card bg-subtle" />
           ))}
         </div>
+      ) : partners.length === 0 && showArchived ? (
+        <EmptyState
+          icon={Archive}
+          title="Aucun contact archivé"
+          className="rounded-card border border-line bg-surface"
+        />
       ) : partners.length === 0 ? (
         <EmptyState
           icon={Users}

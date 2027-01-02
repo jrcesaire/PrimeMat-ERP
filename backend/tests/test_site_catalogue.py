@@ -14,6 +14,7 @@ from app.core import site_link
 from app.core.config import settings
 from app.core.models.company import Agency
 from app.core.services.copy_on_write import ensure_local_copy
+from app.core.services.record_lifecycle import RecordLifecycle
 from app.core.storage import storage
 from app.core.tenant import set_current_agency, set_current_company
 from app.modules.catalogue.models.product import Product, ProductCategory
@@ -25,6 +26,7 @@ from app.modules.catalogue.models.variant import (
 )
 from app.modules.catalogue.schemas import ProductUpdate
 from app.modules.catalogue.services.product_service import CatalogueService
+from app.modules.catalogue.services.site_catalogue_service import SiteCatalogueService
 from app.modules.sales.services.web_request_service import WebRequestService
 
 
@@ -172,7 +174,13 @@ def test_every_change_is_signalled_once_committed(monkeypatch):
             # Une vente ou un devis ne concerne pas le catalogue.
             await _received(c)
             assert not signals
-            await service.delete_product(c.product_id)
+            await RecordLifecycle(c.s, _User(c.company_id)).set_archived(
+                await c.s.get(Product, c.product_id), True
+            )
+            assert signals and not await SiteCatalogueService(c.s, c.company_id)._products()
+            signals.clear()
+            await c.s.delete(await c.s.get(Product, c.product_id))
+            await c.s.commit()
             assert signals
     _run(scenario())
 

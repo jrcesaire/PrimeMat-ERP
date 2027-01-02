@@ -7,7 +7,7 @@ import logging
 from typing import Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile, status
 from sqlalchemy import func, or_, select
 
 from app.api.deps import SessionDep
@@ -20,6 +20,13 @@ from app.core.services.copy_on_write import (
     local_override,
     overridden_socle_ids,
     restore_group_version,
+)
+from app.core.services.record_lifecycle import (
+    EVERYWHERE,
+    RecordInUse,
+    RecordLifecycle,
+    SharedRecordReadOnly,
+    http_detail,
 )
 from app.core.storage import storage
 from app.core.tenant import get_current_agency
@@ -83,6 +90,9 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
+#: ``Product.status`` d'un produit retiré des listes de choix.
+ARCHIVED = "archived"
+
 
 @router.get("/products", response_model=list[ProductRead])
 async def list_products(
@@ -92,17 +102,25 @@ async def list_products(
     limit: Limit = 100,
     search: str | None = None,
     category_id: int | None = None,
+    archived: bool | None = None,
     sort: Literal["name", "reference", "selling_price"] | None = None,
     order: Literal["asc", "desc"] = "asc",
     _: User = Depends(require_permission("product", "view")),
 ):
-    """Produits paginés (total dans ``X-Total-Count``), filtrables et triables."""
+    """Produits paginés (total dans ``X-Total-Count``), filtrables et triables.
+
+    ``archived`` absent : tous les produits, pour retrouver le nom d'un article
+    sur un ancien document. Les écrans de choix écartent les archivés.
+    """
     filters = []
     if search:
         like = f"%{search}%"
         filters.append(or_(Product.name.ilike(like), Product.reference.ilike(like)))
     if category_id is not None:
         filters.append(Product.category_id == category_id)
+    if archived is not None:
+        is_archived = Product.status == ARCHIVED
+        filters.append(is_archived if archived else ~is_archived)
     # T-6.5 : un produit retiré de l'établissement n'apparaît **nulle part**
     # (catalogue, grille du PoS, sélecteurs de devis/commande). Le filtre est un
     # NOT EXISTS explicite : pas de jointure imposée à toutes les requêtes.
@@ -180,6 +198,11 @@ async def lookup_product_by_code(
     if availability is not None:
         stmt = stmt.where(availability)
     product = (await session.execute(stmt.limit(1))).scalar_one_or_none()
+    if product is not None and product.status == ARCHIVED:
+        return {
+            "found": False, "code": clean, "disabled": True,
+            "message": "Produit archivé.",
+        }
     if product is not None:
         return {"found": True, "product": product}
 
@@ -420,33 +443,53 @@ async def update_product(
 async def delete_product(
     session: SessionDep,
     product_id: int,
-    _: User = Depends(require_permission("product", "delete")),
+    user: User = Depends(require_permission("product", "delete")),
 ):
-    service = CatalogueService(session)
+    """Supprime un produit qui n'a jamais servi (409 ``record_in_use`` sinon).
+
+    Le superadministrateur le supprime pour tous les établissements.
+    """
     product = await session.get(Product, product_id)
     if product is None:
         raise HTTPException(status_code=404, detail="Produit introuvable")
-    # Supprimer une ligne du socle depuis un site la retirerait à tous (D-06).
-    if get_current_agency() is not None and product.agency_id is None:
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "code": "socle_readonly",
-                "message": (
-                    "Ce produit appartient au socle partagé : personnalisez-le "
-                    "ou supprimez d'abord votre personnalisation."
-                ),
-            },
+    try:
+        deleted = await RecordLifecycle(session, user).delete(product)
+    except (RecordInUse, SharedRecordReadOnly) as exc:
+        raise HTTPException(status_code=409, detail=http_detail(exc)) from exc
+    for image_key in {row.image_key for row in deleted if row.image_key}:
+        # Une version locale partage la photo de la fiche du groupe.
+        still_used = await session.scalar(
+            select(func.count()).select_from(Product)
+            .where(Product.image_key == image_key)
+            .execution_options(**EVERYWHERE)
         )
-    image_key = product.image_key
-    if not await service.delete_product(product_id):
-        raise HTTPException(status_code=404, detail="Produit introuvable")
-    if image_key:
+        if still_used:
+            continue
         try:
             await storage.delete(image_key)
         except Exception:  # noqa: BLE001 — fichier déjà absent
             logger.warning("Image non supprimée du stockage : %s", image_key)
     return None
+
+
+@router.post("/products/{product_id}/archive", response_model=ProductRead)
+@router.post("/products/{product_id}/unarchive", response_model=ProductRead)
+async def archive_product(
+    session: SessionDep,
+    request: Request,
+    product_id: int,
+    user: User = Depends(require_permission("product", "delete")),
+):
+    """Retire un produit des listes de choix, ou l'y remet."""
+    product = await session.get(Product, product_id)
+    if product is None:
+        raise HTTPException(status_code=404, detail="Produit introuvable")
+    try:
+        return await RecordLifecycle(session, user).set_archived(
+            product, request.url.path.endswith("/archive")
+        )
+    except SharedRecordReadOnly as exc:
+        raise HTTPException(status_code=409, detail=http_detail(exc)) from exc
 
 
 # ------------------------------------------------------------------ #

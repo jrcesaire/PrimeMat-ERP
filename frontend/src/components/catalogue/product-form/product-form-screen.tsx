@@ -30,6 +30,7 @@ import {
 import { useSalespersons } from "@/hooks/useUsers";
 import { useSuppliers } from "@/hooks/useCRM";
 import { useWarehouses } from "@/hooks/useStock";
+import { isArchived } from "@/lib/archive";
 import { draftFromAttribute } from "@/lib/catalogue";
 import {
   buildProductPayload,
@@ -385,7 +386,11 @@ function ProductFormScreenInner() {
           <PurchasesTab
             values={values}
             update={update}
-            suppliers={suppliers}
+            suppliers={suppliers.filter(
+              (supplier) =>
+                !isArchived(supplier) ||
+                values.suppliers.some((line) => line.supplierId === supplier.id),
+            )}
             units={units}
             disabled={pending}
           />

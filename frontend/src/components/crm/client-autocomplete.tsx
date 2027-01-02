@@ -52,7 +52,7 @@ export function ClientAutocomplete({
   const loadProposals = useCallback(async () => {
     try {
       const res = await apiClient.get(
-        `/crm/partners?role=client&limit=${limit}`
+        `/crm/partners?role=client&archived=false&limit=${limit}`
       );
       setResults(res.data ?? []);
       setOpen(true);
@@ -68,7 +68,7 @@ export function ClientAutocomplete({
       if (cancelled) return;
       try {
         const res = await apiClient.get(
-          `/crm/partners?role=client&search=${encodeURIComponent(q)}&limit=${limit}`
+          `/crm/partners?role=client&archived=false&search=${encodeURIComponent(q)}&limit=${limit}`
         );
         if (cancelled) return;
         setResults(res.data ?? []);

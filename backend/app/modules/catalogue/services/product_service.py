@@ -691,14 +691,6 @@ class CatalogueService:
             else:
                 link.position = index
 
-    async def delete_product(self, product_id: int) -> bool:
-        product = await self.session.get(Product, product_id)
-        if product is None:
-            return False
-        await self.session.delete(product)
-        await self.session.commit()
-        return True
-
     # ------------------------------------------------------------------ #
     # Tôles BAC
     # ------------------------------------------------------------------ #

@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { formatCurrency } from "@/lib/utils";
 import type { Product } from "@/lib/types";
 import { QuickProductScreen } from "./quick-product-screen";
+import { selectable } from "@/lib/archive";
 
 interface Props {
   /** Identifiant du produit sélectionné (``null`` = aucune sélection). */
@@ -123,14 +124,14 @@ export function ProductPicker({
     if (!open) return;
     const q = query.trim();
     if (!q) {
-      setResults(products.slice(0, 8));
+      setResults(selectable(products).slice(0, 8));
       setHighlight(0);
       return;
     }
     const t = setTimeout(async () => {
       try {
         const res = await apiClient.get(
-          `/catalogue/products?search=${encodeURIComponent(q)}&limit=8`,
+          `/catalogue/products?search=${encodeURIComponent(q)}&archived=false&limit=8`,
         );
         setResults(res.data ?? []);
         setHighlight(0);

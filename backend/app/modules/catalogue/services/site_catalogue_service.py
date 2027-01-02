@@ -63,7 +63,8 @@ class SiteCatalogueService:
         active = {row.id for row in agencies}
         return {
             root: p for root, p in products.items()
-            if p.enable_sales and not (active and active <= disabled.get(root, set()))
+            if p.enable_sales and p.status != "archived"
+            and not (active and active <= disabled.get(root, set()))
         }
 
     async def export(self) -> dict[str, Any]:

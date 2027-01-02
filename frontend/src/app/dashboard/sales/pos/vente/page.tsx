@@ -59,6 +59,7 @@ import { attachHidScanner } from "@/lib/hid-scanner";
 import { setPosFocus } from "@/lib/pos-focus";
 import { addProductToCart, type PosCartLine, type PosCartProduct } from "@/lib/pos-cart";
 import { cn, formatCurrency, formatNumber } from "@/lib/utils";
+import { selectable } from "@/lib/archive";
 
 /** Ligne du ticket — voir `lib/pos-cart.ts` pour la règle d'ajout. */
 type PosLine = PosCartLine;
@@ -149,11 +150,12 @@ function PosPageInner() {
   const openSession =
     (sessionsPage?.items ?? []).find((session) => session.status === "open") ??
     null;
-  const { data: products = [], isLoading: productsLoading } = useProducts(
+  const { data: allProducts = [], isLoading: productsLoading } = useProducts(
     undefined,
     null,
     categoryFilter,
   );
+  const products = selectable(allProducts);
 
   // Mode focus caisse : masque sidebar + header pendant la vente.
   useEffect(() => {
@@ -972,7 +974,7 @@ function PosPageInner() {
                   title="Client rattaché au ticket"
                 >
                   <option value="">Client de passage</option>
-                  {clients.map((c) => (
+                  {selectable(clients, partnerId).map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
                     </option>

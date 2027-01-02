@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, Package, Pencil, Plus, Trash2, Undo2, Upload } from "lucide-react";
+import { AlertTriangle, Archive, ArchiveRestore, CheckCircle2, Package, Pencil, Plus, Trash2, Undo2, Upload } from "lucide-react";
 import { BarcodeScanner } from "@/components/catalogue/barcode-scanner";
 import { apiClient, handleApiError } from "@/lib/api/client";
 import { attachHidScanner } from "@/lib/hid-scanner";
@@ -17,6 +17,7 @@ import type { Product } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { EntityTable, type EntityColumn } from "@/components/ui/entity-table";
+import { Switch } from "@/components/ui/switch";
 import { ViewSwitcher } from "@/components/ui/view-switcher";
 import { ImportScreen } from "@/components/shared/import-screen";
 import { ExportButton } from "@/components/shared/export-button";
@@ -26,6 +27,7 @@ import { useConfirm } from "@/components/ui/confirm";
 import { usePermission } from "@/hooks/useAuth";
 import {
   CATALOGUE_KEYS,
+  useArchiveProduct,
   useDeleteProduct,
   useProducts,
   useProductsPage,
@@ -34,7 +36,9 @@ import {
 } from "@/hooks/useCatalogue";
 import { canRestoreGroupVersion } from "@/lib/socle";
 import { useStockLevels } from "@/hooks/useStock";
+import { useRecordRemoval } from "@/hooks/useRecordRemoval";
 import { useViewPreference } from "@/hooks/useViewPreference";
+import { isArchived } from "@/lib/archive";
 import { ProductThumb } from "@/components/catalogue/product-thumb";
 import { NO_SORT, type SortState } from "@/lib/table";
 import { cn, formatCurrency, formatNumber, lastRouteSegment } from "@/lib/utils";
@@ -60,7 +64,12 @@ export default function CataloguePage() {
   const pathname = usePathname();
   // Sous-route « Scanner un produit » : la caméra s'ouvre dès l'arrivée.
   const autoScan = lastRouteSegment(pathname) === "scan";
-  const { data: products = [], isLoading } = useProducts();
+  const { data: allProducts = [], isLoading } = useProducts();
+  const [showArchived, setShowArchived] = useState(false);
+  const products = useMemo(
+    () => allProducts.filter((product) => isArchived(product) === showArchived),
+    [allProducts, showArchived],
+  );
 
   // Quantités en stock de TOUS les articles en une seule requête : permet
   // d'afficher une disponibilité réelle (et non estimée) sur chaque tuile.
@@ -85,10 +94,12 @@ export default function CataloguePage() {
 
   // Actions de liste (modifier / supprimer) — mêmes règles que le reste de l'app.
   const confirm = useConfirm();
+  const removal = useRecordRemoval();
   const can = usePermission();
   const canEdit = can("product:edit");
   const canDelete = can("product:delete");
   const deleteProduct = useDeleteProduct();
+  const archiveProduct = useArchiveProduct();
   const restoreProduct = useRestoreProductOverride();
 
   /**
@@ -121,30 +132,13 @@ export default function CataloguePage() {
     }
   };
 
-  const handleDelete = async (product: Product) => {
-    const { confirmed } = await confirm({
-      title: `Supprimer « ${product.name} » ?`,
-      description:
-        "Le produit et ses variantes seront définitivement supprimés. " +
-        "Les documents déjà émis (devis, factures) ne sont pas modifiés.",
-      confirmLabel: "Supprimer",
-      cancelLabel: "Annuler",
-      tone: "danger",
+  const handleDelete = (product: Product) =>
+    removal.remove({
+      name: product.name,
+      consequence: "Le produit et ses variantes seront définitivement supprimés.",
+      remove: () => deleteProduct.mutateAsync(product.id),
+      archive: () => archiveProduct.mutateAsync({ id: product.id, archived: true }),
     });
-    if (!confirmed) return;
-    try {
-      await deleteProduct.mutateAsync(product.id);
-    } catch (error: unknown) {
-      const { message } = handleApiError(error);
-      await confirm({
-        title: "Suppression impossible",
-        description: message,
-        confirmLabel: "Fermer",
-        hideCancelButton: true,
-        tone: "warning",
-      });
-    }
-  };
 
   /** Menu d'actions partagé par les cartes et le tableau. */
   const actionsFor = (product: Product): RowAction[] => [
@@ -164,11 +158,30 @@ export default function CataloguePage() {
       onSelect: () => void handleRestore(product),
     },
     {
+      key: "archive",
+      label: "Archiver",
+      icon: <Archive className="h-4 w-4" />,
+      separatorBefore: true,
+      hidden: !canDelete || isArchived(product),
+      onSelect: () =>
+        void removal.archive(product.name, () =>
+          archiveProduct.mutateAsync({ id: product.id, archived: true }),
+        ),
+    },
+    {
+      key: "unarchive",
+      label: "Désarchiver",
+      icon: <ArchiveRestore className="h-4 w-4" />,
+      separatorBefore: true,
+      hidden: !canDelete || !isArchived(product),
+      onSelect: () =>
+        void removal.restore(() => archiveProduct.mutateAsync({ id: product.id, archived: false })),
+    },
+    {
       key: "delete",
       label: "Supprimer",
       icon: <Trash2 className="h-4 w-4" />,
       danger: true,
-      separatorBefore: true,
       hidden: !canDelete,
       onSelect: () => void handleDelete(product),
     },
@@ -185,6 +198,7 @@ export default function CataloguePage() {
     page,
     pageSize: PAGE_SIZE,
     search: debouncedSearch,
+    archived: showArchived,
     sort: sort.key,
     order: sort.direction,
     enabled: view === "table",
@@ -200,7 +214,7 @@ export default function CataloguePage() {
 
   useEffect(() => {
     setPage(1);
-  }, [sort.key, sort.direction]);
+  }, [sort.key, sort.direction, showArchived]);
 
   const rows = productPage?.items ?? [];
   const total = productPage?.total ?? 0;
@@ -326,6 +340,14 @@ export default function CataloguePage() {
             onScan={handleScanLookup}
             autoOpen={autoScan}
           />
+          <label className="flex items-center gap-2 text-small text-muted">
+            <Switch
+              checked={showArchived}
+              onCheckedChange={setShowArchived}
+              label="Afficher les fiches archivées"
+            />
+            Archivés
+          </label>
           <ViewSwitcher value={view} onChange={setView} />
           <ExportButton endpoint="/catalogue/products/export" fallbackName="produits" />
           <Button
@@ -388,6 +410,12 @@ export default function CataloguePage() {
             <div key={i} className="h-[228px] animate-pulse rounded-card bg-subtle" />
           ))}
         </div>
+      ) : products.length === 0 && showArchived ? (
+        <EmptyState
+          icon={Archive}
+          title="Aucun produit archivé"
+          className="rounded-card border border-line bg-surface"
+        />
       ) : products.length === 0 ? (
         <EmptyState
           icon={Package}

@@ -33,6 +33,7 @@ export function usePartnersPage({
   pageSize = 20,
   role,
   search,
+  archived = false,
   sort,
   order = "asc",
   enabled = true,
@@ -41,6 +42,7 @@ export function usePartnersPage({
   pageSize?: number;
   role?: string;
   search?: string;
+  archived?: boolean;
   sort?: string | null;
   order?: "asc" | "desc";
   /** Ne lance la requête qu'en mode tableau. */
@@ -54,11 +56,13 @@ export function usePartnersPage({
       pageSize,
       role ?? "",
       search ?? "",
+      archived,
       sort ?? "",
       order,
     ],
     queryFn: async (): Promise<{ items: Partner[]; total: number }> => {
-      const params: Record<string, string | number> = {
+      const params: Record<string, string | number | boolean> = {
+        archived,
         skip: (page - 1) * pageSize,
         limit: pageSize,
       };
@@ -206,6 +210,20 @@ export function useDeletePartner() {
       queryClient.invalidateQueries({ queryKey: [CRM_KEYS.partners] });
       queryClient.invalidateQueries({ queryKey: ["purchases-suppliers"] });
       queryClient.removeQueries({ queryKey: [CRM_KEYS.partners, id] });
+    },
+  });
+}
+
+/** Archive un tiers, ou le remet dans les listes de choix. */
+export function useArchivePartner() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, archived }: { id: number; archived: boolean }): Promise<void> => {
+      await apiClient.post(`/crm/partners/${id}/${archived ? "archive" : "unarchive"}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [CRM_KEYS.partners] });
+      queryClient.invalidateQueries({ queryKey: ["purchases-suppliers"] });
     },
   });
 }

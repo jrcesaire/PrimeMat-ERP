@@ -26,6 +26,7 @@ import { useProducts } from "@/hooks/useCatalogue";
 import { NO_SORT, type SortState } from "@/lib/table";
 import type { StockLevel } from "@/lib/types";
 import { formatNumber } from "@/lib/utils";
+import { selectable } from "@/lib/archive";
 
 /** Taille de page de la liste des niveaux (alignée sur les autres listes). */
 const LEVEL_PAGE_SIZE = 20;
@@ -272,7 +273,7 @@ export default function StockPage() {
                 onChange={(e) => setMvProduct(e.target.value ? Number(e.target.value) : null)}
               >
                 <option value="">— Produit —</option>
-                {products.map((p) => (
+                {selectable(products, mvProduct).map((p) => (
                   <option key={p.id} value={p.id}>{p.name}</option>
                 ))}
               </Select>

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile, status
 from sqlalchemy import select
 
 from app.api.deps import SessionDep
@@ -17,6 +17,12 @@ from app.core.services.copy_on_write import (
     local_override,
     overridden_socle_ids,
     restore_group_version,
+)
+from app.core.services.record_lifecycle import (
+    RecordInUse,
+    RecordLifecycle,
+    SharedRecordReadOnly,
+    http_detail,
 )
 from app.core.tenant import get_current_agency
 from app.modules.crm.models.partner import Partner
@@ -47,6 +53,7 @@ async def list_partners(
     limit: Limit = 100,
     role: str | None = None,
     search: str | None = None,
+    archived: bool | None = None,
     sort: Literal["name", "code", "role"] | None = None,
     order: Literal["asc", "desc"] = "asc",
     _: User = Depends(require_permission("partner", "view")),
@@ -55,10 +62,14 @@ async def list_partners(
 
     Socle partagé (D-06) : lorsqu'un établissement personnalise un tiers, la
     version groupe est masquée de sa liste au profit de sa surcharge locale.
+
+    ``archived`` absent : tous les tiers, pour retrouver un nom sur un ancien
+    document. Les écrans de choix écartent les archivés.
     """
     service = CrmService(session)
     partners = await service.list_partners(
-        skip=skip, limit=limit, role=role, search=search, sort=sort, order=order
+        skip=skip, limit=limit, role=role, search=search, archived=archived,
+        sort=sort, order=order,
     )
     agency_id = get_current_agency()
     if agency_id is not None:
@@ -66,7 +77,8 @@ async def list_partners(
             partners, await overridden_socle_ids(session, Partner, agency_id)
         )
     set_total_count(
-        response, await service.count_partners(role=role, search=search)
+        response,
+        await service.count_partners(role=role, search=search, archived=archived),
     )
     return partners
 
@@ -251,28 +263,40 @@ async def restore_partner(
 async def delete_partner(
     partner_id: int,
     session: SessionDep,
-    _: User = Depends(require_permission("partner", "delete")),
+    user: User = Depends(require_permission("partner", "delete")),
 ):
-    service = CrmService(session)
-    partner = await service.get_partner(partner_id)
+    """Supprime un tiers sans aucune transaction (409 ``record_in_use`` sinon).
+
+    Le superadministrateur le supprime pour tous les établissements.
+    """
+    partner = await CrmService(session).get_partner(partner_id)
     if partner is None:
         raise HTTPException(status_code=404, detail="Partenaire introuvable")
-    # Supprimer une ligne du socle depuis un site la retirerait à tous : on
-    # exige d'abord le retour à la version groupe (D-06).
-    if get_current_agency() is not None and partner.agency_id is None:
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "code": "socle_readonly",
-                "message": (
-                    "Ce tiers appartient au socle partagé : personnalisez-le ou "
-                    "supprimez d'abord votre personnalisation."
-                ),
-            },
-        )
-    if not await service.delete_partner(partner.id):
-        raise HTTPException(status_code=404, detail="Partenaire introuvable")
+    try:
+        await RecordLifecycle(session, user).delete(partner)
+    except (RecordInUse, SharedRecordReadOnly) as exc:
+        raise HTTPException(status_code=409, detail=http_detail(exc)) from exc
     return None
+
+
+@router.post("/partners/{partner_id}/archive", response_model=PartnerRead)
+@router.post("/partners/{partner_id}/unarchive", response_model=PartnerRead)
+async def archive_partner(
+    partner_id: int,
+    request: Request,
+    session: SessionDep,
+    user: User = Depends(require_permission("partner", "delete")),
+):
+    """Retire un tiers des listes de choix, ou l'y remet."""
+    partner = await CrmService(session).get_partner(partner_id)
+    if partner is None:
+        raise HTTPException(status_code=404, detail="Partenaire introuvable")
+    try:
+        return await RecordLifecycle(session, user).set_archived(
+            partner, request.url.path.endswith("/archive")
+        )
+    except SharedRecordReadOnly as exc:
+        raise HTTPException(status_code=409, detail=http_detail(exc)) from exc
 
 
 # ------------------------------------------------------------------ #

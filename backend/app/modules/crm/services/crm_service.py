@@ -115,6 +115,7 @@ class CrmService:
         limit: int = 100,
         role: str | None = None,
         search: str | None = None,
+        archived: bool | None = None,
         sort: str | None = None,
         order: str = "asc",
     ) -> list[Partner]:
@@ -124,6 +125,8 @@ class CrmService:
         stmt = select(Partner)
         if role:
             stmt = stmt.where(Partner.role.in_((role, "both")))
+        if archived is not None:
+            stmt = stmt.where(Partner.is_active.is_(not archived))
         if search:
             like = f"%{search}%"
             stmt = stmt.where(
@@ -149,13 +152,20 @@ class CrmService:
         result = await self.session.execute(stmt.offset(skip).limit(limit))
         return list(result.scalars().all())
 
-    async def count_partners(self, role: str | None = None, search: str | None = None) -> int:
+    async def count_partners(
+        self,
+        role: str | None = None,
+        search: str | None = None,
+        archived: bool | None = None,
+    ) -> int:
         """Nombre total de partenaires (mêmes filtres que `list_partners`)."""
         from app.shared.query import count_query
 
         stmt = select(Partner.id)
         if role:
             stmt = stmt.where(Partner.role.in_((role, "both")))
+        if archived is not None:
+            stmt = stmt.where(Partner.is_active.is_(not archived))
         if search:
             like = f"%{search}%"
             stmt = stmt.where(
@@ -212,14 +222,6 @@ class CrmService:
         await self.session.flush()
         await self._save(partner, accounts)
         return partner
-
-    async def delete_partner(self, partner_id: int) -> bool:
-        partner = await self.session.get(Partner, partner_id)
-        if partner is None:
-            return False
-        await self.session.delete(partner)
-        await self.session.commit()
-        return True
 
     # ------------------------------------------------------------------ #
     # Chantiers (sites)

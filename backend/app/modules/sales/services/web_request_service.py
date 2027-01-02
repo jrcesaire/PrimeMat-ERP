@@ -173,6 +173,7 @@ class WebRequestService:
         return (await self.session.execute(
             select(Product).where(
                 Product.company_id == company_id,
+                Product.status != "archived",
                 or_(
                     Product.id == product_id,
                     (Product.override_of_id == product_id)
@@ -192,7 +193,8 @@ class WebRequestService:
         if product is None and reference:
             product = (await self.session.execute(
                 select(Product).where(
-                    Product.company_id == company_id, Product.reference == reference
+                    Product.company_id == company_id, Product.reference == reference,
+                    Product.status != "archived",
                 ).order_by(Product.id).limit(1)
             )).scalar_one_or_none()
         if product is not None:

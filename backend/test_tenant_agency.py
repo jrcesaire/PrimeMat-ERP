@@ -538,12 +538,6 @@ async def main() -> int:  # noqa: PLR0915
             r.text[:200],
         )
 
-        # Suppression d'une ligne du socle : refusée, elle appartient à tous.
-        r = await client.delete(
-            f"/api/v1/crm/partners/{partner_id}", headers=auth
-        )
-        check("suppression du socle refusée (409)", r.status_code == 409, str(r.status_code))
-
         # « Rétablir la version groupe ».
         r = await client.delete(
             f"/api/v1/crm/partners/{partner_id}/override", headers=auth
@@ -557,6 +551,14 @@ async def main() -> int:  # noqa: PLR0915
             and r.json().get("override_of_id") is None,
             r.text[:200],
         )
+
+        # Le superadministrateur supprime pour tous les établissements.
+        r = await client.delete(
+            f"/api/v1/crm/partners/{partner_id}", headers=auth
+        )
+        check("suppression par le superadmin → 204", r.status_code == 204, r.text[:200])
+        r = await client.get(f"/api/v1/crm/partners/{partner_id}", headers=b_auth)
+        check("tiers supprimé aussi à Yopougon", r.status_code == 404, str(r.status_code))
 
         # ------------------------------------------------------------ #
         # 10. Numérotation par établissement (D-03)
