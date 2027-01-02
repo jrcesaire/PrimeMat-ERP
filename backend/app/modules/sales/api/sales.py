@@ -24,7 +24,6 @@ from app.core.models.user import User
 from app.core.notifications.dispatcher import DocumentDispatcher
 from app.core.notifications.queue import enqueue_delivery
 from app.modules.crm.models.partner import Partner
-from app.modules.crm.services.credit_service import CreditLimitError
 from app.modules.sales.api.quote_share import public_base_url, quote_path
 from app.modules.sales.models.order import SalesOrder
 from app.modules.sales.models.quote import Quote
@@ -51,28 +50,6 @@ from app.shared.file_import import read_rows_from_bytes
 from app.shared.pagination import Limit, Skip, set_total_count
 
 router = APIRouter()
-
-
-def _sales_error(exc: ValueError) -> HTTPException:
-    """Refus métier en 400, ou 409 codé si un responsable peut y déroger."""
-    if isinstance(exc, CreditLimitError):
-        return HTTPException(
-            status_code=409,
-            detail={"code": "credit_limit", "message": str(exc)},
-        )
-    return HTTPException(status_code=400, detail=str(exc))
-
-
-async def _check_credit_override(user: User, session, requested: bool) -> None:  # noqa: ANN001
-    """La dérogation au plafond de crédit est réservée aux responsables."""
-    if not requested or user.is_superuser:
-        return
-    permissions = await get_user_permissions(user, session)
-    if "*" not in permissions and "order:credit_override" not in permissions:
-        raise HTTPException(
-            status_code=403,
-            detail="Seul un responsable peut dépasser le plafond de crédit.",
-        )
 
 
 # ------------------------------------------------------------------ #
@@ -204,23 +181,16 @@ async def delete_quote(
 async def confirm_quote(
     quote_id: int,
     session: SessionDep,
-    credit_override: bool = False,
-    user: User = Depends(require_permission("quote", "confirm")),
+    _: User = Depends(require_permission("quote", "confirm")),
 ):
-    """Confirme un devis → commande confirmée, stock réservé.
-
-    ``credit_override`` : dérogation au plafond de crédit (responsable).
-    """
-    await _check_credit_override(user, session, credit_override)
+    """Confirme un devis → commande confirmée, stock réservé."""
     service = QuoteService(session)
     if await service.get_quote(quote_id) is None:
         raise HTTPException(status_code=404, detail="Devis introuvable")
     try:
-        return await service.confirm_quote(
-            quote_id, credit_override=credit_override, user_id=user.id
-        )
+        return await service.confirm_quote(quote_id)
     except ValueError as exc:
-        raise _sales_error(exc)
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.post("/quotes/{quote_id}/cancel", response_model=QuoteRead)
@@ -274,16 +244,13 @@ async def create_quote_invoice(
     from app.modules.invoicing.models.invoice import Invoice
     from app.modules.invoicing.services.invoice_service import InvoiceService
 
-    await _check_credit_override(user, session, body.credit_override)
     quote_service = QuoteService(session)
     if await quote_service.get_quote(quote_id) is None:
         raise HTTPException(status_code=404, detail="Devis introuvable")
     try:
-        order = await quote_service.confirm_quote(
-            quote_id, credit_override=body.credit_override, user_id=user.id
-        )
+        order = await quote_service.confirm_quote(quote_id)
     except ValueError as exc:
-        raise _sales_error(exc)
+        raise HTTPException(status_code=400, detail=str(exc))
 
     invoice_service = InvoiceService(session)
     created = True
@@ -512,20 +479,16 @@ async def print_order(
 async def confirm_order(
     order_id: int,
     session: SessionDep,
-    credit_override: bool = False,
-    user: User = Depends(require_permission("order", "confirm")),
+    _: User = Depends(require_permission("order", "confirm")),
 ):
     """Confirme une commande : réserve le stock et calcule les besoins d'achat."""
-    await _check_credit_override(user, session, credit_override)
     service = OrderService(session)
     if await service.get_order(order_id) is None:
         raise HTTPException(status_code=404, detail="Commande introuvable")
     try:
-        return await service.confirm_order(
-            order_id, credit_override=credit_override, user_id=user.id
-        )
+        return await service.confirm_order(order_id)
     except ValueError as exc:
-        raise _sales_error(exc)
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.post("/orders/{order_id}/close", response_model=SalesOrderRead)

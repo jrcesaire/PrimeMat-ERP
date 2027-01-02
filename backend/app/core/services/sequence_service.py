@@ -8,6 +8,8 @@ Nomenclature pilotée par le paramètre ``doc_nomenclature`` (JSON) :
 Composition : PREFIX-CODE-SERIE-SUFFIXE — ex. ``DEV-YOP-000123-2609``
 (reset mensuel, suffixe MMYY), ``DEV-YOP-000123-2026`` (suffixe AAAA),
 ``DEV-YOP-000123`` (sans suffixe) ou ``DEV-YOP-000123-GEA`` (personnalisé).
+Le suffixe peut se placer avant la série (``suffix_position: before``) :
+``DEV-YOP-2609-000123``.
 ``CODE`` est le **code court de l'établissement actif** (D-03) ; il est omis
 lorsqu'aucun établissement n'est actif (tâches système, tests unitaires) et la
 composition redevient alors ``DEV-000123``.
@@ -28,13 +30,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.models.company import Agency, Company
 from app.core.models.sequence import Sequence
+from app.core.models.user import User
+from app.core.offline import is_offline
+from app.core.services.user_code_service import assign_user_code
 from app.core.tenant import (
     INCLUDE_ALL_AGENCIES,
+    get_current_actor,
     get_current_agency,
     get_current_company,
 )
 
 logger = logging.getLogger(__name__)
+
+#: Compteur des numéros émis sans internet, distinct de celui du serveur.
+OFFLINE_COUNTER = ":offline"
 
 VALID_RESETS = ("never", "month", "quarter", "semester", "year")
 
@@ -101,31 +110,34 @@ class SequenceService:
         silencieusement l'entreprise 1 (collision entre sociétés).
         """
         company_id = await self._resolve_company(company_id)
-        seq = await self._get_or_create(model, company_id, prefix)
-        cfg = await self._get_config(model)
+        offline = is_offline()
+        seq = await self._get_or_create(
+            f"{model}{OFFLINE_COUNTER}" if offline else model, company_id, prefix, model
+        )
+        cfg, code = await self._rule(model, offline)
         current = self._advance(seq, cfg) + seq.number_increment
         seq.last_number = current
         await self.session.flush()
-        return self._compose(cfg, seq, current, await self.agency_code())
+        return self._compose(cfg, seq, current, code)
 
     async def next_number(self, model: str, company_id: int | None = None) -> str:
         """Compatibilité — identique à ``next_value`` (config-driven)."""
-        company_id = await self._resolve_company(company_id)
-        seq = await self._get_or_create(model, company_id, None)
-        cfg = await self._get_config(model)
-        current = self._advance(seq, cfg) + seq.number_increment
-        seq.last_number = current
-        await self.session.flush()
-        return self._compose(cfg, seq, current, await self.agency_code())
+        return await self.next_value(model, company_id=company_id)
 
-    async def preview(self, model: str, company_id: int | None = None) -> str:
-        """Aperçu de la prochaine référence SANS consommer le compteur."""
+    async def preview(
+        self, model: str, company_id: int | None = None, *, offline: bool | None = None
+    ) -> str:
+        """Aperçu de la prochaine référence SANS consommer le compteur.
+
+        ``offline`` : référence émise sans internet (à défaut, le mode courant).
+        """
         company_id = await self._resolve_company(company_id)
-        seq = await self._find(model, company_id)
+        offline = is_offline() if offline is None else offline
+        seq = await self._find(f"{model}{OFFLINE_COUNTER}" if offline else model, company_id)
         # Site jamais utilisé : l'aperçu reprend la nomenclature modèle, comme
         # le fera la création du compteur au premier document.
         template = None if seq is not None else await self._template(model, company_id)
-        cfg = await self._get_config(model)
+        cfg, code = await self._rule(model, offline)
         reset = str(cfg.get("reset") or "never").lower()
         if reset not in VALID_RESETS:
             reset = "never"
@@ -140,7 +152,7 @@ class SequenceService:
             cfg,
             seq,
             current + increment,
-            await self.agency_code(),
+            code,
             template,
         )
 
@@ -177,6 +189,49 @@ class SequenceService:
             return {"padding": 6, "reset": "never", "suffix_type": "none"}
         return {}
 
+    async def _rule(self, model: str, offline: bool) -> tuple[dict, str]:
+        """Nomenclature du type et code d'établissement, selon le mode.
+
+        Sans internet, la nomenclature en vigueur reste la base ; le paramètre
+        ``doc_numbering_offline`` la complète. Un numéro hors ligne se
+        reconnaît toujours : il porte le code de son auteur, le marqueur après
+        le code de l'établissement, ou un préfixe à part.
+        """
+        cfg = await self._get_config(model)
+        code = await self.agency_code()
+        if not offline:
+            return cfg, code
+
+        from app.core.services.setting_service import (
+            DEFAULT_SETTINGS,
+            SettingService,
+            as_mapping,
+        )
+
+        rules = {
+            **DEFAULT_SETTINGS["doc_numbering_offline"]["value"],
+            **as_mapping(await SettingService(self.session).get("doc_numbering_offline")),
+        }
+        own = as_mapping(rules.get(model))
+        prefix = str(own.get("prefix") or "").strip().strip("-").upper()
+        merged = {**cfg}
+        if own.get("suffix_type"):
+            merged["suffix_type"] = own["suffix_type"]
+        author = await self._author_code() if own.get("user_code") else ""
+        merged["author"] = author
+        distinct = bool(prefix) and prefix != str(cfg.get("prefix") or "").strip("- ").upper()
+        if prefix:
+            merged["prefix"] = prefix
+        if not author and not distinct:
+            code += str(rules.get("marker") or "").strip().strip("-").upper() or "H"
+        return merged, code
+
+    async def _author_code(self) -> str:
+        """Code de l'utilisateur courant ; attribué s'il n'en a pas encore."""
+        user_id, _ = get_current_actor()
+        user = await self.session.get(User, user_id) if user_id else None
+        return await assign_user_code(self.session, user) if user else ""
+
     @staticmethod
     def _resolve_suffix(cfg: dict) -> str:
         """Suffixe courant : MMYY (mmaa), YYYY (aaaa) ou texte personnalisé."""
@@ -211,7 +266,11 @@ class SequenceService:
         agency_code: str = "",
         fallback: Sequence | None = None,
     ) -> str:
-        """Compose la référence : [PREFIX]-[CODE]-SERIE[-SUFFIXE]."""
+        """Compose la référence : [PREFIX]-[CODE]-SERIE[-SUFFIXE].
+
+        ``suffix_position: before`` place le suffixe avant la série :
+        ``DEV-AZG-1226-000012``.
+        """
         source = seq if seq is not None else fallback
         prefix = str(cfg.get("prefix") or "").strip().strip("-")
         if not prefix and source is not None:
@@ -221,9 +280,14 @@ class SequenceService:
         # Code court de l'établissement (D-03) : segment distinct du préfixe,
         # pour que deux sites ne puissent jamais produire le même numéro.
         code = (agency_code or "").strip().strip("-").upper()
-        body = "-".join(part for part in (prefix, code, number_str) if part)
-        suffix = self._resolve_suffix(cfg)
-        return f"{body}-{suffix}" if suffix else body
+        # Hors ligne, le code de l'auteur se colle au suffixe : ``1226JK``.
+        suffix = self._resolve_suffix(cfg) + str(cfg.get("author") or "")
+        tail = (
+            (suffix, number_str)
+            if cfg.get("suffix_position") == "before"
+            else (number_str, suffix)
+        )
+        return "-".join(part for part in (prefix, code, *tail) if part)
 
     def _advance(self, seq: Sequence, cfg: dict) -> int:
         """Applique le reset périodique — renvoie le compteur de base."""
@@ -277,10 +341,13 @@ class SequenceService:
         result = await self.session.execute(stmt)
         return result.scalars().first()
 
-    async def _get_or_create(self, model: str, company_id: int, prefix: str | None) -> Sequence:
+    async def _get_or_create(
+        self, model: str, company_id: int, prefix: str | None, template_model: str
+    ) -> Sequence:
+        """Compteur ``model``, créé au besoin d'après celui de ``template_model``."""
         seq = await self._find(model, company_id, for_update=True)
         if seq is None:
-            template = await self._template(model, company_id)
+            template = await self._template(template_model, company_id)
             seq = Sequence(
                 company_id=company_id,
                 # Estampillé aussi par le listener de flush ; explicite pour les

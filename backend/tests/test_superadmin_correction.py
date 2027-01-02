@@ -262,7 +262,7 @@ def test_livraison_supprimee_le_stock_revient():
             service = DeliveryService(c.s)
             delivery = await service.create_from_order(order.id)
             for status in ("in_progress", "delivered"):
-                await service.update_status(delivery.id, status)
+                await service.update_status(delivery.id, status, credit_override=True)
             assert float((await _level(c)).quantity_on_hand) == 90
             delivery_id = delivery.id
             opened = await c.fix("delivery", delivery_id, "reopen")

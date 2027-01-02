@@ -162,8 +162,6 @@ class QuoteInvoiceCreate(BaseModel):
     value: float | None = None
     due_days: int = Field(default=0, ge=0)
     post: bool = False
-    #: Dérogation au plafond de crédit (permission ``order:credit_override``).
-    credit_override: bool = False
 
 
 class QuoteInvoiceRead(BaseModel):

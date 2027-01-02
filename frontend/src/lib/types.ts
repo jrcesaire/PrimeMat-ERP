@@ -532,6 +532,9 @@ export interface Warehouse {
   code: string | null;
   warehouse_type: string;
   is_active: boolean;
+  /** Succursale de rattachement ; nulle : commun à toutes. */
+  agency_id?: number | null;
+  agency_name?: string | null;
 }
 
 export interface WarehouseCreate {
@@ -539,6 +542,7 @@ export interface WarehouseCreate {
   code?: string;
   warehouse_type?: string;
   address?: Record<string, any>;
+  agency_id?: number | null;
 }
 
 export interface StockLevel {

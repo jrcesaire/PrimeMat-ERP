@@ -54,8 +54,11 @@ TENANT_EXCLUDED_MODELS: frozenset[str] = frozenset({"Permission", "Role"})
 # doit pouvoir le lire et le modifier pour l'établissement qu'elle a
 # sélectionné, qui n'est pas forcément celui du jeton. Le borner par le contexte
 # rendrait la fonctionnalité inutilisable dès qu'on administre un autre site.
+#
+# ``Warehouse.agency_id`` est un **rattachement**, pas une frontière : une
+# succursale sans dépôt continue de vendre depuis celui du siège.
 AGENCY_EXCLUDED_MODELS: frozenset[str] = frozenset(
-    {"User", "UserAgency", "Agency", "Company", "ProductAgency"}
+    {"User", "UserAgency", "Agency", "Company", "ProductAgency", "Warehouse"}
 )
 
 # Options d'exécution permettant de lever ponctuellement un filtre.

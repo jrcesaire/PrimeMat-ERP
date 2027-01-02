@@ -11,14 +11,15 @@ import { Button } from "@/components/ui/button";
 import { DocumentHistoryPanel } from "@/components/documents/document-history";
 import { FormScreen } from "@/components/ui/form-screen";
 import {
+  useDeliveryCredit,
   useDeliveryNote,
-  useUpdateDeliveryStatus,
   useBackToDraftDelivery,
   useDeleteDelivery,
   useReturnDelivery,
 } from "@/hooks/useOperations";
 import { useClients } from "@/hooks/useCRM";
 import { usePermission } from "@/hooks/useAuth";
+import { useDeliver } from "@/hooks/useDeliver";
 import {
   useConfirm,
   confirmBackToDraftOptions,
@@ -45,8 +46,11 @@ export default function DeliveryDetailPage({
   const { id: idParam } = use(params);
   const id = Number(idParam) || 0;
   const { data: d, isLoading, dataUpdatedAt } = useDeliveryNote(id);
+  const undelivered =
+    !!d && !["delivered", "completed", "cancelled"].includes(d.status);
+  const { data: credit } = useDeliveryCredit(id, undelivered);
   const { data: clients = [] } = useClients();
-  const updateStatus = useUpdateDeliveryStatus();
+  const deliver = useDeliver();
   const backToDraft = useBackToDraftDelivery();
   const deleteDelivery = useDeleteDelivery();
   const returnDelivery = useReturnDelivery();
@@ -169,12 +173,8 @@ export default function DeliveryDetailPage({
           {next && canEditDelivery && (
             <Button
               variant="outline"
-              disabled={updateStatus.isPending}
-              onClick={() =>
-                updateStatus
-                  .mutateAsync({ deliveryId: d.id, status: next.value })
-                  .catch(() => alert("Erreur lors du changement de statut"))
-              }
+              disabled={deliver.isPending}
+              onClick={() => void deliver.advance(d.id, next.value)}
             >
               {next.label}
             </Button>
@@ -254,6 +254,23 @@ export default function DeliveryDetailPage({
             {d.stock_returned_at ? formatDate(d.stock_returned_at) : "—"}
           </p>
         </div>
+        {undelivered && credit && (
+          <div>
+            <p className="text-small text-muted">Reste à payer</p>
+            <p
+              className={`text-body font-medium tabular-nums ${
+                credit.due > 0 ? "text-warning" : "text-success"
+              }`}
+            >
+              {credit.due > 0 ? formatCurrency(credit.due) : "Soldé"}
+            </p>
+            {credit.other_due > 0 && (
+              <p className="text-small tabular-nums text-muted">
+                et {formatCurrency(credit.other_due)} déjà livrés et impayés
+              </p>
+            )}
+          </div>
+        )}
       </Card>
 
       <Card className="overflow-hidden p-0">

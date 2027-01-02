@@ -141,6 +141,7 @@ export function useUpdateUserIdentity(userId: number) {
       last_name?: string;
       email?: string;
       phone?: string | null;
+      short_code?: string;
     }): Promise<UserAdminDetail> => {
       const response = await apiClient.put(`/core/users/${userId}/identity`, payload);
       return response.data;

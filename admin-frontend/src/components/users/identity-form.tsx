@@ -1,7 +1,7 @@
 /**
  * Formulaire d'identité d'un compte.
  *
- * Quatre champs, un seul enregistrement. L'e-mail est validé côté navigateur
+ * Cinq champs, un seul enregistrement. L'e-mail est validé côté navigateur
  * **et** côté serveur (unicité) : la validation locale évite un aller-retour
  * inutile, elle ne remplace pas la contrainte de la base.
  */
@@ -26,6 +26,7 @@ export function IdentityForm({ user }: { user: UserAdminDetail }) {
   const [lastName, setLastName] = useState(user.last_name);
   const [email, setEmail] = useState(user.email);
   const [phone, setPhone] = useState(user.phone ?? "");
+  const [shortCode, setShortCode] = useState(user.short_code ?? "");
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
@@ -36,13 +37,15 @@ export function IdentityForm({ user }: { user: UserAdminDetail }) {
     setLastName(user.last_name);
     setEmail(user.email);
     setPhone(user.phone ?? "");
+    setShortCode(user.short_code ?? "");
   }, [user]);
 
   const dirty =
     firstName !== user.first_name ||
     lastName !== user.last_name ||
     email !== user.email ||
-    phone !== (user.phone ?? "");
+    phone !== (user.phone ?? "") ||
+    shortCode !== (user.short_code ?? "");
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -57,6 +60,10 @@ export function IdentityForm({ user }: { user: UserAdminDetail }) {
       setError("Adresse e-mail invalide.");
       return;
     }
+    if (!/^[A-Z][A-Z0-9]$/.test(shortCode)) {
+      setError("Le code compte une lettre, puis une lettre ou un chiffre.");
+      return;
+    }
 
     update.mutate(
       {
@@ -64,6 +71,7 @@ export function IdentityForm({ user }: { user: UserAdminDetail }) {
         last_name: lastName.trim(),
         email: email.trim().toLowerCase(),
         phone: phone.trim() || null,
+        short_code: shortCode,
       },
       {
         onSuccess: () => setSaved(true),
@@ -132,6 +140,24 @@ export function IdentityForm({ user }: { user: UserAdminDetail }) {
             value={phone}
             onChange={(event) => setPhone(event.target.value)}
           />
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="identity-short-code">Code utilisateur</Label>
+          <Input
+            id="identity-short-code"
+            name="short_code"
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={2}
+            aria-describedby="identity-short-code-hint"
+            value={shortCode}
+            onChange={(event) => setShortCode(event.target.value.toUpperCase())}
+          />
+          <p id="identity-short-code-hint" className="text-small text-muted">
+            Porté par les devis faits sans internet. Un code remplacé n&apos;est jamais
+            redonné à quelqu&apos;un d&apos;autre.
+          </p>
         </div>
 
         <div aria-live="polite" className="sm:col-span-2">

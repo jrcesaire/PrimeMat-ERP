@@ -236,6 +236,28 @@ DEFAULT_SETTINGS: dict[str, dict[str, Any]] = {
         "is_public": True,
         "description": "Nomenclature des documents : préfixe, longueur de série, période de réinitialisation et suffixe par type",
     },
+    # Numéros émis sans internet par le poste relais d'une succursale :
+    #   - ``marker`` : ajouté au code de l'établissement (``BL-AZGH-000004``) ;
+    #   - ``user_code`` : le type porte le code de son auteur (``…-1226JK``) ;
+    #   - ``prefix`` / ``suffix_type`` : remplacent ceux de la nomenclature.
+    "doc_numbering_offline": {
+        "value": {
+            "marker": "H",
+            "quote": {"user_code": True, "suffix_type": "mmaa"},
+            "invoice": {"prefix": "INV", "suffix_type": "mmaa"},
+        },
+        "type": "json",
+        "is_public": True,
+        "description": "Composition des numéros émis sans internet par un poste relais",
+    },
+    # Reste dû toléré à la livraison, par client et toutes succursales
+    # confondues, avec l'accord d'un responsable. 0 = aucune exception.
+    "delivery_credit_ceiling": {
+        "value": 200000,
+        "type": "integer",
+        "is_public": True,
+        "description": "Reste dû toléré à la livraison, par client, avec l'accord d'un responsable",
+    },
     # ------------------------------------------------------------------ #
     # Communications — diffusion des documents (WhatsApp / e-mail)
     #

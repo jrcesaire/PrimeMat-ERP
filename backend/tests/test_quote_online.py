@@ -22,6 +22,7 @@ from app.modules.sales.models.order import SalesOrder
 from app.modules.sales.models.quote import Quote
 from app.modules.sales.models.web_request import WebRequest
 from app.modules.sales.schemas import QuoteCreate, QuoteLineCreate, QuoteUpdate
+from app.modules.sales.services.order_service import OrderService
 from app.modules.sales.services.quote_service import QuoteService
 from app.modules.sales.services.quote_share_service import QuoteShareService
 from app.modules.sales.services.web_request_service import WebRequestService
@@ -127,9 +128,17 @@ def test_modified_quote_must_be_read_again():
     _run(scenario())
 
 
-def test_credit_block_keeps_the_agreement():
+def _break_reservation(monkeypatch) -> None:
+    async def refuse(*_args, **_kwargs):
+        raise ValueError("Stock insuffisant : motif interne")
+
+    monkeypatch.setattr(OrderService, "analyze_fulfillment", refuse)
+
+
+def test_failed_confirmation_keeps_the_agreement(monkeypatch):
     async def scenario():
-        async with _ctx(credit_limit=1000) as c, _http(c) as http:
+        _break_reservation(monkeypatch)
+        async with _ctx() as c, _http(c) as http:
             quote_id, token = await _shared(c, qty=10)
             version = (await http.get(f"/public/quotes/{token}")).json()["version"]
             done = await http.post(
@@ -138,7 +147,7 @@ def test_credit_block_keeps_the_agreement():
             assert done.status_code == 200, done.text
             assert done.json()["state"] == "accepted"
             # Le client ne voit pas le motif interne.
-            assert "crédit" not in done.text.lower()
+            assert "motif interne" not in done.text.lower()
             assert (await _reload(c, quote_id)).status == "draft"
             assert await _orders(c) == 0
             link = await QuoteShareService(c.s).link_for(quote_id)

@@ -320,21 +320,18 @@ export function useCreateInvoiceFromQuote() {
       value = null,
       dueDays = 0,
       post = false,
-      creditOverride = false,
     }: {
       quoteId: number;
       mode?: "full" | "down_payment_percent" | "down_payment_fixed";
       value?: number | null;
       dueDays?: number;
       post?: boolean;
-      creditOverride?: boolean;
     }): Promise<QuoteInvoiceResult> => {
       const res = await apiClient.post(`/sales/quotes/${quoteId}/invoice`, {
         mode,
         value,
         due_days: dueDays,
         post,
-        credit_override: creditOverride,
       });
       return res.data;
     },
@@ -677,6 +674,30 @@ export function useDeliveryNote(deliveryId: number) {
   });
 }
 
+/** Ce que le client doit au moment de livrer. */
+export interface DeliveryCredit {
+  /** Reste à payer sur cette vente. */
+  due: number;
+  /** Déjà livré et non payé sur ses autres ventes, toutes succursales. */
+  other_due: number;
+  ceiling: number;
+  /** Faux : plafond dépassé, personne ne peut autoriser la livraison. */
+  can_override: boolean;
+}
+
+export function useDeliveryCredit(deliveryId: number, enabled: boolean) {
+  return useQuery({
+    queryKey: [OPERATIONS_KEYS.deliveries, deliveryId, "credit"],
+    queryFn: async (): Promise<DeliveryCredit> => {
+      const res = await apiClient.get(`/delivery/notes/${deliveryId}/credit`);
+      return res.data;
+    },
+    enabled: enabled && !!deliveryId,
+    // Le client paie souvent à la livraison, depuis un autre poste.
+    staleTime: 0,
+  });
+}
+
 export function useCreateDeliveryFromOrder() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -700,12 +721,16 @@ export function useUpdateDeliveryStatus() {
     mutationFn: async ({
       deliveryId,
       status,
+      creditOverride = false,
     }: {
       deliveryId: number;
       status: string;
+      /** Accord d'un responsable pour livrer une vente non soldée. */
+      creditOverride?: boolean;
     }): Promise<DeliveryNote> => {
       const res = await apiClient.post(`/delivery/notes/${deliveryId}/status`, {
         status,
+        credit_override: creditOverride,
       });
       return res.data;
     },

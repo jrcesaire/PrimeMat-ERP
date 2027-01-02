@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 import pytest
 from sqlalchemy import func, select
 from tests.test_lots_1_2 import _ctx, _run
-from tests.test_quote_online import _http
+from tests.test_quote_online import _break_reservation, _http
 
 from app.core.dependencies.auth import get_current_user
 from app.core.models.audit_log import AuditLog
@@ -197,23 +197,24 @@ def test_autosaves_are_grouped_by_author_and_time():
     _run(scenario())
 
 
-def test_quote_life_cycle_and_failed_action_leaves_nothing():
+def test_quote_life_cycle_and_failed_action_leaves_nothing(monkeypatch):
     async def scenario():
-        async with _ctx(credit_limit=6000) as c:
+        async with _ctx() as c:
             awa = await _user(c, "Awa")
             quote = await _new_quote(c, awa, qty=5)
             service = QuoteService(c.s)
-            await service.confirm_quote(quote.id, user_id=awa.id)
+            await service.confirm_quote(quote.id)
             await service.cancel_quote(quote.id)
             await service.back_to_draft(quote.id)
             events = [e["event"] for e in await _read(c, "quote", Quote, quote.id)]
             assert events == ["back_to_draft", "cancelled", "confirmed", "created"]
 
-            # Plafond de crédit dépassé : ni confirmation, ni trace.
+            # Réservation impossible : ni confirmation, ni trace.
+            _break_reservation(monkeypatch)
             big = await _new_quote(c, awa, qty=50)
             big_id = big.id
             with pytest.raises(ValueError):
-                await service.confirm_quote(big_id, user_id=awa.id)
+                await service.confirm_quote(big_id)
             await c.s.rollback()
             events = [e["event"] for e in await _read(c, "quote", Quote, big_id)]
             assert events == ["created"]
@@ -253,7 +254,7 @@ def test_invoice_history_edition_posting_payment():
         async with _ctx() as c:
             awa = await _user(c, "Awa")
             quote = await _new_quote(c, awa)
-            order = await QuoteService(c.s).confirm_quote(quote.id, user_id=awa.id)
+            order = await QuoteService(c.s).confirm_quote(quote.id)
             service = InvoiceService(c.s)
             invoice = await service.create_from_order(order.id)
             line = InvoiceLineCreate(product_id=c.product_id, quantity=5, unit_price=1000)

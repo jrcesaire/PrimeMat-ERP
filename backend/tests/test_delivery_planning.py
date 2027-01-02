@@ -171,7 +171,9 @@ async def _scenario() -> None:
             assert upcoming[1].expected_date is None
 
             # 7) Un bon livré quitte le programme et n'est pas réutilisé.
-            await service.update_status(planned.id, DeliveryStatus.DELIVERED.value)
+            await service.update_status(
+                planned.id, DeliveryStatus.DELIVERED.value, credit_override=True
+            )
             assert [item.id for item in await service.list_planned()] == [dated.id]
 
             # 8) Sa date n'est plus modifiable une fois livré.

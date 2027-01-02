@@ -52,6 +52,8 @@ class UserRead(UserBase):
     id: int
     company_id: int
     agency_id: int | None = None
+    #: Code de deux caractères porté par les devis établis sans internet.
+    short_code: str | None = None
     is_superuser: bool
     #: Mot de passe initial communiqué par un administrateur : le changement est
     #: imposé avant d'ouvrir le moindre écran (Q-14).
@@ -146,9 +148,11 @@ class PasswordResetPayload(BaseModel):
 
 
 class UserIdentityPayload(BaseModel):
-    """Identité d'un compte : seuls ces quatre champs sont modifiables ici."""
+    """Identité d'un compte : seuls ces champs sont modifiables ici."""
 
     first_name: str | None = Field(default=None, min_length=1, max_length=100)
     last_name: str | None = Field(default=None, min_length=1, max_length=100)
     email: EmailStr | None = None
     phone: str | None = Field(default=None, max_length=50)
+    #: Code utilisateur ; vide ou absent : inchangé.
+    short_code: str | None = Field(default=None, max_length=2)

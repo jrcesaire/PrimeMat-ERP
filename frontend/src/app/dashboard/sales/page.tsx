@@ -54,10 +54,6 @@ import {
   SALES_KEYS,
 } from "@/hooks/useSales";
 import {
-  CreditOverrideDeclined,
-  useCreditOverride,
-} from "@/hooks/useCreditOverride";
-import {
   useCreateInvoiceFromOrder,
   useCreateInvoiceFromQuote,
   type Invoice,
@@ -96,7 +92,6 @@ export default function SalesPage() {
   const createInvoiceFromQuote = useCreateInvoiceFromQuote();
   const queryClient = useQueryClient();
   const confirm = useConfirm();
-  const withCreditOverride = useCreditOverride();
 
   // --- Facturation : reste à facturer par commande ---
   const [invoiceFor, setInvoiceFor] = useState<SalesOrder | null>(null);
@@ -128,14 +123,11 @@ export default function SalesPage() {
   /** Parcours de vente : « Créer facture » directement depuis un devis. */
   const handleQuoteInvoice = async (quoteId: number) => {
     try {
-      const res = await withCreditOverride((creditOverride) =>
-        createInvoiceFromQuote.mutateAsync({ quoteId, creditOverride }),
-      );
+      const res = await createInvoiceFromQuote.mutateAsync({ quoteId });
       queryClient.invalidateQueries({ queryKey: [SALES_KEYS.quotes] });
       queryClient.invalidateQueries({ queryKey: [SALES_KEYS.orders] });
       router.push(`/dashboard/invoicing/${res.invoice_id}`);
     } catch (err: unknown) {
-      if (err instanceof CreditOverrideDeclined) return;
       const detail =
         (err as { response?: { data?: { detail?: string } } })?.response?.data
           ?.detail;
@@ -210,14 +202,11 @@ export default function SalesPage() {
 
   const handleConfirm = async (quoteId: number) => {
     try {
-      await withCreditOverride((creditOverride) =>
-        confirmQuote.mutateAsync({ quoteId, creditOverride }),
-      );
+      await confirmQuote.mutateAsync(quoteId);
       queryClient.invalidateQueries({ queryKey: [SALES_KEYS.quotes] });
       queryClient.invalidateQueries({ queryKey: [SALES_KEYS.orders] });
       setTab("orders");
     } catch (err: unknown) {
-      if (err instanceof CreditOverrideDeclined) return;
       const detail =
         (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
       alert(detail || "Erreur lors de la confirmation du devis");
@@ -226,11 +215,8 @@ export default function SalesPage() {
 
   const handleConfirmOrder = async (orderId: number) => {
     try {
-      await withCreditOverride((creditOverride) =>
-        confirmOrder.mutateAsync({ orderId, creditOverride }),
-      );
+      await confirmOrder.mutateAsync(orderId);
     } catch (err: unknown) {
-      if (err instanceof CreditOverrideDeclined) return;
       alert(handleApiError(err).message);
     }
   };
@@ -311,7 +297,7 @@ export default function SalesPage() {
     const failures: string[] = [];
     for (const t of targets) {
       try {
-        await confirmQuote.mutateAsync({ quoteId: t.id });
+        await confirmQuote.mutateAsync(t.id);
         ok++;
       } catch (err: unknown) {
         failures.push(`${t.reference} : ${handleApiError(err).message}`);

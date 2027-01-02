@@ -747,9 +747,7 @@ class QuoteService:
         )
         return result.scalar_one_or_none()
 
-    async def _confirm_pending_order(
-        self, order: SalesOrder, *, credit_override: bool, user_id: int | None
-    ) -> SalesOrder:
+    async def _confirm_pending_order(self, order: SalesOrder) -> SalesOrder:
         """Confirme la commande d'un devis restée au brouillon.
 
         Cas d'une commande remise au brouillon pour correction. Une commande
@@ -763,24 +761,16 @@ class QuoteService:
             await orders.assert_no_linked_document(order)
         except ValueError:
             return order
-        await orders.confirm_order(
-            order.id, credit_override=credit_override, user_id=user_id
-        )
+        await orders.confirm_order(order.id)
         return order
 
-    async def confirm_quote(
-        self,
-        quote_id: int,
-        *,
-        credit_override: bool = False,
-        user_id: int | None = None,
-    ) -> SalesOrder:
+    async def confirm_quote(self, quote_id: int) -> SalesOrder:
         """Convertit un devis en commande client **confirmée**.
 
         La validation du devis est l'engagement du client : la commande est
-        confirmée dans la même transaction (plafond de crédit, réservation du
-        stock, besoins d'achat). Si le plafond est dépassé, rien n'est créé et
-        le devis reste au brouillon.
+        confirmée dans la même transaction (réservation du stock, besoins
+        d'achat). En cas d'échec, rien n'est créé et le devis reste au
+        brouillon.
 
         **Idempotent** : un devis déjà confirmé conserve sa commande — un
         second appel renvoie la commande existante au lieu d'en créer une
@@ -806,9 +796,7 @@ class QuoteService:
             existing = await self._find_order_for_quote(quote.id)
             if existing is not None:
                 if existing.status == "draft":
-                    return await self._confirm_pending_order(
-                        existing, credit_override=credit_override, user_id=user_id
-                    )
+                    return await self._confirm_pending_order(existing)
                 return existing
 
         order = SalesOrder(
@@ -851,9 +839,7 @@ class QuoteService:
 
         from app.modules.sales.services.order_service import OrderService
 
-        await OrderService(self.session).confirm_order(
-            order.id, credit_override=credit_override, user_id=user_id
-        )
+        await OrderService(self.session).confirm_order(order.id)
 
         # Recharge la commande avec lignes + coupes
         result = await self.session.execute(

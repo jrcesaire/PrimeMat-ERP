@@ -151,7 +151,8 @@ async def _scenario() -> None:
             delivery = await DeliveryService(session).create_from_order(order_id)
             delivery_id = delivery.id
             delivered = await DeliveryService(session).update_status(
-                delivery_id, DeliveryStatus.DELIVERED.value
+                delivery_id, DeliveryStatus.DELIVERED.value,
+                credit_override=True,
             )
             assert delivered is not None
             assert delivered.stock_consumed_at is not None
@@ -190,7 +191,8 @@ async def _scenario() -> None:
 
             # Transition suivante : aucune seconde sortie.
             await DeliveryService(session).update_status(
-                delivery_id, DeliveryStatus.COMPLETED.value
+                delivery_id, DeliveryStatus.COMPLETED.value,
+                credit_override=True,
             )
             movements = (
                 await session.execute(
@@ -252,7 +254,8 @@ async def _scenario() -> None:
                 delivery_id, DeliveryStatus.PENDING.value
             )
             redelivered = await DeliveryService(session).update_status(
-                delivery_id, DeliveryStatus.DELIVERED.value
+                delivery_id, DeliveryStatus.DELIVERED.value,
+                credit_override=True,
             )
             assert redelivered.stock_consumed_at is not None
             level = (
@@ -270,7 +273,8 @@ async def _scenario() -> None:
             delivery_out_id = delivery_out.id
             try:
                 await DeliveryService(session).update_status(
-                    delivery_out_id, DeliveryStatus.DELIVERED.value
+                    delivery_out_id, DeliveryStatus.DELIVERED.value,
+                    credit_override=True,
                 )
             except ValueError as exc:
                 assert "stock insuffisant" in str(exc).lower()

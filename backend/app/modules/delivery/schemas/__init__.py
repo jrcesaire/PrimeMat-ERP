@@ -74,6 +74,25 @@ class DeliveryReturnRequest(BaseModel):
     invoice_id: int | None = None
 
 
+class DeliveryStatusUpdate(BaseModel):
+    """Body : nouveau statut du bon."""
+
+    status: str
+    #: Accord d'un responsable pour livrer une vente non soldée.
+    credit_override: bool = False
+
+
+class DeliveryCreditRead(BaseModel):
+    """Ce que le client doit au moment de livrer."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    due: float
+    other_due: float
+    ceiling: float
+    can_override: bool
+
+
 class DeliveryRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -119,7 +138,3 @@ class DeliveryScheduleUpdate(BaseModel):
     """
 
     expected_date: date | None = None
-
-
-class DeliveryStatusUpdate(BaseModel):
-    status: str

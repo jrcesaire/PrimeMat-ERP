@@ -134,7 +134,8 @@ async def _scenario() -> None:
             assert line_id is not None
 
             delivered = await DeliveryService(session).update_status(
-                delivery_id, DeliveryStatus.DELIVERED.value
+                delivery_id, DeliveryStatus.DELIVERED.value,
+                credit_override=True,
             )
             assert delivered is not None
             assert delivered.stock_consumed_at is not None

@@ -214,6 +214,7 @@ async def update_user_identity(
             last_name=body.last_name,
             email=str(body.email) if body.email else None,
             phone=body.phone,
+            short_code=body.short_code,
         )
     except AdminUserError as exc:
         raise _http_error(exc) from exc

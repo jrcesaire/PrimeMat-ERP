@@ -17,7 +17,6 @@ import { ExportButton } from "@/components/shared/export-button";
 import {
   useDeliveryNotes,
   useCreateDeliveryFromOrder,
-  useUpdateDeliveryStatus,
   useBackToDraftDelivery,
   useDeleteDelivery,
 } from "@/hooks/useOperations";
@@ -25,6 +24,7 @@ import { useUpdateDeliverySchedule } from "@/hooks/usePlannedDeliveries";
 import { useConfirmedOrders } from "@/hooks/useSales";
 import { useClients } from "@/hooks/useCRM";
 import { usePermission } from "@/hooks/useAuth";
+import { useDeliver } from "@/hooks/useDeliver";
 import { useConfirm } from "@/components/ui/confirm";
 import {
   confirmBackToDraftOptions,
@@ -49,7 +49,7 @@ export default function DeliveryPage() {
   const { data: orders = [] } = useConfirmedOrders();
   const { data: clients = [] } = useClients();
   const createDelivery = useCreateDeliveryFromOrder();
-  const updateStatus = useUpdateDeliveryStatus();
+  const deliver = useDeliver();
   const backToDraft = useBackToDraftDelivery();
   const deleteDelivery = useDeleteDelivery();
   const can = usePermission();
@@ -326,12 +326,10 @@ export default function DeliveryPage() {
                           <Button
                             size="sm"
                             variant="outline"
-                            disabled={updateStatus.isPending}
+                            disabled={deliver.isPending}
                             onClick={(e) => {
                               e.stopPropagation();
-                              updateStatus
-                                .mutateAsync({ deliveryId: d.id, status: next.value })
-                                .catch(() => alert("Erreur changement de statut"));
+                              void deliver.advance(d.id, next.value);
                             }}
                           >
                             {next.label}

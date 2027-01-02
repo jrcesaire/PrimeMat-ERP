@@ -82,18 +82,8 @@ export function useCreateQuote() {
 export function useConfirmQuote() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({
-      quoteId,
-      creditOverride = false,
-    }: {
-      quoteId: number;
-      creditOverride?: boolean;
-    }): Promise<SalesOrder> => {
-      const res = await apiClient.post(
-        `/sales/quotes/${quoteId}/confirm`,
-        null,
-        { params: creditOverride ? { credit_override: true } : undefined },
-      );
+    mutationFn: async (quoteId: number): Promise<SalesOrder> => {
+      const res = await apiClient.post(`/sales/quotes/${quoteId}/confirm`);
       return res.data;
     },
     onSuccess: () => {
@@ -263,16 +253,8 @@ export function useCreateOrder() {
 export function useConfirmOrder() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({
-      orderId,
-      creditOverride = false,
-    }: {
-      orderId: number;
-      creditOverride?: boolean;
-    }): Promise<SalesOrder> => {
-      const res = await apiClient.post(`/sales/orders/${orderId}/confirm`, null, {
-        params: creditOverride ? { credit_override: true } : undefined,
-      });
+    mutationFn: async (orderId: number): Promise<SalesOrder> => {
+      const res = await apiClient.post(`/sales/orders/${orderId}/confirm`);
       return res.data;
     },
     onSuccess: () => {

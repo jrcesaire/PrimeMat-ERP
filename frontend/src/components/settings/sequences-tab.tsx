@@ -117,6 +117,7 @@ export function SequencesTab() {
         inUse: state?.in_use ?? false,
         lastNumber: state?.last_number ?? 0,
         next: state?.next_reference ?? "",
+        offline: state?.offline_reference ?? "",
       };
     });
 
@@ -320,17 +321,45 @@ export function SequencesTab() {
                     </select>
                   </div>
                 </div>
-                {cfg.suffix_type === "custom" && (
-                  <div className="mt-3 max-w-xs">
-                    <label className="mb-1 block text-small font-medium text-muted">
-                      Suffixe personnalisé
-                    </label>
-                    <Input aria-label="Suffixe personnalisé"
-                      value={cfg.suffix_custom}
-                      onChange={(e) => update(key, { suffix_custom: e.target.value })}
-                      placeholder="GEA"
-                    />
+                {cfg.suffix_type !== "none" && (
+                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <div>
+                      <label className="mb-1 block text-small font-medium text-muted">
+                        Place du suffixe
+                      </label>
+                      <select aria-label="Place du suffixe"
+                        className="w-full rounded-control border border-line px-3 py-2 text-body"
+                        value={cfg.suffix_position}
+                        onChange={(e) =>
+                          update(key, {
+                            suffix_position: e.target
+                              .value as DocNomenclature["suffix_position"],
+                          })
+                        }
+                      >
+                        <option value="after">Après la série</option>
+                        <option value="before">Avant la série</option>
+                      </select>
+                    </div>
+                    {cfg.suffix_type === "custom" && (
+                      <div>
+                        <label className="mb-1 block text-small font-medium text-muted">
+                          Suffixe personnalisé
+                        </label>
+                        <Input aria-label="Suffixe personnalisé"
+                          value={cfg.suffix_custom}
+                          onChange={(e) => update(key, { suffix_custom: e.target.value })}
+                          placeholder="GEA"
+                        />
+                      </div>
+                    )}
                   </div>
+                )}
+                {entry.offline && !changed && (
+                  <p className="mt-3 text-small text-muted">
+                    Sans internet :{" "}
+                    <span className="tabular-nums text-ink">{entry.offline}</span>
+                  </p>
                 )}
               </div>
             );

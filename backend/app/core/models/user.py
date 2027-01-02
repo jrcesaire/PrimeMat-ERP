@@ -25,6 +25,10 @@ class User(Base, TenantMixin):
     last_name: Mapped[str] = MappedColumn(String(100), nullable=False)
     password_hash: Mapped[str] = MappedColumn(String(255), nullable=False)
 
+    #: Code de deux caractères, unique dans l'entreprise, porté par les devis
+    #: établis sans internet. Attribué par ``user_code_service``.
+    short_code: Mapped[str | None] = MappedColumn(String(2), nullable=True)
+
     is_active: Mapped[bool] = MappedColumn(Boolean, default=True)
     is_superuser: Mapped[bool] = MappedColumn(Boolean, default=False)
     is_verified: Mapped[bool] = MappedColumn(Boolean, default=False)

@@ -3,7 +3,7 @@
  */
 "use client";
 import { handleApiError } from "@/lib/api/client";
-import { usePermission } from "@/hooks/useAuth";
+import { useAgencies, usePermission } from "@/hooks/useAuth";
 import { Select } from "@/components/ui/select";
 import { Field } from "@/components/ui/field";
 import { FormDialog } from "@/components/ui/form-dialog";
@@ -20,11 +20,12 @@ import {
   useStockLevelsPage,
   useStockMovements,
   useCreateWarehouse,
+  useUpdateWarehouse,
   useCreateMovement,
 } from "@/hooks/useStock";
 import { useProducts } from "@/hooks/useCatalogue";
 import { NO_SORT, type SortState } from "@/lib/table";
-import type { StockLevel } from "@/lib/types";
+import type { StockLevel, Warehouse } from "@/lib/types";
 import { formatNumber } from "@/lib/utils";
 import { selectable } from "@/lib/archive";
 
@@ -36,7 +37,9 @@ export default function StockPage() {
   const { data: warehouses = [] } = useWarehouses();
   const { data: movements = [] } = useStockMovements(0, 30);
   const { data: products = [] } = useProducts();
+  const { data: agencies = [] } = useAgencies();
   const createWarehouse = useCreateWarehouse();
+  const updateWarehouse = useUpdateWarehouse();
   const createMovement = useCreateMovement();
 
   const can = usePermission();
@@ -47,7 +50,15 @@ export default function StockPage() {
   };
   const closeForm = (open: boolean) => !open && setForm(null);
 
+  const [whEdited, setWhEdited] = useState<Warehouse | null>(null);
   const [whName, setWhName] = useState("");
+  const [whAgency, setWhAgency] = useState<number | null>(null);
+  const openWarehouse = (warehouse: Warehouse | null) => {
+    setWhEdited(warehouse);
+    setWhName(warehouse?.name ?? "");
+    setWhAgency(warehouse?.agency_id ?? null);
+    openForm("warehouse");
+  };
   const [mvProduct, setMvProduct] = useState<number | null>(null);
   const [mvWarehouse, setMvWarehouse] = useState<number | null>(null);
   const [mvQty, setMvQty] = useState(0);
@@ -148,12 +159,13 @@ export default function StockPage() {
   const productName = (id: number) =>
     products.find((p) => p.id === id)?.name ?? `Produit #${id}`;
 
-  const handleAddWarehouse = async () => {
+  const handleSaveWarehouse = async () => {
     setError(null);
     if (!whName.trim()) return setError("Le nom de l'entrepôt est obligatoire.");
     try {
-      await createWarehouse.mutateAsync({ name: whName.trim() });
-      setWhName("");
+      const values = { name: whName.trim(), agency_id: whAgency };
+      if (whEdited) await updateWarehouse.mutateAsync({ id: whEdited.id, ...values });
+      else await createWarehouse.mutateAsync(values);
       setForm(null);
     } catch (err) {
       setError(handleApiError(err).message);
@@ -166,10 +178,10 @@ export default function StockPage() {
       return setError("Produit, entrepôt et quantité > 0 requis.");
     try {
       await createMovement.mutateAsync({
-        movement_type: mvType === "in" ? "purchase_receipt" : "manual_out",
+        movement_type: mvType === "in" ? "inbound" : "outbound",
         warehouse_id: mvWarehouse,
         product_id: mvProduct,
-        quantity: mvType === "in" ? mvQty : -mvQty,
+        quantity: mvQty,
       });
       setMvQty(0);
       setForm(null);
@@ -189,7 +201,7 @@ export default function StockPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           {can("warehouse:create") && (
-            <Button variant="outline" onClick={() => openForm("warehouse")}>
+            <Button variant="outline" onClick={() => openWarehouse(null)}>
               Ajouter un entrepôt
             </Button>
           )}
@@ -203,11 +215,29 @@ export default function StockPage() {
       <Card className="p-4">
         <h2 className="mb-3 font-semibold text-ink">Entrepôts</h2>
         <div className="flex flex-wrap items-center gap-2">
-          {warehouses.map((w) => (
-            <span key={w.id} className="rounded-full bg-subtle px-3 py-1 text-body text-muted">
-              {w.name}
-            </span>
-          ))}
+          {warehouses.map((w) => {
+            const label = (
+              <>
+                <span className="text-ink">{w.name}</span>
+                <span className="text-muted"> · {w.agency_name ?? "Commun"}</span>
+              </>
+            );
+            return can("warehouse:edit") ? (
+              <button
+                key={w.id}
+                type="button"
+                title={`Modifier ${w.name}`}
+                onClick={() => openWarehouse(w)}
+                className="rounded-full bg-subtle px-3 py-1 text-body hover:bg-primary-soft"
+              >
+                {label}
+              </button>
+            ) : (
+              <span key={w.id} className="rounded-full bg-subtle px-3 py-1 text-body">
+                {label}
+              </span>
+            );
+          })}
           {warehouses.length === 0 && (
             <p className="text-body text-muted">Aucun entrepôt.</p>
           )}
@@ -217,12 +247,12 @@ export default function StockPage() {
       <FormDialog
         open={form === "warehouse"}
         onOpenChange={closeForm}
-        title="Ajouter un entrepôt"
+        title={whEdited ? "Modifier l'entrepôt" : "Ajouter un entrepôt"}
         size="sm"
         error={error}
-        pending={createWarehouse.isPending}
-        submitLabel="Ajouter"
-        onSubmit={handleAddWarehouse}
+        pending={createWarehouse.isPending || updateWarehouse.isPending}
+        submitLabel={whEdited ? "Enregistrer" : "Ajouter"}
+        onSubmit={handleSaveWarehouse}
       >
         <Field label="Nom" required>
           {({ id }) => (
@@ -232,6 +262,27 @@ export default function StockPage() {
               onChange={(e) => setWhName(e.target.value)}
               placeholder="Ex. : Dépôt Yopougon"
             />
+          )}
+        </Field>
+        <Field
+          label="Succursale"
+          hint="Ses ventes puisent d'abord ici, puis dans les entrepôts communs et les autres."
+        >
+          {({ id, describedBy }) => (
+            <Select
+              id={id}
+              aria-describedby={describedBy}
+              value={whAgency ?? ""}
+              onChange={(e) => setWhAgency(e.target.value ? Number(e.target.value) : null)}
+            >
+              <option value="">Commun à toutes les succursales</option>
+              {whEdited?.agency_id && !agencies.some((a) => a.id === whEdited.agency_id) && (
+                <option value={whEdited.agency_id}>{whEdited.agency_name}</option>
+              )}
+              {agencies.map((a) => (
+                <option key={a.id} value={a.id}>{a.name}</option>
+              ))}
+            </Select>
           )}
         </Field>
       </FormDialog>

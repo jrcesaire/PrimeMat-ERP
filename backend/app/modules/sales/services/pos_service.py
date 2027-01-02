@@ -131,7 +131,8 @@ class PosService:
             from sqlalchemy import select
 
             warehouse_id = data.warehouse_id
-            if not warehouse_id:
+            default_id = warehouse_id
+            if not default_id:
                 result = await self.session.execute(
                     select(Warehouse)
                     .where(
@@ -142,9 +143,9 @@ class PosService:
                     .limit(1)
                 )
                 wh = result.scalar_one_or_none()
-                warehouse_id = wh.id if wh else None
+                default_id = wh.id if wh else None
 
-            if warehouse_id:
+            if default_id:
                 from app.modules.catalogue.models.product import Product
 
                 await stock_service.lock_products(
@@ -162,9 +163,14 @@ class PosService:
                     quantity = stock_quantity(line)
                     if quantity <= 0:
                         continue
+                    # Entrepôt imposé par la caisse, sinon le plus proche de la
+                    # succursale qui a l'article.
+                    source_id = warehouse_id or await stock_service.pick_warehouse(
+                        line.product_id, quantity, order.agency_id
+                    )
                     await stock_service.record_movement(
                         movement_type="outbound",
-                        warehouse_id=warehouse_id,
+                        warehouse_id=source_id or default_id,
                         product_id=line.product_id,
                         quantity=quantity,
                         reference_document="POS",

@@ -39,6 +39,8 @@ import { useModules, useModuleActions } from "@/hooks/useModules";
 import type { Company, ModuleInfo, PaymentInfo } from "@/lib/types";
 import { DocumentsTab } from "@/components/settings/documents-tab";
 import { SequencesTab } from "@/components/settings/sequences-tab";
+import { DeliveryCreditCard } from "@/components/settings/delivery-credit-card";
+import { OfflineNumberingCard } from "@/components/settings/offline-numbering-card";
 import { CatalogueSettings } from "@/components/settings/catalogue-settings";
 import { PaymentInfoFields } from "@/components/settings/payment-info-fields";
 import { EstablishmentsTab } from "@/components/settings/establishments-tab";
@@ -56,6 +58,8 @@ interface SystemUser {
   is_active: boolean;
   is_superuser: boolean;
   company_id: number;
+  /** Code de deux caractères porté par les devis établis sans internet. */
+  short_code?: string | null;
   created_at: string;
 }
 
@@ -772,6 +776,8 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
             )}
           </Card>
 
+          <DeliveryCreditCard />
+
           <Card className="p-6">
             <h2 className="mb-4 text-title font-semibold">Informations de l'application</h2>
             {appInfo ? (
@@ -788,7 +794,12 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
         </div>
       )}
 
-      {section === "sequences" && <SequencesTab />}
+      {section === "sequences" && (
+        <div className="space-y-8">
+          <SequencesTab />
+          <OfflineNumberingCard />
+        </div>
+      )}
       {section === "documents" && <DocumentsTab />}
 
       {section === "establishments" && canManageEstablishments && (
@@ -946,6 +957,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                   <thead>
                     <tr className="border-b border-line text-left text-micro uppercase tracking-[0.06em] text-muted">
                       <th className="px-3 py-2">Nom</th>
+                      <th className="px-3 py-2">Code</th>
                       <th className="px-3 py-2">Email</th>
                       <th className="px-3 py-2">Statut</th>
                       <th className="px-3 py-2">Droits</th>
@@ -957,6 +969,9 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                       <tr key={u.id} className="border-b border-line">
                         <td className="px-3 py-2 font-medium text-ink">
                           {u.first_name} {u.last_name}
+                        </td>
+                        <td className="px-3 py-2 tabular-nums text-muted">
+                          {u.short_code ?? "—"}
                         </td>
                         <td className="px-3 py-2 text-muted">{u.email}</td>
                         <td className="px-3 py-2">

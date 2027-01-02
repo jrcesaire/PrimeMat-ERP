@@ -42,7 +42,7 @@ def _events(entries: list[dict]) -> list[str]:
 async def _sale(c, user, qty: float = 5):
     """Devis confirmé et facture validée."""
     quote = await _new_quote(c, user, qty=qty)
-    order = await QuoteService(c.s).confirm_quote(quote.id, user_id=user.id)
+    order = await QuoteService(c.s).confirm_quote(quote.id)
     invoice = await InvoiceService(c.s).create_from_order(order.id)
     await InvoiceService(c.s).post_invoice(invoice.id)
     return quote, order, invoice
@@ -78,7 +78,7 @@ def test_order_edition_shows_before_after():
             await service.update_order(order.id, SalesOrderUpdate(
                 notes="Chantier fermé le lundi"
             ))
-            await service.confirm_order(order.id, user_id=awa.id)
+            await service.confirm_order(order.id)
             await service.back_to_draft(order.id)
             entries = await _read(c, "order", SalesOrder, order.id)
             assert _events(entries) == ["back_to_draft", "confirmed", "updated", "created"]
@@ -175,7 +175,7 @@ def test_return_lists_the_goods_and_the_credit_note():
             _, order, _ = await _sale(c, awa)
             service = DeliveryService(c.s)
             note = await service.create_from_order(order.id)
-            await service.update_status(note.id, "delivered")
+            await service.update_status(note.id, "delivered", credit_override=True)
             await service.return_delivery(
                 note.id, "Sacs percés", user_id=awa.id,
                 line_quantities={note.lines[0].id: 2},
@@ -244,7 +244,7 @@ def test_refused_actions_leave_nothing():
             note = await DeliveryService(c.s).create_from_order(order_id)
             note_id = note.id
             with pytest.raises(ValueError):
-                await DeliveryService(c.s).update_status(note_id, "delivered")
+                await DeliveryService(c.s).update_status(note_id, "delivered", credit_override=True)
             await c.s.rollback()
             assert _events(await _read(c, "delivery", DeliveryNote, note_id)) == ["created"]
             invoice = await InvoiceService(c.s).get_invoice(invoice_id)
@@ -261,17 +261,19 @@ def test_refused_actions_leave_nothing():
     _run(scenario())
 
 
-def test_credit_override_and_counter_sale():
+def test_unpaid_delivery_and_counter_sale():
     async def scenario():
-        async with _ctx(credit_limit=1000) as c:
+        async with _ctx() as c:
             awa = await _user(c, "Awa")
-            quote = await _new_quote(c, awa)
-            order = await QuoteService(c.s).confirm_quote(
-                quote.id, credit_override=True, user_id=awa.id
-            )
-            entries = await _read(c, "order", SalesOrder, order.id)
-            assert _events(entries) == ["confirmed", "credit_override", "created"]
-            assert list(_values(entries[1])) == ["Motif"]
+            _, order, _ = await _sale(c, awa)
+            service = DeliveryService(c.s)
+            note = await service.create_from_order(order.id)
+            await service.update_status(note.id, "delivered", credit_override=True)
+            entries = await _read(c, "delivery", DeliveryNote, note.id)
+            assert _events(entries) == ["delivered", "unpaid_allowed", "created"]
+            assert _values(entries[1]) == {"Reste dû": 5000}
+            on_order = await _read(c, "order", SalesOrder, order.id)
+            assert _events(on_order)[:2] == ["delivery_delivered", "unpaid_allowed"]
 
             sale = await PosService(c.s).create_pos_sale(PosSaleCreate(
                 partner_id=c.partner_id, amount=2000, method="cash",

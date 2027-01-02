@@ -56,6 +56,7 @@ describe("prochaine référence", () => {
     reset: "year",
     suffix_type: "custom",
     suffix_custom: "26",
+    suffix_position: "after",
   };
   const state = { next: "DEV-GEA-000008-26", lastNumber: 7, code: "GEA" };
 
@@ -81,6 +82,17 @@ describe("prochaine référence", () => {
     expect(nextReference(saved, { ...saved, suffix_type: "none" }, state).reference).toBe(
       "DEV-GEA-000008",
     );
+  });
+
+  it("place le suffixe avant la série et retrouve le numéro", () => {
+    const before: DocNomenclature = { ...saved, suffix_position: "before" };
+    expect(nextReference(saved, before, state).reference).toBe("DEV-GEA-26-000008");
+    expect(
+      nextReference(before, { ...before, suffix_type: "none" }, {
+        ...state,
+        next: "DEV-GEA-26-000008",
+      }).reference,
+    ).toBe("DEV-GEA-000008");
   });
 
   it("repart à 1 quand la réinitialisation change, sauf « Jamais »", () => {

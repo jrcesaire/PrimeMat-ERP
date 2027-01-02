@@ -26,8 +26,18 @@ from app.shared.enums import StockMovementType
 
 
 class Warehouse(Base, TenantMixin):
-    """Entrepôt / magasin / emplacement."""
+    """Entrepôt / magasin / emplacement.
 
+    ``agency_id`` rattache l'entrepôt à une succursale ; nul, il est commun à
+    toutes. Le stock d'une succursale est servi en premier pour ses ventes.
+    """
+
+    #: Jamais estampillé d'office : un entrepôt reste commun sauf choix explicite.
+    __agency_socle__ = True
+
+    agency_id: Mapped[int | None] = MappedColumn(
+        ForeignKey("agencies.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     name: Mapped[str] = MappedColumn(String(200), nullable=False)
     code: Mapped[str | None] = MappedColumn(String(30), index=True)
     warehouse_type: Mapped[str] = MappedColumn(String(20), default="warehouse")

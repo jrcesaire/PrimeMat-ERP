@@ -11,6 +11,7 @@ from app.core.models.company import Agency, Company
 from app.core.models.currency import Currency
 from app.core.models.tax import Tax
 from app.core.models.user import User, UserRole
+from app.core.models.user_code import UserCode
 from app.core.models.role import Permission, Role, RolePermission
 from app.core.models.setting import Setting
 from app.core.models.sequence import Sequence
@@ -30,6 +31,7 @@ __all__ = [
     "Tax",
     "User",
     "UserRole",
+    "UserCode",
     "Role",
     "Permission",
     "RolePermission",

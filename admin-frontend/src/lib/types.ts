@@ -194,6 +194,8 @@ export interface UserAdmin {
   is_verified: boolean;
   company_id: number;
   agency_id?: number | null;
+  /** Code de deux caractères porté par les devis établis sans internet. */
+  short_code?: string | null;
   is_superuser: boolean;
   /** Mot de passe initial non encore changé par l'utilisateur. */
   must_change_password: boolean;

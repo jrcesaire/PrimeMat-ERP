@@ -109,6 +109,23 @@ export function useCreateWarehouse() {
   });
 }
 
+export function useUpdateWarehouse() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      ...data
+    }: { id: number } & Pick<WarehouseCreate, "name" | "agency_id">): Promise<Warehouse> => {
+      const res = await apiClient.patch(`/stock/warehouses/${id}`, data);
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [STOCK_KEYS.warehouses] });
+      queryClient.invalidateQueries({ queryKey: [STOCK_KEYS.levels] });
+    },
+  });
+}
+
 export function useCreateMovement() {
   const queryClient = useQueryClient();
   return useMutation({

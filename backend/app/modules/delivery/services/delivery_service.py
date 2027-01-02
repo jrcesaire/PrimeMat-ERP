@@ -433,7 +433,13 @@ class DeliveryService:
         # Bornes de sécurité : 1 h à 30 jours.
         return max(1, min(hours, 24 * 30))
 
-    async def update_status(self, delivery_id: int, status: str) -> DeliveryNote | None:
+    async def update_status(
+        self,
+        delivery_id: int,
+        status: str,
+        *,
+        credit_override: bool = False,
+    ) -> DeliveryNote | None:
         """Fait avancer un bon de livraison selon les transitions autorisées.
 
         ``pending → in_progress → delivered → completed`` (ou ``cancelled``
@@ -441,7 +447,9 @@ class DeliveryService:
         livraison (ou à la complétion si livrée directement).
         La première transition vers ``delivered``/``completed`` **sort le
         stock** des produits de la commande (réservations consommées et
-        mouvements ``outbound``), une seule fois par bon.
+        mouvements ``outbound``), une seule fois par bon. Elle exige que la
+        vente soit soldée ; ``credit_override`` porte l'accord d'un responsable,
+        dans la limite du plafond par client.
         Lève ``ValueError`` si la transition demandée est interdite ou si le
         stock est insuffisant.
         """
@@ -474,6 +482,9 @@ class DeliveryService:
                 f"(statut attendu : {', '.join(allowed) or 'aucun'})."
             )
         already_out = delivery.stock_consumed_at is not None
+        done = (DeliveryStatus.DELIVERED.value, DeliveryStatus.COMPLETED.value)
+        if status in done and current not in done:
+            await self._check_payment(delivery, credit_override)
         if status in (DeliveryStatus.DELIVERED.value, DeliveryStatus.COMPLETED.value):
             await self._consume_stock_if_needed(delivery)
             await self._sync_delivered_quantities(delivery)
@@ -490,7 +501,6 @@ class DeliveryService:
             stock_out=not already_out and delivery.stock_consumed_at is not None,
         )
         # Un bon peut être terminé sans être passé par « livré ».
-        done = (DeliveryStatus.DELIVERED.value, DeliveryStatus.COMPLETED.value)
         if status == DeliveryStatus.CANCELLED.value:
             order_event = "delivery_cancelled"
         elif status in done and current not in done:
@@ -505,6 +515,23 @@ class DeliveryService:
         await self.session.commit()
         loaded = await self._load_delivery(delivery_id)
         return loaded or delivery
+
+    async def _check_payment(self, delivery: DeliveryNote, override: bool) -> None:
+        """Solde exigé à la livraison ; un accord donné laisse une trace."""
+        from app.modules.crm.services.credit_service import CreditService
+
+        credit = await CreditService(self.session).assert_deliverable(
+            delivery, override=override
+        )
+        if credit is None:
+            return
+        await document_history.record(
+            self.session, "delivery", delivery, "unpaid_allowed", remaining=credit.due
+        )
+        await document_history.record_on_order(
+            self.session, delivery.order_id, "unpaid_allowed",
+            delivery=delivery.reference, remaining=credit.due,
+        )
 
     async def _sync_delivered_quantities(self, delivery: DeliveryNote) -> None:
         """Met à jour ``quantity_delivered`` des lignes de commande.

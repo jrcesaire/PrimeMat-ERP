@@ -508,15 +508,11 @@ class OrderService:
         self,
         order_id: int,
         *,
-        credit_override: bool = False,
-        user_id: int | None = None,
         commit: bool = True,
     ) -> dict:
         """
         Confirme une commande **brouillon** et lance l'analyse de fulfillment.
 
-        - contrôle le plafond de crédit (``credit_override`` : dérogation d'un
-          responsable, tracée dans le journal d'audit) ;
         - réserve le stock disponible ;
         - calcule les besoins d'achat pour le solde.
 
@@ -531,27 +527,6 @@ class OrderService:
                 raise ValueError(
                     "Seule une commande au statut « brouillon » peut être "
                     f"confirmée (statut actuel : {order.status})."
-                )
-
-            from app.modules.crm.services.credit_service import (
-                CreditLimitError,
-                CreditService,
-            )
-
-            try:
-                await CreditService(self.session).assert_order_allowed(order)
-            except CreditLimitError as exc:
-                if not credit_override:
-                    raise
-                from app.core.services.audit_service import AuditService
-
-                await AuditService(self.session).log(
-                    "order.credit_override",
-                    "sales_order",
-                    order.id,
-                    company_id=order.company_id,
-                    user_id=user_id,
-                    new_values={"reference": order.reference, "reason": str(exc)},
                 )
 
             analysis = await self.analyze_fulfillment(order_id, commit=False)
@@ -625,6 +600,7 @@ class OrderService:
                     line.product_id,
                     min(required, available),
                     order_id=order.id,
+                    agency_id=order.agency_id,
                     commit=False,
                 )
                 line.quantity_reserved = reserved

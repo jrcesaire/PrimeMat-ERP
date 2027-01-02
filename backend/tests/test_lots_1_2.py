@@ -280,7 +280,7 @@ def test_acompte_paye_cree_un_bl_avec_les_produits() -> None:
                     for line in delivery.lines] == [
                 (c.product_id, 30, order.lines[0].id)]
             service = DeliveryService(c.s)
-            await service.update_status(delivery.id, "delivered")
+            await service.update_status(delivery.id, "delivered", credit_override=True)
             level = await _level(c)
             assert (float(level.quantity_on_hand), float(level.quantity_reserved)) == (70, 0)
     _run(scenario())
@@ -384,37 +384,6 @@ def test_validation_du_devis_reserve_le_stock_et_retour_brouillon_libere() -> No
     _run(scenario())
 
 
-def test_plafond_de_credit_sur_devis_et_derogation() -> None:
-    async def scenario():
-        async with _ctx(credit_limit=1000) as c:
-            quote_id = (await _quote(c)).id
-            service = QuoteService(c.s)
-            with pytest.raises(ValueError, match="Plafond"):
-                await service.confirm_quote(quote_id)
-            assert (await c.s.execute(select(SalesOrder))).scalars().all() == []
-            assert (await service.get_quote(quote_id)).status == "draft"
-            assert float((await _level(c)).quantity_reserved) == 0
-            order = await service.confirm_quote(quote_id, credit_override=True)
-            assert order.status == "confirmed"
-    _run(scenario())
-
-
-def test_encours_client_deduit_les_paiements() -> None:
-    async def scenario():
-        from app.modules.crm.services.credit_service import CreditService
-
-        async with _ctx(credit_limit=200000) as c:
-            quote = await _quote(c)
-            order = await QuoteService(c.s).confirm_quote(quote.id)
-            credit = CreditService(c.s)
-            assert await credit.outstanding(c.partner_id) == 118000
-            invoice = await InvoiceService(c.s).create_from_order(order.id, post=True)
-            await PaymentService(c.s).create_payment(PaymentCreate(
-                partner_id=c.partner_id, invoice_id=invoice.id, amount=118000))
-            assert await credit.outstanding(c.partner_id) == 0
-    _run(scenario())
-
-
 # ------------------------------------------------------------------ #
 # 2.2 Stock réservé
 # ------------------------------------------------------------------ #
@@ -468,7 +437,7 @@ def test_livraison_ne_prend_pas_la_reserve_d_un_autre_client() -> None:
             deliveries = DeliveryService(c.s)
             late = await deliveries.create_from_order(second.id)
             with pytest.raises(ValueError, match="Stock insuffisant"):
-                await deliveries.update_status(late.id, "delivered")
+                await deliveries.update_status(late.id, "delivered", credit_override=True)
             level = await _level(c)
             assert (float(level.quantity_on_hand), float(level.quantity_reserved)) == (10, 10)
     _run(scenario())
@@ -489,7 +458,7 @@ def test_produit_au_metre_reserve_la_longueur() -> None:
             await OrderService(c.s).confirm_order(order.id)
             assert float((await _level(c)).quantity_reserved) == 10
             delivery = await DeliveryService(c.s).create_from_order(order.id)
-            await DeliveryService(c.s).update_status(delivery.id, "delivered")
+            await DeliveryService(c.s).update_status(delivery.id, "delivered", credit_override=True)
             level = await _level(c)
             assert (float(level.quantity_on_hand), float(level.quantity_reserved)) == (90, 0)
             await DeliveryService(c.s).return_delivery(delivery.id)
@@ -606,45 +575,6 @@ def test_paiement_remis_en_brouillon_contre_passe_puis_reconfirme() -> None:
             assert (await c.s.execute(select(Payment))).scalars().all() == []
             assert len((await c.s.execute(select(JournalEntry))).scalars().all()) == 4
             assert all(value == 0 for value in (await _balances(c)).values())
-    _run(scenario())
-
-
-def test_plafond_pose_sur_la_fiche_locale_du_client() -> None:
-    """Modifier un client partagé crée une fiche locale : un seul et même client.
-
-    Le plafond saisi depuis l'établissement s'applique aussi aux devis portés
-    par la fiche commune, et l'encours réunit les deux fiches.
-    """
-    async def scenario() -> None:
-        from app.core.models.company import Agency
-        from app.core.services.copy_on_write import ensure_local_copy
-        from app.core.tenant import get_current_agency, set_current_agency
-
-        async with _ctx() as c:
-            before = get_current_agency()
-            agency = Agency(company_id=c.company_id, name="Site", code="SITE")
-            c.s.add(agency)
-            await c.s.commit()
-            agency_id = agency.id
-            shared = await c.s.get(Partner, c.partner_id)
-            quote_id = (await _quote(c, 1)).id
-            set_current_agency(agency_id)
-            try:
-                local = await ensure_local_copy(c.s, Partner, shared, agency_id)
-                local.credit_limit = 1
-                await c.s.commit()
-                service = QuoteService(c.s)
-                with pytest.raises(ValueError, match="(?i)plafond"):
-                    await service.confirm_quote(quote_id)
-                order = await service.confirm_quote(quote_id, credit_override=True)
-                from app.modules.crm.services.credit_service import CreditService
-
-                assert await CreditService(c.s).outstanding(local.id) == float(
-                    order.amount_total
-                )
-            finally:
-                set_current_agency(before)
-
     _run(scenario())
 
 

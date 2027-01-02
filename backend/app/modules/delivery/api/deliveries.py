@@ -9,15 +9,18 @@ from fastapi.responses import StreamingResponse
 from app.api.deps import SessionDep
 from app.core.dependencies.auth import get_current_active_user
 from app.core.dependencies.company import require_company_profile
-from app.core.dependencies.permissions import require_permission
+from app.core.dependencies.permissions import get_user_permissions, require_permission
 from app.core.models.company import Company
 from app.core.models.user import User
+from app.modules.crm.services.credit_service import CreditLimitError, CreditService
 from app.modules.delivery.models.delivery import DeliveryNote
 from app.modules.delivery.schemas import (
     DeliveryFromOrder,
+    DeliveryCreditRead,
     DeliveryRead,
     DeliveryReturnRequest,
     DeliveryScheduleUpdate,
+    DeliveryStatusUpdate,
 )
 from app.modules.delivery.services.delivery_service import DeliveryService
 from app.modules.delivery.services.export_service import DeliveryExportService
@@ -143,19 +146,54 @@ async def create_delivery_from_order(
 async def update_delivery_status(
     delivery_id: int,
     session: SessionDep,
-    status_update: dict,
-    _: User = Depends(require_permission("delivery", "edit")),
+    body: DeliveryStatusUpdate,
+    user: User = Depends(require_permission("delivery", "edit")),
 ):
+    """Fait avancer le bon. Livrer exige une vente soldée.
+
+    Refus ``409`` : ``credit_limit`` si un responsable peut donner son accord
+    (``credit_override``), ``credit_blocked`` si le plafond est dépassé.
+    """
+    if body.credit_override and not user.is_superuser:
+        permissions = await get_user_permissions(user, session)
+        if "*" not in permissions and "order:credit_override" not in permissions:
+            raise HTTPException(
+                status_code=403,
+                detail="Seul un responsable peut autoriser une livraison non soldée.",
+            )
     service = DeliveryService(session)
     try:
         delivery = await service.update_status(
-            delivery_id, status_update.get("status", "")
+            delivery_id,
+            body.status,
+            credit_override=body.credit_override,
+        )
+    except CreditLimitError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "credit_limit" if exc.can_override else "credit_blocked",
+                "message": str(exc),
+            },
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     if delivery is None:
         raise HTTPException(status_code=404, detail="Bon de livraison introuvable")
     return delivery
+
+
+@router.get("/notes/{delivery_id}/credit", response_model=DeliveryCreditRead)
+async def read_delivery_credit(
+    delivery_id: int,
+    session: SessionDep,
+    _: User = Depends(require_permission("delivery", "view")),
+):
+    """Reste à payer avant de livrer ce bon."""
+    delivery = await DeliveryService(session).get_delivery(delivery_id)
+    if delivery is None:
+        raise HTTPException(status_code=404, detail="Bon de livraison introuvable")
+    return await CreditService(session).delivery_credit(delivery)
 
 
 @router.patch("/notes/{delivery_id}/schedule", response_model=DeliveryRead)

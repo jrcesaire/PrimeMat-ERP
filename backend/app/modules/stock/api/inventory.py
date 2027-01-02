@@ -11,6 +11,7 @@ from sqlalchemy import or_, select
 from app.api.deps import SessionDep
 from app.core.dependencies.auth import get_current_active_user
 from app.core.dependencies.permissions import require_permission
+from app.core.models.company import Agency
 from app.core.models.user import User
 from app.modules.catalogue.models.product import Product
 from app.modules.stock.models.inventory import (
@@ -24,6 +25,7 @@ from app.modules.stock.schemas import (
     StockLevelRead,
     WarehouseCreate,
     WarehouseRead,
+    WarehouseUpdate,
 )
 from app.modules.stock.services.stock_service import StockService
 from app.shared.pagination import Limit, set_total_count, Skip
@@ -37,8 +39,34 @@ async def list_warehouses(
     session: SessionDep,
     _: User = Depends(require_permission("warehouse", "view")),
 ):
-    result = await session.execute(select(Warehouse).order_by(Warehouse.id))
-    return list(result.scalars().all())
+    warehouses = (
+        await session.execute(select(Warehouse).order_by(Warehouse.id))
+    ).scalars().all()
+    return await _with_agency(session, warehouses)
+
+
+async def _with_agency(session, warehouses) -> list[WarehouseRead]:  # noqa: ANN001
+    """Entrepôts accompagnés du nom de leur succursale."""
+    ids = {w.agency_id for w in warehouses if w.agency_id}
+    names = {}
+    if ids:
+        rows = await session.execute(select(Agency.id, Agency.name).where(Agency.id.in_(ids)))
+        names = dict(rows.tuples().all())
+    return [
+        WarehouseRead.model_validate(w).model_copy(
+            update={"agency_name": names.get(w.agency_id)}
+        )
+        for w in warehouses
+    ]
+
+
+async def _check_agency(session, agency_id: int | None, company_id: int) -> None:  # noqa: ANN001
+    """La succursale de rattachement appartient à l'entreprise de l'entrepôt."""
+    if agency_id is None:
+        return
+    agency = await session.get(Agency, agency_id)
+    if agency is None or agency.company_id != company_id:
+        raise HTTPException(status_code=400, detail="Succursale introuvable.")
 
 
 @router.post("/warehouses", response_model=WarehouseRead, status_code=status.HTTP_201_CREATED)
@@ -47,12 +75,37 @@ async def create_warehouse(
     session: SessionDep,
     user: User = Depends(require_permission("warehouse", "create")),
 ):
+    await _check_agency(session, body.agency_id, user.company_id)
     # company_id est NOT NULL (TenantMixin) et doit venir de l'utilisateur.
     warehouse = Warehouse(**body.model_dump(), company_id=user.company_id)
     session.add(warehouse)
     await session.commit()
     await session.refresh(warehouse)
-    return warehouse
+    return (await _with_agency(session, [warehouse]))[0]
+
+
+@router.patch("/warehouses/{warehouse_id}", response_model=WarehouseRead)
+async def update_warehouse(
+    warehouse_id: int,
+    body: WarehouseUpdate,
+    session: SessionDep,
+    _: User = Depends(require_permission("warehouse", "edit")),
+):
+    """Renomme un entrepôt ou change sa succursale (nulle : commun à toutes)."""
+    warehouse = (
+        await session.execute(select(Warehouse).where(Warehouse.id == warehouse_id))
+    ).scalar_one_or_none()
+    if warehouse is None:
+        raise HTTPException(status_code=404, detail="Entrepôt introuvable")
+    values = body.model_dump(exclude_unset=True)
+    if "agency_id" in values:
+        await _check_agency(session, values["agency_id"], warehouse.company_id)
+        warehouse.agency_id = values["agency_id"]
+    if values.get("name"):
+        warehouse.name = values["name"].strip()
+    await session.commit()
+    await session.refresh(warehouse)
+    return (await _with_agency(session, [warehouse]))[0]
 
 
 @router.get("/levels", response_model=list[StockLevelRead])

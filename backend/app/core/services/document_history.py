@@ -121,6 +121,7 @@ _TITLES: dict[str, str] = {
     # Bon de livraison
     "schedule": "a changé la date de livraison prévue",
     "in_progress": "a lancé la livraison",
+    "unpaid_allowed": "a autorisé la livraison avec un reste dû",
     "delivered": "a validé la livraison",
     "completed": "a terminé la livraison",
     "stock_out": "a régularisé la sortie de stock",

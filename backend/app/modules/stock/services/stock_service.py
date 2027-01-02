@@ -12,11 +12,13 @@ import logging
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.tenant import get_current_agency
 from app.shared.events import event_bus
 from app.modules.stock.models.inventory import (
     StockLevel,
     StockMovement,
     StockReservation,
+    Warehouse,
 )
 
 logger = logging.getLogger(__name__)
@@ -80,6 +82,54 @@ class StockService:
         if ids:
             await self._locked_levels(StockLevel.product_id.in_(ids))
 
+    async def _nearest_first(
+        self, levels: list[StockLevel], agency_id: int | None
+    ) -> list[StockLevel]:
+        """Ordre de prélèvement : succursale, puis commun, puis les autres.
+
+        Sans succursale connue, l'ordre des entrepôts ne change pas.
+        """
+        agency_id = agency_id or get_current_agency()
+        if agency_id is None or len(levels) < 2:
+            return levels
+        rows = await self.session.execute(
+            select(Warehouse.id, Warehouse.agency_id).where(
+                Warehouse.id.in_({level.warehouse_id for level in levels})
+            )
+        )
+        owners = dict(rows.tuples().all())
+        rank = {agency_id: 0, None: 1}
+        return sorted(
+            levels, key=lambda level: rank.get(owners.get(level.warehouse_id), 2)
+        )
+
+    async def pick_warehouse(
+        self, product_id: int, quantity: float, agency_id: int | None = None
+    ) -> int | None:
+        """Entrepôt qui sert une vente au comptoir.
+
+        Le plus proche capable de fournir toute la quantité ; à défaut, le plus
+        proche où l'article est suivi (la sortie dira ce qui manque).
+        """
+        levels = await self._nearest_first(
+            await self._active_levels(product_id), agency_id
+        )
+        enough = (
+            level for level in levels if level.available + _EPSILON >= quantity
+        )
+        level = next(enough, levels[0] if levels else None)
+        return level.warehouse_id if level else None
+
+    async def _active_levels(self, product_id: int) -> list[StockLevel]:
+        """Niveaux du produit dans les entrepôts en service."""
+        result = await self.session.execute(
+            select(StockLevel)
+            .join(Warehouse, Warehouse.id == StockLevel.warehouse_id)
+            .where(StockLevel.product_id == product_id, Warehouse.is_active.is_(True))
+            .order_by(Warehouse.id)
+        )
+        return list(result.scalars().all())
+
     async def _product_label(self, product_id: int) -> str:
         from app.modules.catalogue.models.product import Product
 
@@ -124,8 +174,6 @@ class StockService:
         )
         level = levels[0] if levels else None
         if level is None:
-            from app.modules.stock.models.inventory import Warehouse
-
             warehouse = await self.session.get(Warehouse, warehouse_id)
             if warehouse is None:
                 raise ValueError(f"Entrepôt {warehouse_id} introuvable")
@@ -265,16 +313,21 @@ class StockService:
         quantity: float,
         order_id: int | None = None,
         *,
+        agency_id: int | None = None,
         commit: bool = True,
     ) -> float:
         """
-        Réserve ``quantity`` en parcourant les entrepôts disposant de stock.
+        Réserve ``quantity`` en parcourant les entrepôts disposant de stock,
+        ceux de la succursale ``agency_id`` d'abord.
 
         Retourne la quantité effectivement réservée.
         """
         remaining = quantity
         reserved_total = 0.0
-        for level in await self._locked_levels(StockLevel.product_id == product_id):
+        levels = await self._nearest_first(
+            await self._locked_levels(StockLevel.product_id == product_id), agency_id
+        )
+        for level in levels:
             if remaining <= 0:
                 break
             take = min(level.available, remaining)
@@ -574,10 +627,13 @@ class StockService:
         if remaining <= 1e-9:
             return consumed
 
-        levels = await self._locked_levels(
-            StockLevel.product_id == product_id,
-            StockLevel.company_id == delivery.company_id,
-            StockLevel.quantity_on_hand > 0,
+        levels = await self._nearest_first(
+            await self._locked_levels(
+                StockLevel.product_id == product_id,
+                StockLevel.company_id == delivery.company_id,
+                StockLevel.quantity_on_hand > 0,
+            ),
+            delivery.agency_id,
         )
         for level in levels:
             if remaining <= 1e-9:
@@ -641,8 +697,6 @@ class StockService:
         - ``loss`` / ``damage`` / ``return``
         """
         from app.shared.enums import StockMovementType
-        from app.modules.stock.models.inventory import Warehouse
-
         if movement_type != StockMovementType.ADJUSTMENT.value and quantity <= 0:
             raise ValueError("La quantité du mouvement doit être strictement positive.")
         if quantity < 0:

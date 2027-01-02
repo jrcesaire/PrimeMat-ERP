@@ -41,6 +41,7 @@ from app.core.schemas.user import (
 )
 from app.core.security import generate_password, hash_password
 from app.core.services.audit_service import AuditService
+from app.core.services.user_code_service import assign_user_code
 
 #: Permission qui donne l'entrée de la console (Q-02).
 ADMIN_PERMISSION = ("admin", "view")
@@ -173,6 +174,7 @@ class AdminUserService:
             is_verified=bool(user.is_verified),
             company_id=user.company_id,
             agency_id=user.agency_id,
+            short_code=user.short_code,
             is_superuser=bool(user.is_superuser),
             must_change_password=bool(user.must_change_password),
             created_at=user.created_at,
@@ -405,6 +407,7 @@ class AdminUserService:
         )
         self.session.add(user)
         await self.session.flush()
+        await assign_user_code(self.session, user)
 
         for role in roles:
             self.session.add(UserRole(user_id=user.id, role_id=role.id))
@@ -484,8 +487,9 @@ class AdminUserService:
         last_name: str | None = None,
         email: str | None = None,
         phone: str | None = None,
+        short_code: str | None = None,
     ) -> UserAdminDetail:
-        """Modifie l'identité d'un compte (nom, prénom, e-mail, téléphone).
+        """Modifie l'identité d'un compte (nom, prénom, e-mail, téléphone, code).
 
         L'e-mail est unique sur toute la base : un doublon renvoie `409` et non une
         erreur serveur. Aucun autre champ n'est modifiable ici — les rôles, les
@@ -499,6 +503,7 @@ class AdminUserService:
             "last_name": target.last_name,
             "email": target.email,
             "phone": target.phone,
+            "short_code": target.short_code,
         }
 
         new_email = email.strip().lower() if email and email.strip() else None
@@ -523,12 +528,19 @@ class AdminUserService:
             target.email = new_email
         if phone is not None:
             target.phone = phone.strip() or None
+        if short_code and short_code.strip().upper() != target.short_code:
+            try:
+                await assign_user_code(self.session, target, short_code)
+            except ValueError as exc:
+                await self.session.rollback()
+                raise AdminUserInvalid(str(exc)) from None
 
         new_values = {
             "first_name": target.first_name,
             "last_name": target.last_name,
             "email": target.email,
             "phone": target.phone,
+            "short_code": target.short_code,
         }
 
         await self._audit(

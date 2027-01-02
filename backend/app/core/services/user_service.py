@@ -13,6 +13,7 @@ from app.core.models.user import User, UserRole
 from app.core.models.user import User
 from app.core.schemas.user import UserCreate, UserUpdate
 from app.core.security import hash_password
+from app.core.services.user_code_service import assign_user_code
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +48,7 @@ class UserService:
         )
         self.session.add(user)
         await self.session.flush()  # génère l'ID
+        await assign_user_code(self.session, user)
 
         # Attribue les rôles
         if data.role_ids:

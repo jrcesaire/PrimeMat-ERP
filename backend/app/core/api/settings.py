@@ -104,8 +104,11 @@ async def list_sequences(
         row = by_model.get(model)
         try:
             preview = await sequence_service.preview(model, company_id)
+            offline_preview = await sequence_service.preview(
+                model, company_id, offline=True
+            )
         except Exception:  # noqa: BLE001 — un aperçu ne doit jamais bloquer
-            preview = ""
+            preview = offline_preview = ""
         sequences.append(
             {
                 "model": model,
@@ -114,11 +117,14 @@ async def list_sequences(
                 "reset": rule.get("reset", "never"),
                 "suffix_type": rule.get("suffix_type", "none"),
                 "suffix_custom": rule.get("suffix_custom", ""),
+                "suffix_position": rule.get("suffix_position", "after"),
                 #: Une séquence est « en vigueur » dès qu'elle a émis un numéro
                 #: (compteur existant) ; sinon elle est prête mais non utilisée.
                 "in_use": row is not None,
                 "last_number": int(row.last_number) if row is not None else 0,
                 "next_reference": preview,
+                #: Forme d'un numéro émis sans internet par un poste relais.
+                "offline_reference": offline_preview,
             }
         )
     return {

@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.data.countries_currencies import CURRENCIES
 from app.core.security import hash_password
+from app.core.services.user_code_service import assign_user_code
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +81,7 @@ SYSTEM_PERMISSIONS: dict[str, list[str]] = {
     "partner": ["view", "create", "edit", "delete"],
     "site": ["view", "create", "edit"],
     "quote": ["view", "create", "edit", "confirm", "delete", "send"],
-    # ``credit_override`` : dépasser le plafond de crédit d'un client.
+    # ``credit_override`` : laisser livrer une vente non soldée.
     "order": ["view", "create", "edit", "confirm", "delete", "credit_override"],
     "warehouse": ["view", "create", "edit"],
     "stock_level": ["view", "edit"],
@@ -516,6 +517,7 @@ async def bootstrap_defaults(
         )
         session.add(admin_user)
         await session.flush()
+        await assign_user_code(session, admin_user)
         # Attache le rôle admin
         if "admin" in role_map:
             session.add(UserRole(user_id=admin_user.id, role_id=role_map["admin"].id))

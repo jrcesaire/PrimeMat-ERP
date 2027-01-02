@@ -15,6 +15,8 @@ export interface DocNomenclature {
   reset: "never" | "month" | "quarter" | "semester" | "year";
   suffix_type: "none" | "mmaa" | "aaaa" | "custom";
   suffix_custom: string;
+  /** Place du suffixe : après la série (`…-000123-0127`) ou avant. */
+  suffix_position: "after" | "before";
 }
 
 export type NomenclatureMap = Record<string, DocNomenclature>;
@@ -73,6 +75,8 @@ export interface SequenceEntry {
   last_number: number;
   /** Prochaine référence (aperçu, sans consommer le compteur). */
   next_reference: string;
+  /** Forme d'un numéro émis sans internet par un poste relais. */
+  offline_reference?: string;
 }
 
 export const SEQUENCES_KEY = ["settings", "sequences"];
@@ -122,6 +126,7 @@ export const DEFAULT_NOMENCLATURE: DocNomenclature = {
   reset: "year",
   suffix_type: "none",
   suffix_custom: "",
+  suffix_position: "after",
 };
 
 /**
@@ -253,7 +258,9 @@ export function previewReference(
     suffix = (cfg.suffix_custom || "").trim();
   }
   const prefix = (cfg.prefix || "").trim().replace(/^-+|-+$/g, "");
-  return [prefix, code, String(number).padStart(pad, "0"), suffix].filter(Boolean).join("-");
+  const serial = String(number).padStart(pad, "0");
+  const tail = cfg.suffix_position === "before" ? [suffix, serial] : [serial, suffix];
+  return [prefix, code, ...tail].filter(Boolean).join("-");
 }
 
 /**
@@ -273,14 +280,17 @@ export function nextReference(
     (field) =>
       saved[field] !== edited[field] &&
       // Le texte personnalisé ne compte que si ce suffixe est choisi.
-      (field !== "suffix_custom" || edited.suffix_type === "custom"),
+      (field !== "suffix_custom" || edited.suffix_type === "custom") &&
+      (field !== "suffix_position" || edited.suffix_type !== "none"),
   );
   if (!changed && state.next) return { reference: state.next, changed };
   let number = edited.reset === "never" ? state.lastNumber + 1 : 1;
   if (saved.reset === edited.reset) {
     const head = [saved.prefix.trim().replace(/^-+|-+$/g, ""), code].filter(Boolean).join("-");
     const serial = state.next.startsWith(head)
-      ? /^-?(\d+)/.exec(state.next.slice(head.length))
+      ? (saved.suffix_position === "before" ? /(\d+)$/ : /^-?(\d+)/).exec(
+          state.next.slice(head.length),
+        )
       : null;
     number = serial ? Number(serial[1]) : state.lastNumber + 1;
   }

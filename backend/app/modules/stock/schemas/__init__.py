@@ -12,6 +12,15 @@ class WarehouseCreate(BaseModel):
     code: str | None = None
     warehouse_type: str = "warehouse"
     address: dict[str, Any] = Field(default_factory=dict)
+    #: Succursale de rattachement ; nul : commun à toutes.
+    agency_id: int | None = None
+
+
+class WarehouseUpdate(BaseModel):
+    """Champs absents : inchangés."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    agency_id: int | None = None
 
 
 class WarehouseRead(BaseModel):
@@ -22,6 +31,8 @@ class WarehouseRead(BaseModel):
     code: str | None = None
     warehouse_type: str
     is_active: bool
+    agency_id: int | None = None
+    agency_name: str | None = None
 
 
 class StockLevelRead(BaseModel):

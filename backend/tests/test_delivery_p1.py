@@ -132,7 +132,8 @@ async def _scenario() -> None:
                 raise AssertionError("un second BL actif doit être refusé")
 
             await DeliveryService(session).update_status(
-                delivery.id, DeliveryStatus.DELIVERED.value
+                delivery.id, DeliveryStatus.DELIVERED.value,
+                credit_override=True,
             )
             order_line = (
                 await session.execute(
