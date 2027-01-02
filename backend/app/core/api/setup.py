@@ -26,6 +26,7 @@ from app.core.dependencies.auth import get_current_active_user
 from app.core.dependencies.permissions import require_superuser
 from app.core.models.company import Company
 from app.core.models.user import User
+from app.core.relay import state as relay_state
 from app.core.services.company_profile import company_profile
 from app.core.services.seed_service import bootstrap_defaults
 from app.core.services.setting_service import SettingService
@@ -139,6 +140,15 @@ def _validate_email(email: str) -> str:
     return email
 
 
+def _relay_step() -> str | None:
+    """Étape d'installation d'un poste relais (``None`` sur un serveur)."""
+    if not relay_state.is_relay():
+        return None
+    if relay_state.link is None:
+        return "pair"
+    return "ready" if relay_state.link.last_sync_at else "receiving"
+
+
 async def _setup_state(session) -> dict:
     """État du premier lancement : admin créé ? entreprise configurée ?"""
     has_users = (await session.execute(
@@ -163,6 +173,7 @@ async def _setup_state(session) -> dict:
         # La complétude, elle, conditionne la création des documents. Un report
         # ne la change pas : l'écran revient à la première tentative.
         **company_profile(company),
+        "relay": _relay_step(),
         "company_name": company.name if company else None,
         "company_code": company.code if company else None,
         "currency_code": company.currency_code if company else None,
@@ -217,6 +228,8 @@ async def setup_create_admin(
     Refusé (403) dès qu'un utilisateur existe — la base n'est plus vierge.
     """
     _rate_limit(request)
+    if relay_state.is_relay():
+        raise HTTPException(403, "Ce poste relais reçoit ses comptes du serveur.")
 
     # Garde-fou atomique : seulement si AUCUN utilisateur
     has_users = (await session.execute(

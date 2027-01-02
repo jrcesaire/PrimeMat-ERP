@@ -15,6 +15,7 @@ from app.core.api.users import router as users_router
 from app.core.api.agencies import router as agencies_router
 from app.core.api.companies import router as companies_router
 from app.core.api.notifications import router as notifications_router
+from app.core.api.relay import router as relay_router
 from app.core.api.roles import router as roles_router
 from app.core.api.settings import router as settings_router
 from app.core.api.system import router as system_router
@@ -41,5 +42,7 @@ router.include_router(notifications_router, prefix="/notifications", tags=["noti
 router.include_router(system_router, prefix="/system", tags=["system"])
 # Setup — configuration initiale (premier lancement, endpoints publics)
 router.include_router(setup_router, prefix="/setup", tags=["setup"])
+# Postes relais : ERP d'une succursale sans internet
+router.include_router(relay_router, prefix="/relay", tags=["relay"])
 # Console d'administration — backoffice séparé, gardé par ``admin:view``
 router.include_router(admin_router, prefix="/admin", tags=["admin"])

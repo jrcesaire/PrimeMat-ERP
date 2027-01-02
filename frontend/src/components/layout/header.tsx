@@ -11,6 +11,7 @@
 import { useCurrentUser } from "@/hooks/useAuth";
 import { useAppLocation } from "@/hooks/useAppLocation";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
+import { RelayIndicator } from "@/components/relay/relay-indicator";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Menu, Bell, ArrowLeft, LayoutGrid, PanelLeftClose, PanelLeftOpen, Store } from "lucide-react";
@@ -143,6 +144,7 @@ export function Header({
 
       {/* Droite : thème, notifications, compte et site actif */}
       <div className="flex shrink-0 items-center gap-2">
+        <RelayIndicator />
         <ThemeToggle />
         <Button
           variant="ghost"

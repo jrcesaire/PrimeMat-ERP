@@ -16,6 +16,8 @@ export const SETUP_KEY = "setup-status";
 export interface SetupStatus {
   needs_admin: boolean;
   needs_company: boolean;
+  /** Installation d'un poste relais ; `null` sur un serveur. */
+  relay: "pair" | "receiving" | "ready" | null;
   /** Tous les champs obligatoires sont renseignés. */
   company_complete: boolean;
   /** Champs obligatoires manquants, prêts à afficher. */

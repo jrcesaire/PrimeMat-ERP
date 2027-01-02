@@ -17,6 +17,7 @@ import { ThemeToggle } from "@/components/dashboard/ThemeToggle";
 import { AccountMenuContent } from "@/components/layout/account-menu";
 import { BrumeRail, moduleLabel, useVisibleModules } from "@/components/layout/brume-rail";
 import { GlobalSearch } from "@/components/layout/global-search";
+import { RelayIndicator } from "@/components/relay/relay-indicator";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -188,6 +189,7 @@ export function AtelierHeader() {
       )}
 
       <div className={cn(GROUP, "gap-1")}>
+        <RelayIndicator />
         <Button
           variant="ghost"
           size="icon"

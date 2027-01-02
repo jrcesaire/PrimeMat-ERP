@@ -1,0 +1,115 @@
+"""Suivi des saisies faites sur le poste relais et attribution de leurs numéros.
+
+Écoute toutes les sessions : aucun service métier n'a à connaître le relais.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+from weakref import WeakKeyDictionary
+
+from sqlalchemy import delete, event, func, insert, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Mapper
+
+from app.core.models.relay import RelayOutbox
+from app.core.relay import state
+
+_FLAG = "relay_outbox_changed"
+
+#: Fiches créées sur le relais : identifiants dans la plage du poste.
+_ROOTS = {"partners", "sites", "quotes"}
+#: Détails créés sur le relais : identifiants provisoires.
+_DETAILS = {
+    "contacts", "partner_address", "partner_categories", "quote_lines",
+    "quote_line_cuts", "audit_logs", "product_variants", "product_variant_properties",
+}
+#: Détail → fiche à renvoyer.
+_PARENTS = {
+    "contacts": ("partners", "partner_id"),
+    "partner_address": ("partners", "partner_id"),
+    "partner_categories": ("partners", "partner_id"),
+    "quote_lines": ("quotes", "quote_id"),
+}
+
+#: Derniers identifiants donnés, par base : le poste n'a qu'un seul processus.
+_last: WeakKeyDictionary[Any, dict[str, int]] = WeakKeyDictionary()
+
+
+@event.listens_for(Mapper, "before_insert")
+def _give_id(mapper, connection, target) -> None:  # noqa: ANN001
+    source = mapper.local_table
+    name = source.name
+    if name not in _ROOTS and name not in _DETAILS:
+        return
+    if getattr(target, "id", None) is not None:
+        return
+    relay = state.active()
+    if relay and name in _ROOTS:
+        start = state.link.slot * state.SLOT_SIZE  # type: ignore[union-attr]
+        end = start + state.SLOT_SIZE
+    elif relay:
+        start, end = state.LOCAL_BASE, 2**31
+    elif name in _ROOTS and connection.dialect.name == "sqlite":
+        # SQLite numérote après le plus grand identifiant présent : sans cela,
+        # le serveur entrerait dans la plage d'un relais après son premier envoi.
+        start, end = 0, state.SLOT_SIZE
+        if (connection.scalar(select(func.max(source.c.id))) or 0) < end:
+            return
+    else:
+        return
+    last = _last.setdefault(connection.engine, {})
+    top = connection.scalar(
+        select(func.max(source.c.id)).where(source.c.id >= start, source.c.id < end)
+    )
+    last[name] = max(last.get(name, start), top or start) + 1
+    target.id = last[name]
+
+
+_Session = AsyncSession.sync_session_class
+
+
+@event.listens_for(_Session, "after_flush")
+def _queue(session, flush_context) -> None:  # noqa: ANN001
+    """Note dans la boîte d'envoi chaque fiche touchée par cette écriture."""
+    if not state.active():
+        return
+    touched: dict[tuple[str, int], None] = {}
+    changed = [*session.new, *session.deleted]
+    changed += [item for item in session.dirty if session.is_modified(item)]
+    for item in changed:
+        name = getattr(type(item), "__tablename__", None)
+        if name in _ROOTS:
+            touched[name, item.id] = None
+        elif name in _PARENTS:
+            root, column = _PARENTS[name]
+            parent_id = getattr(item, column, None)
+            if parent_id is not None:
+                touched[root, parent_id] = None
+        elif name == "audit_logs" and item.entity_type == "quote" and item.entity_id:
+            touched["quotes", item.entity_id] = None
+    if not touched:
+        return
+    connection = session.connection()
+    box = RelayOutbox.__table__
+    for name, row_id in touched:
+        connection.execute(
+            delete(box).where(box.c.table_name == name, box.c.row_id == row_id)
+        )
+        connection.execute(insert(box).values(
+            table_name=name, row_id=row_id, queued_at=datetime.utcnow()
+        ))
+    session.info[_FLAG] = True
+
+
+@event.listens_for(_Session, "after_commit")
+def _wake(session) -> None:  # noqa: ANN001
+    if session.info.pop(_FLAG, False):
+        from app.core.relay import client
+
+        client.wake()
+
+
+@event.listens_for(_Session, "after_rollback")
+def _forget(session) -> None:  # noqa: ANN001
+    session.info.pop(_FLAG, None)

@@ -250,6 +250,19 @@ DEFAULT_SETTINGS: dict[str, dict[str, Any]] = {
         "is_public": True,
         "description": "Composition des numéros émis sans internet par un poste relais",
     },
+    # Postes relais : seuils d'alerte et durée visée sans contact (jours),
+    # intervalle de relecture (minutes), ancienneté des devis emportés (jours).
+    "relay_rules": {
+        "value": {
+            "alert_days": [3, 7, 12],
+            "max_days": 14,
+            "sync_minutes": 5,
+            "quote_days": 90,
+        },
+        "type": "json",
+        "is_public": True,
+        "description": "Postes relais : alertes sans internet et rythme des échanges",
+    },
     # Reste dû toléré à la livraison, par client et toutes succursales
     # confondues, avec l'accord d'un responsable. 0 = aucune exception.
     "delivery_credit_ceiling": {

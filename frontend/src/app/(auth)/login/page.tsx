@@ -82,7 +82,9 @@ export default function LoginPage() {
   // Premier lancement (base vierge) → wizard de configuration initiale
   const { data: setupStatus } = useSetupStatus();
   useEffect(() => {
-    if (setupStatus?.needs_admin) router.replace("/setup");
+    if (setupStatus?.relay === "pair" || setupStatus?.relay === "receiving") {
+      router.replace("/setup/relais");
+    } else if (setupStatus?.needs_admin) router.replace("/setup");
   }, [setupStatus, router]);
 
   const { data: branding } = useLoginBranding();

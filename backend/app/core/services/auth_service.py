@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.config import settings
+from app.core.relay import state as relay_state
 from app.core.models.company import Agency
 from app.core.models.role import Permission, Role, RolePermission
 from app.core.models.user import User, UserRole
@@ -132,6 +133,9 @@ class AuthService:
             # restent consultables — mais on ne peut plus y entrer.
             Agency.is_archived.is_(False),
         )
+        if relay_state.active():
+            # Un poste relais ne sert que sa succursale.
+            stmt = stmt.where(Agency.id == relay_state.link.agency_id)
 
         if not await self.sees_all_agencies(user):
             member_ids = {

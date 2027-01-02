@@ -226,8 +226,10 @@ class CrmService:
     # ------------------------------------------------------------------ #
     # Chantiers (sites)
     # ------------------------------------------------------------------ #
-    async def create_site(self, partner_id: int, data: SiteCreate) -> Site:
-        site = Site(**data.model_dump(), partner_id=partner_id)
+    async def create_site(self, partner: Partner, data: SiteCreate) -> Site:
+        site = Site(
+            **data.model_dump(), partner_id=partner.id, company_id=partner.company_id
+        )
         self.session.add(site)
         await self.session.commit()
         await self.session.refresh(site)

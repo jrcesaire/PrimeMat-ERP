@@ -66,7 +66,9 @@ export default function SetupPage() {
 
   // Instance déjà configurée → retour à la connexion
   useEffect(() => {
-    if (status && !status.needs_admin) {
+    if (status?.relay === "pair") {
+      window.location.replace("/setup/relais");
+    } else if (status && !status.needs_admin) {
       window.location.href = "/login";
     }
   }, [status]);

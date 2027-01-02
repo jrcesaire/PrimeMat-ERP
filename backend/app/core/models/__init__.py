@@ -20,6 +20,7 @@ from app.core.models.document_delivery import DocumentDelivery
 from app.core.models.document_template import DocumentTemplate
 from app.core.models.dunning_event import DunningEvent
 from app.core.models.module_info import ModuleInfo
+from app.core.models.relay import Relay, RelayConflict, RelayLink, RelayOutbox, RelayRow
 
 __all__ = [
     "Base",
@@ -42,4 +43,9 @@ __all__ = [
     "DocumentTemplate",
     "DunningEvent",
     "ModuleInfo",
+    "Relay",
+    "RelayConflict",
+    "RelayLink",
+    "RelayOutbox",
+    "RelayRow",
 ]

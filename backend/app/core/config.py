@@ -150,6 +150,12 @@ class Settings(BaseSettings):
     # site se met à jour seul, toutes les cinq minutes).
     site_url: str | None = None
 
+    # Poste relais : cet ERP est celui d'une succursale et travaille sans
+    # internet, rattaché à un serveur. Se décide à l'installation seulement.
+    relay_mode: bool = False
+    # Secondes entre deux contacts avec le serveur (état « en ligne »).
+    relay_ping_seconds: int = 20
+
     # ------------------------------------------------------------------ #
     # Assistant IA (devis à partir d'un texte, d'une photo ou d'un document)
     #

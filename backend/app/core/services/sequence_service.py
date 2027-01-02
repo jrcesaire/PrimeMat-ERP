@@ -32,6 +32,7 @@ from app.core.models.company import Agency, Company
 from app.core.models.sequence import Sequence
 from app.core.models.user import User
 from app.core.offline import is_offline
+from app.core.relay import client as relay_client, state as relay_state
 from app.core.services.user_code_service import assign_user_code
 from app.core.tenant import (
     INCLUDE_ALL_AGENCIES,
@@ -111,6 +112,13 @@ class SequenceService:
         """
         company_id = await self._resolve_company(company_id)
         offline = is_offline()
+        if relay_state.active():
+            # Poste relais : la série du serveur tant qu'il répond, sinon celle
+            # réservée aux coupures.
+            number = await relay_client.next_number(model, get_current_actor()[0])
+            if number:
+                return number
+            offline = True
         seq = await self._get_or_create(
             f"{model}{OFFLINE_COUNTER}" if offline else model, company_id, prefix, model
         )
@@ -132,7 +140,8 @@ class SequenceService:
         ``offline`` : référence émise sans internet (à défaut, le mode courant).
         """
         company_id = await self._resolve_company(company_id)
-        offline = is_offline() if offline is None else offline
+        if offline is None:
+            offline = is_offline() or (relay_state.active() and not relay_state.online)
         seq = await self._find(f"{model}{OFFLINE_COUNTER}" if offline else model, company_id)
         # Site jamais utilisé : l'aperçu reprend la nomenclature modèle, comme
         # le fera la création du compteur au premier document.

@@ -14,6 +14,7 @@ import { ThemeToggle } from "@/components/dashboard/ThemeToggle";
 import { AccountMenuContent } from "@/components/layout/account-menu";
 import { BrumeRail } from "@/components/layout/brume-rail";
 import { GlobalSearch } from "@/components/layout/global-search";
+import { RelayIndicator } from "@/components/relay/relay-indicator";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
@@ -101,6 +102,7 @@ export function BrumeHeader() {
       )}
 
       <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
+        <RelayIndicator />
         <Button
           variant="ghost"
           size="icon"

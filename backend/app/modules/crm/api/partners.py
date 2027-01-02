@@ -315,7 +315,9 @@ async def add_contact(
         raise HTTPException(status_code=404, detail="Partenaire introuvable")
     from app.modules.crm.models.partner import Contact
 
-    contact = Contact(**body.model_dump(), partner_id=partner_id)
+    contact = Contact(
+        **body.model_dump(), partner_id=partner_id, company_id=partner.company_id
+    )
     session.add(contact)
     await session.commit()
     await session.refresh(contact)
@@ -346,4 +348,4 @@ async def create_site(
     partner = await service.get_partner(partner_id)
     if partner is None:
         raise HTTPException(status_code=404, detail="Partenaire introuvable")
-    return await service.create_site(partner_id, body)
+    return await service.create_site(partner, body)

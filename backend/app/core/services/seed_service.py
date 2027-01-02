@@ -343,6 +343,9 @@ async def seed_reference_data() -> list[str]:
     bootstrap automatique est désactivé — c'est la configuration attendue en
     production.
     """
+    if settings.relay_mode:
+        return []  # Un poste relais reçoit tout du serveur.
+
     from app.core.database import AsyncSessionLocal
 
     async with AsyncSessionLocal() as session:
@@ -683,6 +686,9 @@ async def _sync_system_permissions(session: AsyncSession) -> list[str]:
 
 async def sync_system_permissions() -> list[str]:
     """Point d'entrée — ouvre sa session puis délègue à la synchro add-only."""
+    if settings.relay_mode:
+        return []  # Un poste relais reçoit tout du serveur.
+
     from app.core.database import AsyncSessionLocal
 
     async with AsyncSessionLocal() as session:
@@ -700,6 +706,9 @@ async def sync_payroll_defaults() -> int:
 
     Retourne le nombre d'entreprises dotées d'une structure à cette exécution.
     """
+    if settings.relay_mode:
+        return 0  # Un poste relais reçoit tout du serveur.
+
     from app.core.database import AsyncSessionLocal
     from app.core.models.company import Company
     from app.modules.payroll.models.structure import PayrollStructure
@@ -750,6 +759,9 @@ async def sync_catalogue_defaults() -> int:
 
     Retourne le nombre d'entreprises ayant reçu au moins une unité.
     """
+    if settings.relay_mode:
+        return 0  # Un poste relais reçoit tout du serveur.
+
     from app.core.database import AsyncSessionLocal
     from app.core.models.company import Company
     from app.modules.catalogue.services.unit_seed import seed_units
@@ -781,6 +793,9 @@ async def sync_catalogue_defaults() -> int:
 
 async def run_bootstrap_if_needed() -> dict[str, list[str]] | None:
     """Exécute le bootstrap au démarrage (dev uniquement) si la base est vide."""
+    if settings.relay_mode:
+        return None  # Un poste relais reçoit tout du serveur.
+
     if not settings.bootstrap_on_startup:
         return None
 

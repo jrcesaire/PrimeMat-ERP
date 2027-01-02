@@ -10,6 +10,7 @@ Configure :
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -22,6 +23,8 @@ from app.api.api import api_router, include_module_routers
 from app.core.config import settings
 from app.core.database import close_db, init_db
 from app.core.modules import ModuleRegistry
+from app.core.relay import client as relay_client, state as relay_state, tracking  # noqa: F401
+from app.core.relay.guard import relay_guard
 from app.core.tenant import reset_tenant_context
 
 logging.basicConfig(
@@ -100,9 +103,17 @@ async def lifespan(app: FastAPI):
     # Inclusion des routeurs des modules (purchases)
     include_module_routers(registry.list_active_modules())
 
+    # Poste relais : échanges avec le serveur, tant que l'ERP tourne.
+    relay_task = None
+    if relay_state.is_relay():
+        await relay_client.load_link()
+        relay_task = asyncio.create_task(relay_client.run_forever())
+
     yield
 
     # Cleanup
+    if relay_task:
+        relay_task.cancel()
     await close_db()
     await registry.shutdown()
     logger.info("👋 Arrêt de l'application")
@@ -149,6 +160,9 @@ async def tenant_context_isolation(request, call_next):  # noqa: ANN001
     finally:
         reset_tenant_context()
 
+
+# Poste relais : refuse les actions qu'il ne sait pas renvoyer au serveur.
+app.middleware("http")(relay_guard)
 
 # CORS — origines explicites (jamais `*` avec allow_credentials)
 app.add_middleware(

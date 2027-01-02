@@ -55,10 +55,12 @@ TENANT_EXCLUDED_MODELS: frozenset[str] = frozenset({"Permission", "Role"})
 # sélectionné, qui n'est pas forcément celui du jeton. Le borner par le contexte
 # rendrait la fonctionnalité inutilisable dès qu'on administre un autre site.
 #
+# ``Relay`` : l'administrateur gère les postes de toutes les succursales.
+#
 # ``Warehouse.agency_id`` est un **rattachement**, pas une frontière : une
 # succursale sans dépôt continue de vendre depuis celui du siège.
 AGENCY_EXCLUDED_MODELS: frozenset[str] = frozenset(
-    {"User", "UserAgency", "Agency", "Company", "ProductAgency", "Warehouse"}
+    {"User", "UserAgency", "Agency", "Company", "ProductAgency", "Warehouse", "Relay"}
 )
 
 # Options d'exécution permettant de lever ponctuellement un filtre.

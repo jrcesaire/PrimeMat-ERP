@@ -22,6 +22,7 @@ import {
   MessageSquare,
   Palette,
   Plug,
+  RadioTower,
   Receipt,
   Settings as SettingsIcon,
   ShieldAlert,
@@ -129,6 +130,14 @@ export const SETTINGS_APP_GROUP: SettingsGroup = {
       description: "Activation et désactivation des modules métier",
       href: "/dashboard/settings/modules",
       icon: Plug,
+      superuserOnly: true,
+    },
+    {
+      key: "relays",
+      label: "Postes relais",
+      description: "ERP des succursales qui continue sans internet",
+      href: "/dashboard/settings/postes-relais",
+      icon: RadioTower,
       superuserOnly: true,
     },
     {

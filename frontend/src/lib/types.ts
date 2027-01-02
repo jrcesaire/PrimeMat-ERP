@@ -118,6 +118,8 @@ export interface Agency {
   address: Record<string, unknown>;
   phone?: string;
   email?: string;
+  /** Établissement archivé : n'est plus proposé. */
+  is_archived?: boolean;
   is_active: boolean;
   /** Établissement siège (reçoit les données historiques). */
   is_headquarters?: boolean;

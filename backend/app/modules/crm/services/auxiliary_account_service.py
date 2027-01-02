@@ -15,6 +15,7 @@ from typing import Any, Literal
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.relay import state as relay_state
 from app.core.tenant import INCLUDE_ALL_AGENCIES
 from app.modules.accounting.data import (
     auxiliary_roots,
@@ -132,6 +133,10 @@ class AuxiliaryAccountService:
         ``values`` ne contient que les champs réellement fournis. Le compte est
         porté par toutes les fiches du tiers.
         """
+        if relay_state.active():
+            # Deux succursales prendraient le même numéro : le serveur attribue
+            # le compte quand la fiche lui parvient.
+            return
         for field, kind in FIELDS.items():
             if field not in values:
                 continue
