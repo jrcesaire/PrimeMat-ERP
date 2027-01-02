@@ -486,8 +486,12 @@ async def update_setting(
     body: SettingUpsert,
     _: User = Depends(require_permission("setting", "edit")),
 ):
-    """Met à jour un paramètre existant (body JSON partiel)."""
-    from app.core.services.setting_service import SettingService
+    """Met à jour un paramètre (body JSON partiel).
+
+    Un paramètre connu du code mais jamais enregistré est créé : sur une base
+    neuve, l'écran affiche sa valeur par défaut et doit pouvoir la changer.
+    """
+    from app.core.services.setting_service import DEFAULT_SETTINGS, SettingService
 
     svc = SettingService(session)
     setting = await svc.update(
@@ -499,6 +503,17 @@ async def update_setting(
         body.company_id,
         body.agency_id,
     )
+    if setting is None and key in DEFAULT_SETTINGS:
+        default = DEFAULT_SETTINGS[key]
+        setting = await svc.set(
+            key,
+            body.value,
+            default["type"],
+            default["is_public"],
+            body.description or default.get("description"),
+            body.company_id,
+            body.agency_id,
+        )
     if setting is None:
         raise HTTPException(status_code=404, detail=f"Paramètre '{key}' introuvable")
     return setting

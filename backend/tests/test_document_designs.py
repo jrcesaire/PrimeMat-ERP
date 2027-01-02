@@ -9,11 +9,13 @@ import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from pydantic import ValidationError
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
 from app.core import database
 from app.core.api import document_templates as api
+from app.core.api import settings as settings_api
 from app.core.dependencies.auth import get_current_active_user
 from app.core.documents.custom_templates import builtin_key, quote_design
 from app.core.documents.context import ContextBuilder
@@ -342,6 +344,7 @@ def base(monkeypatch):
     user = SimpleNamespace(id=1, company_id=1, is_superuser=True, user_roles=[])
     app = FastAPI()
     app.include_router(api.router, prefix="/m")
+    app.include_router(settings_api.router, prefix="/s")
 
     async def session():
         async with sessions() as current:
@@ -402,6 +405,24 @@ def test_creer_modifier_choisir_supprimer(base) -> None:
         assert await quote_design(1) is None
         assert (await client.delete(f"/m/{key}")).status_code == 204
         assert (await client.get(f"/m/{key}")).status_code == 404
+
+    base(scenario)
+
+
+def test_choisir_un_modele_sur_une_base_neuve(base) -> None:
+    """Le premier choix crée le réglage, le suivant le modifie."""
+
+    async def scenario(client, sessions, user):
+        url = "/s/doc_invoice_template"
+        assert (await client.get(url)).json()["scope"] == "default"
+        for value in ("modele_3", "modele_2"):
+            answer = await client.put(url, json={"value": value})
+            assert answer.status_code == 200, answer.text
+            assert (await client.get(url)).json()["value"] == value
+        async with sessions() as session:
+            rows = (await session.execute(select(Setting))).scalars().all()
+        assert [(row.key, row.value) for row in rows] == [("doc_invoice_template", "modele_2")]
+        assert (await client.put("/s/inconnu", json={"value": "x"})).status_code == 404
 
     base(scenario)
 
