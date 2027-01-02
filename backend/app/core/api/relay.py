@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import secrets
 import time
 from datetime import datetime, timedelta
@@ -17,6 +18,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
+from sqlalchemy.exc import OperationalError
 
 from app.api.deps import SessionDep
 from app.core.dependencies.auth import get_current_active_user
@@ -34,6 +36,8 @@ from app.core.tenant import (
     set_current_agency,
     set_current_company,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -345,11 +349,14 @@ async def sync_push(
     await _same_version(session, relay, body.schema_id)
     if any(item.table not in spec.ROOTS for item in body.items):
         raise HTTPException(400, "Table non modifiable depuis un poste relais")
-    return {
-        "results": await Deposit(session, relay).apply(
-            [item.model_dump() for item in body.items]
-        )
-    }
+    try:
+        results = await Deposit(session, relay).apply([item.model_dump() for item in body.items])
+    except OperationalError as exc:
+        # Panne passagère : ce n'est pas un refus, le relais renverra le lot.
+        await session.rollback()
+        logger.warning("Dépôt d'un relais à refaire : %s", type(exc.orig).__name__)
+        raise HTTPException(503, "Le serveur est occupé, nouvel essai automatique.") from exc
+    return {"results": results}
 
 
 class NumberRequest(BaseModel):

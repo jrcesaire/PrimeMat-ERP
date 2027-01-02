@@ -9,9 +9,12 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 from tests.test_lots_1_2 import _ctx, _run
 
+from app.core.api.relay import PushRequest, sync_push
 from app.core.models.company import Agency, Company
 from app.core.models.relay import Relay, RelayConflict
 from app.core.models.setting import Setting
@@ -245,6 +248,29 @@ def test_depots_refuses():
                 {"table": "quotes", "doc": _quote_doc(c, id=10_000_009)},
             ])
             assert [r["status"] for r in results] == ["rejected", "ok"]
+    _run(scenario())
+
+
+def test_base_occupee_nest_pas_un_refus(monkeypatch):
+    """Une panne passagère doit être renvoyée, jamais notée « fiche illisible »."""
+    async def scenario():
+        async with _ctx() as c:
+            await _world(c)
+            body = PushRequest(
+                schema_id=spec.fingerprint(), items=[{"table": "quotes", "doc": _quote_doc(c)}]
+            )
+
+            async def busy(*args):
+                raise OperationalError("insert", {}, Exception("database is locked"))
+
+            with monkeypatch.context() as patch:
+                patch.setattr(Deposit, "_one", busy)
+                with pytest.raises(HTTPException) as caught:
+                    await sync_push(body, c.s, c.relay)
+            assert caught.value.status_code == 503
+            relay = await c.s.scalar(select(Relay))
+            [done] = (await sync_push(body, c.s, relay))["results"]
+            assert done["status"] == "ok"
     _run(scenario())
 
 

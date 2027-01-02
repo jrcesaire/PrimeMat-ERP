@@ -342,7 +342,8 @@ def main(server: Erp, relay: Erp) -> None:
         assert relay.sql(query) == server.sql(query), name
     for erp in ("serveur", "relais"):
         text = (FOLDER / f"{erp}.log").read_text(encoding="utf-8", errors="replace")
-        assert "Traceback" not in text, text[text.index("Traceback") - 500:][:4000]
+        for sign in ('" 500 ', "Synchronisation interrompue", "Dépôt illisible"):
+            assert sign not in text, text[max(text.index(sign) - 500, 0):][:4000]
     print("PARCOURS COMPLET")
 
 

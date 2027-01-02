@@ -49,7 +49,7 @@ def _give_id(mapper, connection, target) -> None:  # noqa: ANN001
         start = state.link.slot * state.SLOT_SIZE  # type: ignore[union-attr]
         end = start + state.SLOT_SIZE
     elif relay:
-        start, end = state.LOCAL_BASE, 2**31
+        start, end = state.LOCAL_BASE, 2**31 - 1  # plus grand entier de PostgreSQL
     elif name in _ROOTS and connection.dialect.name == "sqlite":
         # SQLite numérote après le plus grand identifiant présent : sans cela,
         # le serveur entrerait dans la plage d'un relais après son premier envoi.

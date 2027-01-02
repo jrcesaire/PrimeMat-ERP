@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any, Iterable
 
 from sqlalchemy import delete, insert, select, update
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, OperationalError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.models.relay import Relay, RelayConflict
@@ -100,6 +100,8 @@ class Deposit:
                     result = await self._one(
                         name, doc, item.get("base") or None, item.get("sent") or None
                     )
+            except OperationalError:
+                raise  # base occupée ou coupée : tout le lot sera renvoyé
             except Rejected as exc:
                 result = {"status": "rejected", "message": str(exc)}
             except IntegrityError:
