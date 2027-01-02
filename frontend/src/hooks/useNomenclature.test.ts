@@ -1,4 +1,10 @@
-import { asNomenclatureMap } from "./useNomenclature";
+import {
+  asNomenclatureMap,
+  dateSuffix,
+  nextReference,
+  previewReference,
+  type DocNomenclature,
+} from "./useNomenclature";
 
 const VALID = {
   quote: {
@@ -40,4 +46,49 @@ describe("asNomenclatureMap", () => {
       expect(asNomenclatureMap(value)).toEqual({});
     },
   );
+});
+
+describe("prochaine référence", () => {
+  const now = new Date(2027, 0, 2);
+  const saved: DocNomenclature = {
+    prefix: "DEV",
+    padding: 6,
+    reset: "year",
+    suffix_type: "custom",
+    suffix_custom: "26",
+  };
+  const state = { next: "DEV-GEA-000008-26", lastNumber: 7, code: "GEA" };
+
+  it("compose les suffixes datés comme le serveur", () => {
+    expect(dateSuffix("mmaa", now)).toBe("0127");
+    expect(
+      previewReference({ ...saved, suffix_type: "aaaa" }, { code: "GEA", number: 8, now }),
+    ).toBe("DEV-GEA-000008-2027");
+  });
+
+  it("garde la référence du serveur tant que rien ne change", () => {
+    expect(nextReference(saved, { ...saved }, state)).toEqual({
+      reference: "DEV-GEA-000008-26",
+      changed: false,
+    });
+  });
+
+  it("suit le suffixe choisi avant l'enregistrement, sans perdre le numéro", () => {
+    expect(nextReference(saved, { ...saved, suffix_type: "aaaa" }, state)).toEqual({
+      reference: `DEV-GEA-000008-${new Date().getFullYear()}`,
+      changed: true,
+    });
+    expect(nextReference(saved, { ...saved, suffix_type: "none" }, state).reference).toBe(
+      "DEV-GEA-000008",
+    );
+  });
+
+  it("repart à 1 quand la réinitialisation change, sauf « Jamais »", () => {
+    expect(nextReference(saved, { ...saved, reset: "month" }, state).reference).toBe(
+      "DEV-GEA-000001-26",
+    );
+    expect(nextReference(saved, { ...saved, reset: "never" }, state).reference).toBe(
+      "DEV-GEA-000008-26",
+    );
+  });
 });

@@ -30,7 +30,8 @@ import {
   useSaveNomenclature,
   useSequenceScope,
   useSequences,
-  previewReference,
+  dateSuffix,
+  nextReference,
   type DocNomenclature,
 } from "@/hooks/useNomenclature";
 
@@ -44,8 +45,8 @@ const RESET_OPTIONS: { value: DocNomenclature["reset"]; label: string }[] = [
 
 const SUFFIX_OPTIONS: { value: DocNomenclature["suffix_type"]; label: string }[] = [
   { value: "none", label: "Aucun" },
-  { value: "mmaa", label: "MMAA (ex. 2609)" },
-  { value: "aaaa", label: "AAAA (ex. 2026)" },
+  { value: "mmaa", label: `MMAA (ex. ${dateSuffix("mmaa")})` },
+  { value: "aaaa", label: `AAAA (ex. ${dateSuffix("aaaa")})` },
   { value: "custom", label: "Personnalisé" },
 ];
 
@@ -71,6 +72,12 @@ export function SequencesTab() {
   useEffect(() => {
     if (config) setDraft({ ...config });
   }, [config]);
+
+  // Le site a ses propres réglages : enregistrer pour le groupe n'aurait aucun
+  // effet visible ici, la règle du site restant prioritaire.
+  useEffect(() => {
+    if (nomenclatureScope === "agency") setScopeToAgency(true);
+  }, [nomenclatureScope]);
 
   // Modules actifs — `null` tant que la liste n'est pas chargée (ou vide, ce qui
   // ne renseigne pas) : on n'applique alors aucun filtre, pour ne jamais
@@ -109,7 +116,7 @@ export function SequencesTab() {
         rule,
         inUse: state?.in_use ?? false,
         lastNumber: state?.last_number ?? 0,
-        next: state?.next_reference || previewReference(rule),
+        next: state?.next_reference ?? "",
       };
     });
 
@@ -165,7 +172,7 @@ export function SequencesTab() {
         </span>{" "}
         (matricule d&apos;un salarié) ou{" "}
         <span className="tabular-nums">
-          FAC{agencyCode ? `-${agencyCode}` : ""}-000123-2609
+          FAC{agencyCode ? `-${agencyCode}` : ""}-000123-{dateSuffix("mmaa")}
         </span>
         . Chaque établissement possède sa propre série, préfixée par son code.
         Seules les séquences réellement utilisées par les modules{" "}
@@ -218,6 +225,11 @@ export function SequencesTab() {
             const key = entry.model;
             const cfg = { ...DEFAULT_NOMENCLATURE, ...draft[key] };
             const label = DOC_MODEL_LABELS[key] ?? key;
+            const { reference, changed } = nextReference(entry.rule, cfg, {
+              next: entry.next,
+              lastNumber: entry.lastNumber,
+              code: agencyCode,
+            });
             return (
               <div key={key} className="rounded-card border border-line p-4">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -233,8 +245,13 @@ export function SequencesTab() {
                       </span>
                     )}
                     <span className="rounded-control bg-info-soft px-3 py-1 tabular-nums text-body text-info">
-                      Prochaine : {entry.next}
+                      Prochaine : {reference}
                     </span>
+                    {changed && (
+                      <span className="rounded-control bg-warning-soft px-2 py-0.5 text-small text-warning">
+                        À enregistrer
+                      </span>
+                    )}
                   </div>
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">

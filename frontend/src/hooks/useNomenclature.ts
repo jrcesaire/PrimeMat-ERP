@@ -232,20 +232,57 @@ export function useResetNomenclature() {
   });
 }
 
-/** Aperçu local de la référence (sans toucher au compteur backend). */
-export function previewReference(cfg: DocNomenclature): string {
-  const now = new Date();
+/** Suffixe daté, à la date donnée : MMAA (« 0127 ») ou AAAA (« 2027 »). */
+export function dateSuffix(type: "mmaa" | "aaaa", now = new Date()): string {
+  const year = String(now.getFullYear());
+  return type === "aaaa"
+    ? year
+    : `${String(now.getMonth() + 1).padStart(2, "0")}${year.slice(-2)}`;
+}
+
+/** Aperçu local de la référence, composé comme le fait le serveur. */
+export function previewReference(
+  cfg: DocNomenclature,
+  { code = "", number = 1, now = new Date() }: { code?: string; number?: number; now?: Date } = {},
+): string {
   const pad = Math.min(8, Math.max(3, cfg.padding || 6));
-  const serial = "0".repeat(pad);
   let suffix = "";
-  if (cfg.suffix_type === "mmaa") {
-    suffix = `${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getFullYear()).slice(-2)}`;
-  } else if (cfg.suffix_type === "aaaa") {
-    suffix = String(now.getFullYear());
+  if (cfg.suffix_type === "mmaa" || cfg.suffix_type === "aaaa") {
+    suffix = dateSuffix(cfg.suffix_type, now);
   } else if (cfg.suffix_type === "custom") {
     suffix = (cfg.suffix_custom || "").trim();
   }
   const prefix = (cfg.prefix || "").trim().replace(/^-+|-+$/g, "");
-  const body = prefix ? `${prefix}-${serial}` : serial;
-  return suffix ? `${body}-${suffix}` : body;
+  return [prefix, code, String(number).padStart(pad, "0"), suffix].filter(Boolean).join("-");
+}
+
+/**
+ * Prochaine référence selon la règle **à l'écran**, enregistrée ou non.
+ *
+ * Règle inchangée : la référence du serveur fait foi. Sinon elle est recomposée
+ * avec le même numéro ; changer la réinitialisation ouvre une nouvelle période,
+ * donc une série qui repart à 1 (sauf « Jamais », qui continue).
+ */
+export function nextReference(
+  saved: DocNomenclature,
+  edited: DocNomenclature,
+  state: { next: string; lastNumber: number; code: string },
+): { reference: string; changed: boolean } {
+  const { code } = state;
+  const changed = (Object.keys(DEFAULT_NOMENCLATURE) as (keyof DocNomenclature)[]).some(
+    (field) =>
+      saved[field] !== edited[field] &&
+      // Le texte personnalisé ne compte que si ce suffixe est choisi.
+      (field !== "suffix_custom" || edited.suffix_type === "custom"),
+  );
+  if (!changed && state.next) return { reference: state.next, changed };
+  let number = edited.reset === "never" ? state.lastNumber + 1 : 1;
+  if (saved.reset === edited.reset) {
+    const head = [saved.prefix.trim().replace(/^-+|-+$/g, ""), code].filter(Boolean).join("-");
+    const serial = state.next.startsWith(head)
+      ? /^-?(\d+)/.exec(state.next.slice(head.length))
+      : null;
+    number = serial ? Number(serial[1]) : state.lastNumber + 1;
+  }
+  return { reference: previewReference(edited, { code, number }), changed };
 }
