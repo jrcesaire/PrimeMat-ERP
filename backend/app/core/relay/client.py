@@ -13,7 +13,7 @@ from typing import Any
 from urllib.parse import quote, urlsplit
 
 import httpx
-from sqlalchemy import and_, delete, func, insert, select, update
+from sqlalchemy import and_, delete, false, func, insert, select, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
@@ -198,14 +198,19 @@ async def _payload(conn: AsyncConnection, entries: list[Any]) -> list[dict[str, 
             conn, entry.table_name, spec.key_clause(entry.table_name, [str(entry.row_id)])
         )
         doc = docs.get(str(entry.row_id))
-        if doc is None:
-            await conn.execute(delete(_box).where(_box.c.id == entry.id))
-            continue
         known = (await conn.execute(select(_rows).where(
             _rows.c.table_name == entry.table_name, _rows.c.row_key == str(entry.row_id)
         ))).first()
-        if entry.table_name == "quotes":
-            await _describe_variants(conn, doc)
+        if doc is None:
+            if known is None:
+                # Créée puis supprimée ici : le serveur n'en a jamais rien su.
+                await conn.execute(delete(_box).where(_box.c.id == entry.id))
+                continue
+            doc = {"id": entry.row_id, "_deleted": True}
+        elif entry.table_name in spec.LINES:
+            await _describe_variants(conn, doc, spec.LINES[entry.table_name])
+        if entry.table_name == "sales_orders":
+            await _describe_levels(conn, doc)
         items.append({
             "version": entry.id, "table": entry.table_name, "doc": doc,
             "base": known.base if known else "", "sent": known.sent if known else "",
@@ -213,10 +218,23 @@ async def _payload(conn: AsyncConnection, entries: list[Any]) -> list[dict[str, 
     return items
 
 
-async def _describe_variants(conn: AsyncConnection, doc: dict[str, Any]) -> None:
+async def _describe_levels(conn: AsyncConnection, doc: dict[str, Any]) -> None:
+    """Réservations désignées par entrepôt et produit : le niveau a pu naître ici."""
+    source = spec.table("stock_levels")
+    for row in (doc.get("_children") or {}).get("stock_reservations", []):
+        found = (await conn.execute(
+            select(source.c.warehouse_id, source.c.product_id)
+            .where(source.c.id == row["level_id"])
+        )).first()
+        row["_level"] = list(found) if found else None
+
+
+async def _describe_variants(
+    conn: AsyncConnection, doc: dict[str, Any], lines: str
+) -> None:
     """Variante composée ici : le serveur la retrouve par ses valeurs."""
     source = spec.table("product_variant_properties")
-    for line in doc["_children"]["quote_lines"]:
+    for line in doc["_children"][lines]:
         if (line.get("variant_id") or 0) >= state.LOCAL_BASE:
             line["_variant_values"] = list((await conn.execute(
                 select(source.c.value_id).where(source.c.variant_id == line["variant_id"])
@@ -248,10 +266,11 @@ async def push(retry: bool = False) -> bool:
         async with database.engine.begin() as conn:
             items = await _payload(conn, batch)
             for item in items:
-                await _set_row(
-                    conn, item["table"], str(item["doc"]["id"]),
-                    sent=spec.doc_base(item["doc"], item["table"]),
-                )
+                if not item["doc"].get("_deleted"):
+                    await _set_row(
+                        conn, item["table"], str(item["doc"]["id"]),
+                        sent=spec.doc_base(item["doc"], item["table"]),
+                    )
         if not items:
             continue
         response = await call("POST", "/sync/push", json={
@@ -289,6 +308,11 @@ async def _move(conn: AsyncConnection, name: str, old: int, new: int) -> None:
     row = (await conn.execute(select(source).where(source.c.id == old))).mappings().first()
     if row is not None:
         if await conn.scalar(select(source.c.id).where(source.c.id == new)) is None:
+            if "reference" in source.c:
+                # Deux pièces ne peuvent pas porter le même numéro, même un instant.
+                await conn.execute(
+                    update(source).where(source.c.id == old).values(reference=f"~{old}")
+                )
             await conn.execute(insert(source).values(**{**row, "id": new}))
         for other in database.Base.metadata.sorted_tables:
             for column in other.c:
@@ -296,6 +320,9 @@ async def _move(conn: AsyncConnection, name: str, old: int, new: int) -> None:
                     await conn.execute(
                         update(other).where(column == old).values({column.name: new})
                     )
+        if name == "sales_orders":
+            held = spec.table("stock_reservations")
+            await conn.execute(delete(held).where(held.c.order_id == old))
         await conn.execute(delete(source).where(source.c.id == old))
     await conn.execute(update(_box).where(
         _box.c.table_name == name, _box.c.row_id == old
@@ -339,20 +366,24 @@ async def _store(
 ) -> None:
     tables = [item.name for item in spec.ordered_tables() if item.name in changes]
     async with database.engine.begin() as conn:
+        # Sous SQLite, une lecture ne peut pas devenir une écriture si une vente
+        # s'enregistre entre-temps : le verrou d'écriture est pris d'abord.
+        await conn.execute(delete(_box).where(false()))
         if first:
             # Poste neuf : ne restent que les données de départ de l'ERP.
             for name in reversed(tables):
                 await conn.execute(delete(spec.table(name)))
         waiting: dict[str, list[dict[str, Any]]] = {}
         moved = await _free_variants(conn, changes.get("product_variants", []))
+        await _free_levels(conn, changes.get("stock_levels", []))
         for name in tables:
-            held = await _held(conn, name)
+            held = await _held(conn, name, [row["key"] for row in changes[name]])
             rows = [row for row in _parents_first(name, changes[name]) if row["key"] not in held]
             waiting[name] = await _write(conn, name, rows)
         for old, new in moved.items():
             await _repoint_variant(conn, old, new)
         for name in reversed(tables):
-            held = await _held(conn, name)
+            held = await _held(conn, name, gone[name])
             await _remove(conn, name, [key for key in gone[name] if key not in held])
         # Une ligne a pu attendre qu'une autre libère son code ou sa référence.
         left = 0
@@ -362,12 +393,45 @@ async def _store(
             logger.warning("Relais : %s ligne(s) du serveur reportées au prochain passage", left)
 
 
-async def _held(conn: AsyncConnection, name: str) -> set[str]:
-    """Fiches modifiées ici et pas encore envoyées : à ne pas écraser."""
-    if name not in spec.ROOTS:
+async def _held(conn: AsyncConnection, name: str, keys: list[str]) -> set[str]:
+    """Fiches modifiées ici et pas encore envoyées : à ne pas écraser.
+
+    Les lignes sont d'abord verrouillées : une vente en cours d'enregistrement
+    se termine avant que la boîte d'envoi soit lue.
+    """
+    if name not in spec.ROOTS and name != "stock_levels":
         return set()
+    source = spec.table(name)
+    for batch in spec.chunks(keys):
+        await conn.execute(
+            select(source.c.id).where(spec.key_clause(name, batch))
+            .order_by(source.c.id).with_for_update()
+        )
+    if name == "stock_levels":
+        return await _held_levels(conn)
     rows = await conn.execute(select(_box.c.row_id).where(_box.c.table_name == name))
     return {str(row_id) for row_id in rows.scalars()}
+
+
+async def _held_levels(conn: AsyncConnection) -> set[str]:
+    """Niveaux touchés par une commande ou un mouvement encore à envoyer."""
+    levels, moves = spec.table("stock_levels"), spec.table("stock_movements")
+    booked = spec.table("stock_reservations")
+
+    def waiting(name: str) -> Any:
+        return select(_box.c.row_id).where(_box.c.table_name == name)
+
+    found = set((await conn.execute(
+        select(booked.c.level_id).where(booked.c.order_id.in_(waiting("sales_orders")))
+    )).scalars())
+    for place in (moves.c.warehouse_id, moves.c.target_warehouse_id):
+        found |= set((await conn.execute(
+            select(levels.c.id)
+            .join(moves, and_(moves.c.product_id == levels.c.product_id,
+                              place == levels.c.warehouse_id))
+            .where(moves.c.id.in_(waiting("stock_movements")))
+        )).scalars())
+    return {str(level_id) for level_id in found}
 
 
 def _parents_first(name: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -433,9 +497,8 @@ async def _write_batch(conn: AsyncConnection, name: str, rows: list[dict[str, An
             )
     if new:
         await conn.execute(insert(source), new)
-    if spec.ROOTS.get(name):
-        for child in spec.ROOTS[name]:
-            await _replace_children(conn, [row["doc"] for row in rows], child)
+    for child in spec.DOCS.get(name, ()):
+        await _replace_children(conn, [row["doc"] for row in rows], child)
     keys = [row["key"] for row in rows]
     await conn.execute(delete(_rows).where(_rows.c.table_name == name, _rows.c.row_key.in_(keys)))
     await conn.execute(insert(_rows), [
@@ -457,11 +520,27 @@ async def _replace_children(
         await conn.execute(delete(nested).where(
             nested.c[inner.parent].in_(select(source.c.id).where(mine))
         ))
-    await conn.execute(delete(source).where(mine))
     rows = [row for doc in docs for row in doc["_children"][child.table]]
+    present: set[int] = set()
+    if child.fixed:
+        # Une ligne citée par un autre document est corrigée sur place.
+        present = set((await conn.execute(select(source.c.id).where(mine))).scalars())
+        kept = {row["id"] for row in rows}
+        for batch in spec.chunks(present - kept):
+            await conn.execute(delete(source).where(source.c.id.in_(batch)))
+    else:
+        await conn.execute(delete(source).where(mine))
     if not rows:
         return
-    await conn.execute(insert(source), [spec.values(child.table, row) for row in rows])
+    new = []
+    for row in rows:
+        values = spec.values(child.table, row)
+        if row["id"] in present:
+            await conn.execute(update(source).where(source.c.id == row["id"]).values(**values))
+        else:
+            new.append(values)
+    if new:
+        await conn.execute(insert(source), new)
     for inner in child.children:
         await _replace_children(conn, rows, inner)
 
@@ -470,11 +549,11 @@ async def _remove(conn: AsyncConnection, name: str, keys: list[str]) -> None:
     for key in keys:
         try:
             async with conn.begin_nested():
-                if spec.ROOTS.get(name):
+                if spec.DOCS.get(name):
                     empty = {"id": int(key), "_children": {
-                        child.table: [] for child in spec.ROOTS[name]
+                        child.table: [] for child in spec.DOCS[name]
                     }}
-                    for child in spec.ROOTS[name]:
+                    for child in spec.DOCS[name]:
                         await _replace_children(conn, [empty], child)
                 await conn.execute(delete(spec.table(name)).where(spec.key_clause(name, [key])))
                 await conn.execute(delete(_rows).where(
@@ -505,10 +584,33 @@ async def _free_variants(
     return moved
 
 
+async def _free_levels(conn: AsyncConnection, rows: list[dict[str, Any]]) -> None:
+    """Niveau de stock né ici puis créé par le serveur : il prend son identifiant."""
+    source, booked = spec.table("stock_levels"), spec.table("stock_reservations")
+    local = (await conn.execute(select(source).where(source.c.id >= state.LOCAL_BASE))).mappings()
+    ours = {(row["warehouse_id"], row["product_id"]): dict(row) for row in local}
+    for row in rows:
+        mine = ours.get((row["doc"]["warehouse_id"], row["doc"]["product_id"]))
+        if mine is None:
+            continue
+        # Un seul niveau par entrepôt et produit : l'ancien s'efface d'abord, et
+        # ses réservations sont remises sur le nouveau.
+        old, new = mine["id"], row["doc"]["id"]
+        kept = [dict(item) for item in (await conn.execute(
+            select(booked).where(booked.c.level_id == old)
+        )).mappings()]
+        await conn.execute(delete(booked).where(booked.c.level_id == old))
+        await conn.execute(delete(source).where(source.c.id == old))
+        await conn.execute(insert(source).values(**{**mine, "id": new}))
+        if kept:
+            await conn.execute(insert(booked), [{**item, "level_id": new} for item in kept])
+
+
 async def _repoint_variant(conn: AsyncConnection, old: int, new: int) -> None:
-    lines, values = spec.table("quote_lines"), spec.table("product_variant_properties")
-    source = spec.table("product_variants")
-    await conn.execute(update(lines).where(lines.c.variant_id == old).values(variant_id=new))
+    values, source = spec.table("product_variant_properties"), spec.table("product_variants")
+    for name in spec.LINES.values():
+        lines = spec.table(name)
+        await conn.execute(update(lines).where(lines.c.variant_id == old).values(variant_id=new))
     await conn.execute(delete(values).where(values.c.variant_id == old))
     await conn.execute(delete(source).where(source.c.id == old))
 

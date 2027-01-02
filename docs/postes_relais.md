@@ -4,14 +4,22 @@ Un poste relais fait tourner l'ERP dans une succursale. Les PC et mobiles du
 réseau local s'y connectent ; il continue de travailler sans internet et
 échange avec le serveur dès que la connexion revient.
 
-## Ce que fait le pilote
+## Ce qui marche sans internet
 
 | Sans internet | Possible |
 | --- | --- |
-| Consulter clients, produits, prix, devis | oui |
+| Consulter clients, produits, prix, devis, commandes, factures reçues | oui |
 | Créer et modifier clients, contacts, chantiers | oui |
-| Créer et modifier un devis en brouillon, l'imprimer | oui |
-| Confirmer, annuler, supprimer, facturer, encaisser, livrer | non, dans l'ERP en ligne |
+| Créer, modifier, confirmer, annuler un devis, l'imprimer | oui |
+| Créer, modifier, confirmer une commande ; le stock est réservé | oui |
+| Faire un bon de livraison, expédier, livrer ; le stock sort | oui, selon la règle de paiement |
+| Entrées, sorties, transferts et inventaires | oui |
+| Facturer, encaisser, caisse, retours de marchandise, suppressions | non, dans l'ERP en ligne |
+
+Les encaissements se font encore en ligne. Pendant une coupure, une livraison
+n'est donc possible que pour une vente déjà payée, ou dans la limite du plafond
+de crédit du client. Ce plafond compte aussi ce que le client doit dans les autres
+succursales, selon le dernier échange.
 
 Le superadministrateur et les comptes des autres succursales ne se connectent
 pas sur un relais : leur mot de passe n'y est pas copié.
@@ -33,7 +41,15 @@ pas sur un relais : leur mot de passe n'y est pas copié.
 - Les saisies du poste partent aussitôt ; le serveur est relu toutes les
   `sync_minutes` minutes (Paramètres › Postes relais).
 - Une fiche modifiée des deux côtés : la version du serveur est gardée, la saisie
-  du poste est conservée dans « Saisies à vérifier ».
+  du poste est conservée dans « Saisies à vérifier ». Exception : une vente
+  confirmée ou une marchandise livrée sur le poste l'emporte, et c'est la version
+  du serveur qui est conservée dans cette liste.
+- Un devis confirmé des deux côtés donne une seule commande ; une commande livrée
+  des deux côtés ne sort le stock qu'une fois, avec un avis à vérifier.
+- Un inventaire transmet l'écart constaté, pas le nombre compté : les ventes faites
+  ailleurs pendant la coupure ne sont pas effacées.
+- Si les deux côtés ont vendu le même article, le stock peut devenir négatif. Un
+  avis demande alors de compter l'article.
 - Une fiche refusée reste sur le poste, avec le motif, dans le menu d'état.
 - Versions différentes : l'échange s'arrête et le poste demande sa mise à jour.
   Mettre à jour le serveur, puis les postes.

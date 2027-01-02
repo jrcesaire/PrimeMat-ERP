@@ -359,6 +359,10 @@ async def sync_push(
     return {"results": results}
 
 
+#: Pièces numérotées par le serveur pour un poste en ligne, et préfixe de repli.
+_NUMBERED = {"quote": "DEV", "order": "COM", "delivery": "BL"}
+
+
 class NumberRequest(BaseModel):
     model: str = Field(max_length=40)
     user_id: int | None = None
@@ -369,11 +373,12 @@ async def give_number(
     body: NumberRequest, session: SessionDep, relay: Relay = Depends(current_relay)
 ) -> dict[str, str]:
     """Numéro de la série normale, tant que le poste est en ligne."""
-    if body.model != "quote":
+    prefix = _NUMBERED.get(body.model)
+    if prefix is None:
         raise HTTPException(400, "Ce type de document se fait en ligne")
     set_current_actor(body.user_id, None)
     reference = await SequenceService(session).next_value(
-        body.model, "DEV", company_id=relay.company_id
+        body.model, prefix, company_id=relay.company_id
     )
     await session.commit()
     return {"reference": reference}
@@ -434,11 +439,13 @@ async def local_status(
         ids = [row.row_id for row in rows if row.table_name == name]
         if ids:
             source = spec.table(name)
-            title = source.c.reference if name == "quotes" else source.c.name
+            title = next(
+                source.c[key] for key in ("reference", "name", "notes") if key in source.c
+            )
             for row_id, text in await session.execute(
                 select(source.c.id, title).where(source.c.id.in_(ids))
             ):
-                labels[name, row_id] = text
+                labels[name, row_id] = text or ""
     rules = await relay_rules(session)
     # Sans contact depuis le rattachement, la dernière relecture fait foi.
     last = link.last_sync_at or link.last_contact_at
@@ -453,7 +460,7 @@ async def local_status(
         "pending": [
             {
                 "label": f"{spec.LABELS[row.table_name]} "
-                f"{labels.get((row.table_name, row.row_id), '')}".strip(),
+                f"{labels.get((row.table_name, row.row_id), 'supprimée')}".strip(),
                 "queued_at": row.queued_at, "error": row.error,
             }
             for row in rows

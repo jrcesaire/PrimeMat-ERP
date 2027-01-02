@@ -751,6 +751,9 @@ class StockService:
             dst.quantity_on_hand = float(dst.quantity_on_hand) + quantity
         elif movement_type == StockMovementType.ADJUSTMENT.value:
             level = await self._get_level(warehouse_id, product_id, company_id)
+            # Stock d'avant le comptage : un poste relais transmet l'écart, pas
+            # le nombre, car d'autres ventes ont pu passer entre-temps.
+            movement.metadata_json = {"before": float(level.quantity_on_hand)}
             level.quantity_on_hand = quantity
         elif movement_type in (
             StockMovementType.LOSS.value,

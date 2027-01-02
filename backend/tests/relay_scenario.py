@@ -6,6 +6,7 @@ arrêter le serveur.
 from __future__ import annotations
 
 import os
+import random
 import shutil
 import socket
 import sqlite3
@@ -36,9 +37,12 @@ HTTP = httpx.Client()
 
 
 def free_port() -> int:
-    with closing(socket.socket()) as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
+    # Tiré au sort : deux parcours lancés ensemble ne prennent pas le même.
+    while True:
+        port = random.randint(20000, 45000)
+        with closing(socket.socket()) as probe:
+            if probe.connect_ex(("127.0.0.1", port)):
+                return port
 
 
 class Erp:
@@ -64,6 +68,7 @@ class Erp:
         self.auth: dict[str, str] = {}
 
     def start(self) -> None:
+        assert self.process is None, "déjà démarré"
         print(f"{time.monotonic() - BEGIN:.0f} s : {self.base.stem} démarre", flush=True)
         self.process = subprocess.Popen(
             [sys.executable, "-c", LAUNCH, str(self.port)],
@@ -124,7 +129,8 @@ def quote(partner: int, product: int, quantity: float = 2, **more) -> dict:
     }
 
 
-def main(server: Erp, relay: Erp) -> None:
+def install(server: Erp):
+    """Entreprise, deux succursales, et de quoi créer des comptes."""
     server.start()
     server.call("POST", "/core/setup/admin", json={
         **ADMIN, "company_name": "Essai", "company_code": "ESS",
@@ -156,6 +162,29 @@ def main(server: Erp, relay: Erp) -> None:
                    user, agency)
         return user
     assert role, "rôle administrateur absent"
+    return here, away, account
+
+
+def attach(server: Erp, relay: Erp, agency: int) -> int:
+    """Déclare un poste, le rattache et attend la première réception."""
+    post = server.call("POST", "/core/relay/posts", json={"name": "Relais", "agency_id": agency})
+    relay.start()
+    relay.call("POST", "/core/relay/local/pair",
+               json={"server_url": server.url, "code": post["code"]})
+    wait(lambda: relay.call("GET", "/core/setup/status")["relay"] == "ready", "première réception")
+    return post["id"]
+
+
+def clean_logs() -> None:
+    """Aucune erreur interne pendant le parcours."""
+    for erp in ("serveur", "relais"):
+        text = (FOLDER / f"{erp}.log").read_text(encoding="utf-8", errors="replace")
+        for sign in ('" 500 ', "Synchronisation interrompue", "Dépôt illisible"):
+            assert sign not in text, text[max(text.index(sign) - 500, 0):][:4000]
+
+
+def main(server: Erp, relay: Erp) -> None:
+    here, away, account = install(server)
     seller = account(SELLER["email"], here, "JK")
     account("loin@exemple.ci", away, "LO")
 
@@ -236,7 +265,7 @@ def main(server: Erp, relay: Erp) -> None:
         f"{relay.url}{API}/sales/quotes/{offline['id']}/print", headers=relay.auth, timeout=60
     ).content[:10]
     for method, path in (
-        ("POST", f"/sales/quotes/{offline['id']}/confirm"), ("DELETE", f"/crm/partners/{other}"),
+        ("POST", f"/sales/quotes/{offline['id']}/invoice"), ("DELETE", f"/crm/partners/{other}"),
         ("POST", "/catalogue/products"), ("PUT", "/core/settings/relay_rules"),
         ("POST", "/payments/payments"),
     ):
@@ -340,14 +369,11 @@ def main(server: Erp, relay: Erp) -> None:
         columns = "id, company_id" + (", reference, amount_total" if name == "quotes" else "")
         query = f"select {columns} from {name} order by id"
         assert relay.sql(query) == server.sql(query), name
-    for erp in ("serveur", "relais"):
-        text = (FOLDER / f"{erp}.log").read_text(encoding="utf-8", errors="replace")
-        for sign in ('" 500 ', "Synchronisation interrompue", "Dépôt illisible"):
-            assert sign not in text, text[max(text.index(sign) - 500, 0):][:4000]
-    print("PARCOURS COMPLET")
+    clean_logs()
 
 
-if __name__ == "__main__":
+def run(scenario) -> None:  # noqa: ANN001
+    """Deux bases neuves, puis le parcours."""
     first, second = Erp("serveur", relay=False), Erp("relais", relay=True)
     blank = os.environ.get("RELAY_BLANK_DB")
     if blank:
@@ -359,7 +385,12 @@ if __name__ == "__main__":
         )
     shutil.copy(first.base, second.base)
     try:
-        main(first, second)
+        scenario(first, second)
+        print("PARCOURS COMPLET")
     finally:
         first.stop()
         second.stop()
+
+
+if __name__ == "__main__":
+    run(main)

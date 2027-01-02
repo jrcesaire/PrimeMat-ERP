@@ -12,9 +12,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sqlalchemy import exists, func, or_, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from typing import Any
 
+from sqlalchemy import exists, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
+
+from app.core.models.relay import RelayBalance
+from app.core.relay import state as relay_state
 from app.core.tenant import INCLUDE_ALL_AGENCIES
 from app.modules.crm.models.partner import Partner
 from app.modules.delivery.models.delivery import DeliveryNote
@@ -84,6 +88,64 @@ class DeliveryCredit:
         )
 
 
+def _delivered() -> Any:
+    """Commande dont la marchandise est partie (ou vendue au comptoir)."""
+    gone = exists().where(
+        DeliveryNote.order_id == SalesOrder.id,
+        DeliveryNote.status.in_(_GONE),
+        DeliveryNote.stock_returned_at.is_(None),
+    )
+    return or_(gone, SalesOrder.fulfillment_mode == "pos")
+
+
+def _awaiting_delivery() -> Any:
+    """Facture sans commande dont la livraison reste à faire."""
+    return exists().where(
+        DeliveryNote.source_invoice_id == Invoice.id,
+        DeliveryNote.status.not_in((*_GONE, DeliveryStatus.CANCELLED.value)),
+    )
+
+
+async def unpaid_everywhere(
+    conn: AsyncConnection, company_id: int
+) -> list[tuple[str, int, int, float]]:
+    """Chaque vente livrée et non payée : ``(type, identifiant, client, reste dû)``.
+
+    Le client est désigné par sa fiche commune. Sert au poste relais, qui ne
+    connaît pas les ventes des autres succursales.
+    """
+    root = func.coalesce(Partner.override_of_id, Partner.id)
+    invoiced = func.coalesce(func.sum(Invoice.amount_total), 0)
+    paid = func.coalesce(func.sum(Invoice.paid_amount), 0)
+    orders = await conn.execute(
+        select(SalesOrder.id, root, SalesOrder.amount_total, invoiced, paid)
+        .join(Partner, Partner.id == SalesOrder.partner_id)
+        .outerjoin(
+            Invoice, (Invoice.order_id == SalesOrder.id) & Invoice.status.in_(_BILLED)
+        )
+        .where(
+            SalesOrder.company_id == company_id,
+            SalesOrder.status.not_in(_CLOSED_ORDERS), _delivered(),
+        )
+        .group_by(SalesOrder.id, root, SalesOrder.amount_total)
+        .having(or_(SalesOrder.amount_total - paid > AMOUNT_EPSILON,
+                    invoiced - paid > AMOUNT_EPSILON))
+    )
+    found = [
+        ("order", row_id, partner, max(float(total or 0), float(billed)) - float(settled))
+        for row_id, partner, total, billed, settled in orders
+    ]
+    invoices = await conn.execute(
+        select(Invoice.id, root, Invoice.amount_total - Invoice.paid_amount)
+        .join(Partner, Partner.id == Invoice.partner_id)
+        .where(
+            Invoice.company_id == company_id, Invoice.order_id.is_(None),
+            Invoice.status.in_(RECEIVABLE_STATUSES), ~_awaiting_delivery(),
+        )
+    )
+    return found + [("invoice", row_id, partner, float(due)) for row_id, partner, due in invoices]
+
+
 class CreditService:
     """Reste dû d'un client et contrôle avant livraison."""
 
@@ -145,15 +207,10 @@ class CreditService:
     ) -> float:
         """Marchandise déjà partie et non payée, toutes succursales confondues."""
         partner_ids = [card.id for card in await self._cards(partner_id)]
-        gone = exists().where(
-            DeliveryNote.order_id == SalesOrder.id,
-            DeliveryNote.status.in_(_GONE),
-            DeliveryNote.stock_returned_at.is_(None),
-        )
         orders = select(SalesOrder.id, SalesOrder.amount_total).where(
             SalesOrder.partner_id.in_(partner_ids),
             SalesOrder.status.not_in(_CLOSED_ORDERS),
-            or_(gone, SalesOrder.fulfillment_mode == "pos"),
+            _delivered(),
         )
         if exclude_order_id is not None:
             orders = orders.where(SalesOrder.id != exclude_order_id)
@@ -164,23 +221,26 @@ class CreditService:
 
         # Facture sans commande : due dès son émission, sauf si sa livraison
         # est encore à faire.
-        waiting = exists().where(
-            DeliveryNote.source_invoice_id == Invoice.id,
-            DeliveryNote.status.not_in((*_GONE, DeliveryStatus.CANCELLED.value)),
-        )
         invoices = select(
             func.coalesce(func.sum(Invoice.amount_total - Invoice.paid_amount), 0)
         ).where(
             Invoice.partner_id.in_(partner_ids),
             Invoice.status.in_(RECEIVABLE_STATUSES),
             Invoice.order_id.is_(None),
-            ~waiting,
+            ~_awaiting_delivery(),
         )
         if exclude_invoice_id is not None:
             invoices = invoices.where(Invoice.id != exclude_invoice_id)
         total += float(
             await self.session.scalar(invoices.execution_options(**_EVERYWHERE)) or 0
         )
+        if relay_state.active():
+            # Sur un poste relais : ce que le client doit ailleurs, d'après le
+            # dernier échange avec le serveur.
+            total += float(await self.session.scalar(
+                select(func.coalesce(func.sum(RelayBalance.amount), 0))
+                .where(RelayBalance.partner_id.in_(partner_ids))
+            ) or 0)
         return round(total, 2)
 
     async def _ceiling(self, cards: list[Partner]) -> float:

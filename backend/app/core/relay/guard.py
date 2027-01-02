@@ -20,6 +20,15 @@ _WRITES = [
         r"(POST) /crm/sites",
         r"(POST) /sales/quotes",
         r"(PUT) /sales/quotes/\d+",
+        r"(POST) /sales/quotes/\d+/(confirm|cancel|back-to-draft)",
+        r"(POST) /sales/orders",
+        r"(PUT) /sales/orders/\d+",
+        r"(POST) /sales/orders/\d+/(confirm|back-to-draft)",
+        r"(POST) /(sales/(quotes|orders)|delivery/notes)/\d+/history/notes",
+        r"(POST) /delivery/notes/from-order",
+        r"(POST) /delivery/notes/\d+/(status|back-to-draft)",
+        r"(PATCH) /delivery/notes/\d+/schedule",
+        r"(POST) /stock/movements",
     )
 ]
 _SAFE = {"GET", "HEAD", "OPTIONS"}

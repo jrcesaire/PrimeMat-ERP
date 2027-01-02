@@ -112,4 +112,26 @@ describe("gestion des postes", () => {
       { label: "Ciment", value: "9 × 5" },
     ]);
   });
+
+  it("résume une livraison écartée et un stock négatif", () => {
+    const base = { id: 1, relay_name: "Relais", record_id: 5, label: "", reason: "", created_at: "" };
+    const lines = [{ description: "Ciment", quantity: "3.000" }];
+    expect(
+      conflictLines({
+        ...base,
+        table: "delivery_notes",
+        payload: { reference: "BL-1", _children: { delivery_lines: lines } },
+      }),
+    ).toEqual([
+      { label: "Bon de livraison", value: "BL-1" },
+      { label: "Ciment", value: "3" },
+    ]);
+    expect(
+      conflictLines({
+        ...base,
+        table: "stock_levels",
+        payload: { product: "Brique", warehouse: "Dépôt", quantity_on_hand: -12 },
+      }),
+    ).toContainEqual({ label: "Stock", value: "-12" });
+  });
 });

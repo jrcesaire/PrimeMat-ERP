@@ -8,21 +8,28 @@ from datetime import datetime
 from typing import Any
 from weakref import WeakKeyDictionary
 
-from sqlalchemy import delete, event, func, insert, select
+from sqlalchemy import delete, event, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapper
 
-from app.core.models.relay import RelayOutbox
+from app.core.models.relay import RelayOutbox, RelayRow
 from app.core.relay import state
 
 _FLAG = "relay_outbox_changed"
 
-#: Fiches créées sur le relais : identifiants dans la plage du poste.
-_ROOTS = {"partners", "sites", "quotes"}
+#: Fiches créées sur le relais, et lignes citées ailleurs : identifiants
+#: définitifs, dans la plage du poste.
+_OWN = {
+    "partners", "sites", "quotes", "sales_orders", "delivery_notes", "stock_movements",
+    "sales_order_lines", "delivery_lines", "stock_reservations",
+}
+#: Fiches à envoyer quand elles changent.
+_ROOTS = {"partners", "sites", "quotes", "sales_orders", "delivery_notes", "stock_movements"}
 #: Détails créés sur le relais : identifiants provisoires.
 _DETAILS = {
     "contacts", "partner_address", "partner_categories", "quote_lines",
     "quote_line_cuts", "audit_logs", "product_variants", "product_variant_properties",
+    "sales_order_line_cuts", "delivery_line_cuts", "stock_levels",
 }
 #: Détail → fiche à renvoyer.
 _PARENTS = {
@@ -30,7 +37,12 @@ _PARENTS = {
     "partner_address": ("partners", "partner_id"),
     "partner_categories": ("partners", "partner_id"),
     "quote_lines": ("quotes", "quote_id"),
+    "sales_order_lines": ("sales_orders", "order_id"),
+    "stock_reservations": ("sales_orders", "order_id"),
+    "delivery_lines": ("delivery_notes", "delivery_id"),
 }
+#: Type noté dans l'historique → fiche.
+_HISTORY = {"quote": "quotes", "sales_order": "sales_orders", "delivery": "delivery_notes"}
 
 #: Derniers identifiants donnés, par base : le poste n'a qu'un seul processus.
 _last: WeakKeyDictionary[Any, dict[str, int]] = WeakKeyDictionary()
@@ -40,17 +52,17 @@ _last: WeakKeyDictionary[Any, dict[str, int]] = WeakKeyDictionary()
 def _give_id(mapper, connection, target) -> None:  # noqa: ANN001
     source = mapper.local_table
     name = source.name
-    if name not in _ROOTS and name not in _DETAILS:
+    if name not in _OWN and name not in _DETAILS:
         return
     if getattr(target, "id", None) is not None:
         return
     relay = state.active()
-    if relay and name in _ROOTS:
+    if relay and name in _OWN:
         start = state.link.slot * state.SLOT_SIZE  # type: ignore[union-attr]
         end = start + state.SLOT_SIZE
     elif relay:
         start, end = state.LOCAL_BASE, 2**31 - 1  # plus grand entier de PostgreSQL
-    elif name in _ROOTS and connection.dialect.name == "sqlite":
+    elif name in _OWN and connection.dialect.name == "sqlite":
         # SQLite numérote après le plus grand identifiant présent : sans cela,
         # le serveur entrerait dans la plage d'un relais après son premier envoi.
         start, end = 0, state.SLOT_SIZE
@@ -75,6 +87,7 @@ def _queue(session, flush_context) -> None:  # noqa: ANN001
     if not state.active():
         return
     touched: dict[tuple[str, int], None] = {}
+    levels: list[str] = []
     changed = [*session.new, *session.deleted]
     changed += [item for item in session.dirty if session.is_modified(item)]
     for item in changed:
@@ -86,11 +99,21 @@ def _queue(session, flush_context) -> None:  # noqa: ANN001
             parent_id = getattr(item, column, None)
             if parent_id is not None:
                 touched[root, parent_id] = None
-        elif name == "audit_logs" and item.entity_type == "quote" and item.entity_id:
-            touched["quotes", item.entity_id] = None
+        elif name == "audit_logs" and item.entity_type in _HISTORY and item.entity_id:
+            touched[_HISTORY[item.entity_type], item.entity_id] = None
+        elif name == "stock_levels":
+            levels.append(str(item.id))
+    connection = session.connection()
+    if levels:
+        # Le niveau s'écarte de celui du serveur : il sera redemandé.
+        rows = RelayRow.__table__
+        connection.execute(
+            update(rows)
+            .where(rows.c.table_name == "stock_levels", rows.c.row_key.in_(levels))
+            .values(hash="")
+        )
     if not touched:
         return
-    connection = session.connection()
     box = RelayOutbox.__table__
     for name, row_id in touched:
         connection.execute(

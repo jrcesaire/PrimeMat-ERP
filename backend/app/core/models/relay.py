@@ -5,14 +5,15 @@ Deux jeux de tables dans un même schéma, car le poste relais est le même ERP 
 - côté **serveur** : ``relays`` (postes déclarés) et ``relay_conflicts``
   (saisies du relais écartées au profit du serveur) ;
 - côté **relais** : ``relay_links`` (serveur de rattachement, une seule ligne),
-  ``relay_rows`` (ce qui a été reçu) et ``relay_outbox`` (ce qui reste à envoyer).
+  ``relay_rows`` (ce qui a été reçu), ``relay_outbox`` (ce qui reste à envoyer)
+  et ``relay_balances`` (ce que les clients doivent dans les autres succursales).
 """
 from __future__ import annotations
 
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, MappedColumn
 
 from app.core.database import Base, TenantMixin
@@ -93,6 +94,14 @@ class RelayRow(Base):
     base: Mapped[str] = MappedColumn(String(16), nullable=False, default="")
     #: Contenu du dernier envoi, tant que le serveur n'a pas répondu.
     sent: Mapped[str] = MappedColumn(String(16), nullable=False, default="")
+
+
+class RelayBalance(Base):
+    """Côté relais : reste dû d'un client sur les ventes inconnues du poste."""
+
+    #: Fiche commune du client.
+    partner_id: Mapped[int] = MappedColumn(Integer, primary_key=True, autoincrement=False)
+    amount: Mapped[float] = MappedColumn(Numeric(14, 2), nullable=False)
 
 
 class RelayOutbox(Base):

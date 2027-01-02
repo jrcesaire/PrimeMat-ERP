@@ -2,7 +2,7 @@
 
 Chaque ligne voyage sous la forme d'un **document** : un dictionnaire JSON des
 colonnes, avec ses lignes de détail imbriquées (``_children``) pour les fiches
-que le relais peut modifier (tiers, chantiers, devis).
+que le relais peut modifier (tiers, chantiers, devis, commandes, livraisons).
 """
 from __future__ import annotations
 
@@ -33,7 +33,9 @@ ACCOUNTS = {"customer_account", "supplier_account", "other_account"}
 _NOT_CONTENT = (
     _TECHNICAL | ACCOUNTS
     | {"id", "company_id", "agency_id", "created_at", "created_by",
-       "whatsapp_opt_in_at", "last_inbound_at"}
+       "whatsapp_opt_in_at", "last_inbound_at",
+       # Un niveau de stock né sur le poste n'a pas encore son identifiant.
+       "level_id"}
 )
 
 
@@ -46,6 +48,8 @@ class Child:
     children: tuple["Child", ...] = ()
     #: Historique : on ajoute, on ne remplace pas.
     history: str | None = None
+    #: Lignes citées ailleurs : elles gardent l'identifiant donné par le poste.
+    fixed: bool = False
 
 
 #: Fiches que le relais peut créer ou modifier, dans l'ordre d'envoi.
@@ -60,10 +64,51 @@ ROOTS: dict[str, tuple[Child, ...]] = {
         Child("quote_lines", "quote_id", (Child("quote_line_cuts", "line_id"),)),
         Child("audit_logs", "entity_id", history="quote"),
     ),
+    "sales_orders": (
+        Child(
+            "sales_order_lines", "order_id",
+            (Child("sales_order_line_cuts", "line_id"),), fixed=True,
+        ),
+        Child("stock_reservations", "order_id", fixed=True),
+        Child("audit_logs", "entity_id", history="sales_order"),
+    ),
+    "delivery_notes": (
+        Child(
+            "delivery_lines", "delivery_id",
+            (Child("delivery_line_cuts", "line_id"),), fixed=True,
+        ),
+        Child("audit_logs", "entity_id", history="delivery"),
+    ),
+    # Entrées, sorties et inventaires : ajoutés, jamais modifiés.
+    "stock_movements": (),
 }
 
+#: Fiches reçues avec leurs lignes, jamais renvoyées.
+READ_ONLY: dict[str, tuple[Child, ...]] = {
+    "invoices": (
+        Child("invoice_lines", "invoice_id", (Child("invoice_line_cuts", "line_id"),)),
+    ),
+}
+DOCS = {**ROOTS, **READ_ONLY}
+
+#: Lignes d'articles d'une fiche, pour celles qui peuvent porter une variante.
+LINES = {
+    "quotes": "quote_lines", "sales_orders": "sales_order_lines",
+    "delivery_notes": "delivery_lines",
+}
+#: Tables de détail dont les lignes gardent leur identifiant.
+FIXED = {child.table for children in ROOTS.values() for child in children if child.fixed}
+
 #: Libellé d'une fiche dans les listes d'attente et d'écarts.
-LABELS = {"partners": "Tiers", "sites": "Chantier", "quotes": "Devis"}
+LABELS = {
+    "partners": "Tiers", "sites": "Chantier", "quotes": "Devis",
+    "sales_orders": "Commande", "delivery_notes": "Bon de livraison",
+    "stock_movements": "Mouvement de stock", "stock_levels": "Stock",
+}
+
+#: Calculée par le serveur : ce que chaque client doit ailleurs que sur les
+#: ventes connues du poste (autres succursales, caisse, ventes anciennes).
+BALANCES = "relay_balances"
 
 #: Tables de référence, reçues du serveur et jamais renvoyées.
 REFERENCES = (
@@ -74,6 +119,7 @@ REFERENCES = (
     "roles_permissions", "users_roles", "product_agencies", "product_price_lines",
     "product_property_links", "product_related", "product_suppliers", "product_taxes",
     "product_units_link", "product_variants", "product_variant_properties", "stock_levels",
+    BALANCES,
 )
 
 
@@ -83,7 +129,7 @@ def table(name: str) -> Table:
 
 def ordered_tables() -> list[Table]:
     """Tables échangées, une table venant après celles qu'elle cite."""
-    wanted = {*REFERENCES, *ROOTS}
+    wanted = {*REFERENCES, *DOCS}
     return [item for item in Base.metadata.sorted_tables if item.name in wanted]
 
 
@@ -105,9 +151,23 @@ def fingerprint() -> str:
 
     for item in ordered_tables():
         add(item.name)
-    for children in ROOTS.values():
+    for children in DOCS.values():
         walk(children)
     return hashlib.sha256("\n".join(sorted(shape)).encode()).hexdigest()[:16]
+
+
+def exchanged_tables() -> set[str]:
+    """Toutes les tables présentes sur un poste relais, détails compris."""
+    names = {*REFERENCES, *DOCS}
+
+    def walk(children: Iterable[Child]) -> None:
+        for child in children:
+            names.add(child.table)
+            walk(child.children)
+
+    for children in DOCS.values():
+        walk(children)
+    return names
 
 
 # ------------------------------------------------------------------ #
@@ -178,7 +238,9 @@ def _strip(doc: dict[str, Any], hidden: set[str], history: bool) -> dict[str, An
     for name, rows in (doc.get("_children") or {}).items():
         if name == "audit_logs" and not history:
             continue
-        out[name] = [_strip(row, hidden, history) for row in rows]
+        # L'identifiant d'une ligne citée ailleurs fait partie du contenu.
+        inner = hidden - {"id"} if name in FIXED else hidden
+        out[name] = [_strip(row, inner, history) for row in rows]
     return out
 
 
@@ -189,7 +251,7 @@ def doc_hash(doc: dict[str, Any]) -> str:
 
 def content(doc: dict[str, Any], name: str) -> dict[str, Any]:
     """Contenu saisi par quelqu'un, sans identifiants ni dates techniques."""
-    parents = {child.parent for child in ROOTS.get(name, ())} | {"line_id"}
+    parents = {child.parent for child in DOCS.get(name, ())} | {"line_id"}
     return _strip(doc, _NOT_CONTENT | parents, False) | {
         "partner_id": doc.get("partner_id")
     }
@@ -249,8 +311,8 @@ async def read_docs(
     for row in (await conn.execute(stmt)).mappings():
         doc = {key: dump(value) for key, value in row.items()}
         docs[key_of(name, doc)] = doc
-    if docs and ROOTS.get(name):
-        await attach_children(conn, {doc["id"]: doc for doc in docs.values()}, ROOTS[name])
+    if docs and DOCS.get(name):
+        await attach_children(conn, {doc["id"]: doc for doc in docs.values()}, DOCS[name])
     return docs
 
 
@@ -303,11 +365,56 @@ class Scope:
             clauses.append(
                 or_(source.c.agency_id.is_(None), source.c.agency_id == self.agency_id)
             )
-        if name == "quotes":
+        if name in ("quotes", "sales_orders", "delivery_notes", "stock_movements", "invoices"):
             clauses[-1] = source.c.agency_id == self.agency_id
-            since = date.today() - timedelta(days=self.quote_days)
-            clauses.append(or_(source.c.status == "draft", source.c.quote_date >= since))
+            clauses.append(self._useful(name))
         return and_(*clauses) if clauses else None
+
+    def _useful(self, name: str) -> Any:
+        """Documents encore ouverts, ou récents."""
+        source = table(name)
+        since = date.today() - timedelta(days=self.quote_days)
+        moment = datetime.combine(since, datetime.min.time())
+        if name == "stock_movements":
+            return source.c.created_at >= moment
+        if name == "quotes":
+            # Un vieux devis confirmé hier reste cité par sa commande.
+            return or_(
+                source.c.status == "draft", source.c.quote_date >= since,
+                source.c.updated_at >= moment,
+            )
+        if name == "delivery_notes":
+            return or_(
+                source.c.status.not_in(("delivered", "completed", "cancelled")),
+                source.c.updated_at >= moment,
+            )
+        if name == "sales_orders":
+            notes = table("delivery_notes")
+            return and_(
+                source.c.fulfillment_mode != "pos",
+                or_(
+                    source.c.status.not_in(("delivered", "cancelled", "returned")),
+                    source.c.updated_at >= moment,
+                    source.c.id.in_(
+                        select(notes.c.order_id).where(
+                            notes.c.agency_id == self.agency_id, self._useful("delivery_notes")
+                        )
+                    ),
+                ),
+            )
+        orders = table("sales_orders")
+        known = select(orders.c.id).where(
+            orders.c.agency_id == self.agency_id, self._useful("sales_orders")
+        )
+        # Une facture de caisse ou d'une vente ancienne compte dans le solde du
+        # client (``balances``), pas ici : elle y serait comptée deux fois.
+        return or_(
+            source.c.order_id.in_(known),
+            and_(source.c.order_id.is_(None), or_(
+                source.c.status.in_(("draft", "posted", "partially_paid")),
+                source.c.invoice_date >= since,
+            )),
+        )
 
     async def staff(self) -> set[int]:
         """Comptes qui peuvent se connecter sur le poste de la succursale.
@@ -337,6 +444,8 @@ class Scope:
         """Identifiants visibles d'une table citée par d'autres."""
         if name in self._keys:
             return self._keys[name]
+        if name not in exchanged_tables():
+            return set()  # absente du poste : rien ne peut la citer
         source = table(name)
         pk = next(iter(source.primary_key))
         required = [
@@ -395,6 +504,10 @@ class Scope:
         self, name: str, keys: Iterable[str] | None = None
     ) -> dict[str, dict[str, Any]]:
         """Documents visibles d'une table, tous ou seulement ces clés."""
+        if name == BALANCES:
+            found = await balances(self)
+            wanted = None if keys is None else set(keys)
+            return {k: d for k, d in found.items() if wanted is None or k in wanted}
         where = self._where(name)
         if keys is not None:
             picked = key_clause(name, keys)
@@ -405,6 +518,27 @@ class Scope:
                 await asyncio.sleep(0)  # les autres utilisateurs n'attendent pas
             if not await self._adjust(name, doc) or not await self._close(name, doc):
                 continue
-            await self._close_children(doc, ROOTS.get(name, ()))
+            await self._close_children(doc, DOCS.get(name, ()))
             out[key] = doc
         return out
+
+
+async def balances(scope: Scope) -> dict[str, dict[str, Any]]:
+    """Reste dû par client sur les ventes que le poste ne connaît pas.
+
+    Même règle que ``CreditService.delivered_unpaid`` : marchandise partie et
+    non payée, et factures sans commande.
+    """
+    from app.modules.crm.services.credit_service import unpaid_everywhere
+
+    orders, invoices = await scope.keys("sales_orders"), await scope.keys("invoices")
+    visible = await scope.keys("partners")
+    totals: dict[int, float] = {}
+    for kind, row_id, root, due in await unpaid_everywhere(scope.conn, scope.company_id):
+        known = orders if kind == "order" else invoices
+        if row_id not in known and root in visible:
+            totals[root] = totals.get(root, 0.0) + due
+    return {
+        str(root): {"partner_id": root, "amount": dump(Decimal(str(round(total, 2))))}
+        for root, total in totals.items() if total > 0
+    }

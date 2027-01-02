@@ -123,21 +123,40 @@ export function parseAlertDays(text: string): number[] | null {
   return valid ? days : null;
 }
 
+const PARTY: [string, string][] = [
+  ["name", "Nom"],
+  ["phone", "Téléphone"],
+  ["email", "E-mail"],
+  ["city", "Ville"],
+];
+
+/** Champs montrés pour chaque type de saisie ; les fiches de tiers par défaut. */
+const CONFLICT_FIELDS: Record<string, [string, string][]> = {
+  quotes: [["reference", "Devis"], ["notes", "Notes"], ["amount_total", "Total"]],
+  sales_orders: [["reference", "Commande"], ["notes", "Notes"], ["amount_total", "Total"]],
+  delivery_notes: [["reference", "Bon de livraison"], ["notes", "Notes"]],
+  stock_movements: [["product", "Produit"], ["quantity", "Quantité"], ["notes", "Notes"]],
+  stock_levels: [
+    ["product", "Produit"],
+    ["warehouse", "Entrepôt"],
+    ["quantity_on_hand", "Stock"],
+  ],
+};
+
 /** Lignes lisibles d'une saisie écartée, pour la reprendre à la main. */
 export function conflictLines(conflict: RelayConflict): { label: string; value: string }[] {
   const { payload } = conflict;
-  const fields: [string, string][] =
-    conflict.table === "quotes"
-      ? [["reference", "Devis"], ["notes", "Notes"], ["amount_total", "Total"]]
-      : [["name", "Nom"], ["phone", "Téléphone"], ["email", "E-mail"], ["city", "Ville"]];
-  const lines = fields
+  const lines = (CONFLICT_FIELDS[conflict.table] ?? PARTY)
     .filter(([key]) => payload[key] !== null && payload[key] !== undefined && payload[key] !== "")
     .map(([key, label]) => ({ label, value: String(payload[key]) }));
   const children = payload._children as Record<string, Record<string, unknown>[]> | undefined;
-  for (const line of children?.quote_lines ?? []) {
+  const articles =
+    children?.quote_lines ?? children?.sales_order_lines ?? children?.delivery_lines ?? [];
+  for (const line of articles) {
+    const quantity = Number(line.quantity ?? line.quantity_ordered);
     lines.push({
       label: String(line.description ?? "Ligne"),
-      value: `${line.quantity} × ${line.unit_price}`,
+      value: line.unit_price == null ? `${quantity}` : `${quantity} × ${Number(line.unit_price)}`,
     });
   }
   return lines;

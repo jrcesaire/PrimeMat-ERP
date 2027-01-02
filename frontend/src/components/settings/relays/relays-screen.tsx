@@ -265,8 +265,8 @@ function Conflicts({ enabled }: { enabled: boolean }) {
       <div>
         <h2 className="text-title font-semibold text-ink">Saisies à vérifier</h2>
         <p className="text-body text-muted">
-          Modifiées à la fois sur un poste relais et sur le serveur : la version du serveur a
-          été gardée. Voici ce qui avait été saisi sur le poste.
+          Saisies faites à la fois sur un poste relais et sur le serveur, et articles vendus
+          au-delà du stock. Chaque avis dit ce qui a été gardé et montre ce qui a été écarté.
         </p>
       </div>
       {resolve.error && <Notice tone="danger">{handleApiError(resolve.error).message}</Notice>}

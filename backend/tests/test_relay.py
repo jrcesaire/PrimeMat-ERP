@@ -38,10 +38,11 @@ def _clean():
     clear_cache()
 
 
-def test_parcours_serveur_et_relais(tmp_path):
+@pytest.mark.parametrize("scenario", ["relay_scenario.py", "relay_sales_scenario.py"])
+def test_parcours_serveur_et_relais(tmp_path, scenario):
     """Deux ERP réels : en ligne, coupure, retour, modifications des deux côtés."""
     done = subprocess.run(
-        [sys.executable, str(Path(__file__).with_name("relay_scenario.py")), str(tmp_path)],
+        [sys.executable, str(Path(__file__).with_name(scenario)), str(tmp_path)],
         cwd=BACKEND, capture_output=True, text=True, encoding="utf-8", errors="replace",
         timeout=400,
         env={**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONPATH": str(BACKEND)},
@@ -59,7 +60,18 @@ def test_parcours_serveur_et_relais(tmp_path):
     ("PUT", "/api/v1/sales/quotes/10000001", True),
     ("PUT", "/api/v1/crm/partners/3", True),
     ("POST", "/api/v1/core/auth/login", True),
-    ("POST", "/api/v1/sales/quotes/3/confirm", False),
+    ("POST", "/api/v1/sales/quotes/3/confirm", True),
+    ("POST", "/api/v1/sales/quotes/3/invoice", False),
+    ("POST", "/api/v1/sales/orders/3/confirm", True),
+    ("POST", "/api/v1/sales/orders/3/close", False),
+    ("DELETE", "/api/v1/sales/orders/3", False),
+    ("POST", "/api/v1/delivery/notes/from-order", True),
+    ("POST", "/api/v1/delivery/notes/3/status", True),
+    ("PATCH", "/api/v1/delivery/notes/3/schedule", True),
+    ("POST", "/api/v1/delivery/notes/3/return", False),
+    ("POST", "/api/v1/stock/movements", True),
+    ("POST", "/api/v1/stock/warehouses", False),
+    ("POST", "/api/v1/sales/pos/sales", False),
     ("DELETE", "/api/v1/sales/quotes/3", False),
     ("POST", "/api/v1/crm/partners/import", False),
     ("PUT", "/api/v1/core/settings/relay_rules", False),
@@ -155,6 +167,7 @@ def test_un_relais_ne_recoit_que_sa_succursale():
                     company_id=c.company_id, agency_id=agency, partner_id=c.socle.id,
                     reference=f"D{agency}-{age}-{status}", status=status,
                     quote_date=date.today() - timedelta(days=age), currency_code="XOF",
+                    updated_at=datetime.utcnow() - timedelta(days=age),
                     salesperson_id=c.rival.id,
                 ))
             await c.s.commit()
@@ -229,7 +242,7 @@ def test_depots_refuses():
                 await status(id=20_000_001),  # plage d'un autre relais
                 await status(id=5),  # plage du serveur
                 await status(id="1 or 1=1"),
-                await status(status="confirmed"),
+                await status(status="accepted"),
                 await status(partner_id=c.foreign.id),
                 await status(partner_id=c.hidden.id),
                 await status(salesperson_id=c.rival.id),
