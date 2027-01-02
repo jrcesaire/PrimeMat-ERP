@@ -1,0 +1,3 @@
+/* Empilement : fonds, puis filigrane, puis textes et images. Un élément qui
+   porte un fond ne doit donc pas recevoir de z-index, seul son contenu. */
+.watermark { position: fixed; z-index: 0; left: 50%; top: 148.5mm; width: 55%; height: auto; max-height: 148.5mm; object-fit: contain; transform: translate(-50%, -50%); }

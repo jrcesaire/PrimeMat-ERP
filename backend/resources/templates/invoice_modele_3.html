@@ -1,0 +1,139 @@
+{#- Facture du modèle 3 : reprise des factures émises avant l'ERP.
+    Ses devis viennent de ``design_presets.py``, avec les mêmes couleurs. -#}
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>{{ doc_title }}</title><style>
+/*__OPEN_SANS_FACES__*/
+{% include "_cadre_style.html" %}
+{% include "_filigrane_style.html" %}
+.cadre-haut { height: 12mm; }
+* { box-sizing: border-box; }
+body { margin: 0; position: relative; font-family: 'Open Sans', Helvetica, Arial, sans-serif; font-size: 13px; line-height: 1.5; color: #1d2433; }
+.ink { position: relative; z-index: 1; }
+.m3-band { position: absolute; left: 0; top: 0; width: 210mm; height: 49.7mm; z-index: -1; }
+.m3-page { margin-top: -12mm; padding: 8mm 9.5mm 0; }
+.m3-head { display: flex; justify-content: space-between; gap: 8mm; height: 31mm; }
+.m3-logo { display: block; height: 23mm; width: auto; }
+.m3-mark { display: inline-flex; align-items: center; justify-content: center; width: 20mm; height: 20mm; border: 1.5px solid #a8581a; color: #a8581a; font-size: 20px; font-weight: 700; }
+.m3-slogan { margin-top: 2mm; color: #a8581a; font-weight: 600; }
+.m3-name { font-size: 15px; font-weight: 700; }
+.m3-company { max-width: 105mm; text-align: right; font-size: 11px; line-height: 1.7; font-weight: 600; }
+.m3-title { margin: 1.5mm 0 3mm; text-align: right; font-size: 27px; line-height: 1.3; font-weight: 400; color: #a8581a; }
+.m3-client b { font-size: 14px; font-weight: 600; }
+.m3-meta { display: flex; gap: 6mm; margin: 5mm 0; }
+.m3-meta > div { flex: 1 1 0; }
+.k { color: #1a6fa3; font-weight: 600; }
+.m3-items { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.m3-items th { padding: 7px 8px; font-weight: 400; text-align: left; border-bottom: 1.5px solid #5d6675; }
+.m3-items td { padding: 7px 8px; vertical-align: top; border-bottom: 1px solid #dcdfe4; }
+.m3-items tr { break-inside: avoid; }
+.m3-items .alt td { background: #f4f5f7; }
+.m3-items .section td { font-weight: 700; border-bottom: 1.5px solid #5d6675; }
+.m3-items .section { break-after: avoid; }
+.m3-items .in td:first-child { padding-left: 16px; }
+.m3-items .num { text-align: right; }
+.soft { font-size: 0.9em; color: #566072; }
+.m3-end { display: flex; justify-content: space-between; align-items: flex-start; gap: 8mm; margin-top: 7mm; break-inside: avoid; }
+.m3-pay { flex: 1; }
+.m3-totals { width: 80mm; }
+.m3-totals > div { display: flex; justify-content: space-between; gap: 4mm; padding: 6px 8px; border-bottom: 1px solid #dcdfe4; }
+.m3-totals .fill { background: #f4f5f7; }
+.m3-totals .grand { color: #a8581a; font-weight: 700; font-size: 14px; }
+.m3-text { margin-top: 5mm; }
+.m3-foot { position: fixed; z-index: 1; left: 9.5mm; right: 9.5mm; bottom: 12mm; padding-top: 2mm; border-top: 1.5px solid #1d2433; font-size: 10px; line-height: 1.5; }
+.cadre-bas .m3-foot { margin: 0 9.5mm; }
+</style></head>
+<body>
+{% set doc_pied = "_pied_m3.html" %}
+{#- Des conditions longues ne tiennent pas dans un pied répété sur chaque page. -#}
+{% set cgv_en_pied = (cgv or "") | length <= 600 %}
+<svg class="m3-band" viewBox="0 0 794 188" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H794V148H452C432 148 424 158 412 169C400 180 392 188 374 188H0Z" fill="#faf2ec"/></svg>
+{% include "_cadre_debut.html" %}
+<div class="m3-page">
+  <div class="m3-head ink">
+    <div>
+      {% if company and company.logo %}<img class="m3-logo" src="{{ company.logo }}" alt="">{% elif company %}<span class="m3-mark">{{ company_monogram(company) }}</span>{% endif %}
+      {% if company and company.slogan %}<div class="m3-slogan">{{ company.slogan }}</div>{% endif %}
+    </div>
+    {% if company %}
+    <div class="m3-company">
+      {% if not company.logo %}<div class="m3-name">{{ company.name }}</div>{% endif %}
+      <div>{% if company.rccm %}N° RCCM : {{ company.rccm }}{% endif %}{% if company.rccm and company.ncc %} | {% endif %}{% if company.ncc %}N° CC : {{ company.ncc }}{% endif %}</div>
+      {% if fmt_addr(company) %}<div>Siège social : {{ fmt_addr(company) }}</div>{% endif %}
+      <div>{{ [company.phone, company.email] | select | join(" | ") }}</div>
+    </div>
+    {% endif %}
+  </div>
+  <div class="m3-title ink">Facture {{ invoice.reference }}</div>
+
+  <div class="m3-client ink">
+    {% if partner %}<b>{{ partner.name }}</b>
+    {% set address = invoice.billing_address or fmt_addr(partner) %}{% if address %}<div>{{ address }}</div>{% endif %}
+    {% if partner.phone %}<div>{{ partner.phone }}</div>{% endif %}
+    {% if partner.tax_number %}<div>N° CC : {{ partner.tax_number }}</div>{% endif %}{% endif %}
+  </div>
+  <div class="m3-meta ink">
+    <div><div class="k">Date de facturation</div>{{ fmt_date(invoice.invoice_date) }}</div>
+    {% if invoice.due_date %}<div><div class="k">Échéance</div>{{ fmt_date(invoice.due_date) }}</div>{% endif %}
+    {% if order_ref %}<div><div class="k">Commande</div>{{ order_ref }}</div>{% endif %}
+    {% if salesperson %}<div><div class="k">Votre contact</div>{{ salesperson.full_name or ((salesperson.first_name or '') ~ ' ' ~ (salesperson.last_name or '')) }}{% if salesperson.phone %}<br>{{ salesperson.phone }}{% endif %}</div>{% endif %}
+  </div>
+
+  <table class="m3-items">
+    <thead><tr>
+      <th style="width:50%"><div class="ink">Description</div></th>
+      <th style="width:17%" class="num"><div class="ink">Quantité</div></th>
+      <th style="width:15%" class="num"><div class="ink">Prix unitaire</div></th>
+      <th style="width:18%" class="num"><div class="ink">Montant</div></th>
+    </tr></thead>
+    <tbody>
+    {% set sec = namespace(name=none, row=0) %}
+    {% for line in lines %}
+      {% set section = line.section_name or none %}
+      {% if section != sec.name %}
+        {% set sec.name = section %}{% set sec.row = 0 %}
+        {% if section %}
+        {% set sum = namespace(total=0, open=true) %}
+        {% for other in lines[loop.index0:] %}{% if (other.section_name or none) != section %}{% set sum.open = false %}{% endif %}{% if sum.open %}{% set sum.total = sum.total + (other.subtotal or 0) | float %}{% endif %}{% endfor %}
+        <tr class="section"><td colspan="3"><div class="ink">{{ section }}</div></td><td class="num"><div class="ink">{{ fmt_num(sum.total) }}</div></td></tr>
+        {% endif %}
+      {% endif %}
+      {% set sec.row = sec.row + 1 %}
+      {% set quantity, unit = line_qty_parts(line) %}
+      <tr class="{{ 'alt' if sec.row % 2 }}{{ ' in' if section }}">
+        <td><div class="ink">{{ (line.product.name if line.product else line.description) or 'Produit' }}{% if line.variant_name %} ({{ line.variant_name }}){% endif %}
+          {% if line.product and line.description and line.description != line.product.name %}<div class="soft">{{ line.description }}</div>{% endif %}
+          {% for c in line.cuts %}<div>{{ cut_label(c) }}</div>{% endfor %}</div></td>
+        <td class="num"><div class="ink">{{ quantity }}{% if unit %} {{ unit }}{% endif %}</div></td>
+        <td class="num"><div class="ink">{{ fmt_num(line.unit_price) }}</div></td>
+        <td class="num"><div class="ink">{{ fmt_num(line.subtotal) }}</div></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="m3-end">
+    <div class="m3-pay ink">
+      {% if invoice.payment_communication %}<div>Communication de paiement : <b>{{ invoice.payment_communication }}</b></div>{% endif %}
+      <div style="margin-top:2mm">Arrêtée la présente facture à la somme de :<br><b>{{ amount_in_words(invoice.amount_total, currency) }}</b></div>
+      {% set sans_qr = (invoice.paid_amount or 0) >= (invoice.amount_total or 0) %}
+      {% include "_paiement.html" %}
+    </div>
+    <div class="m3-totals">
+      {% if invoice.tax_amount %}
+      <div><span class="ink">Sous-total HT</span><span class="ink">{{ fmt_num(invoice.amount_untaxed) }} {{ currency }}</span></div>
+      <div><span class="ink">TVA</span><span class="ink">{{ fmt_num(invoice.tax_amount) }} {{ currency }}</span></div>
+      {% endif %}
+      <div class="fill grand"><span class="ink">Total</span><span class="ink">{{ fmt_num(invoice.amount_total) }} {{ currency }}</span></div>
+      {% if invoice.paid_amount %}
+      <div><i class="ink">Payé</i><span class="ink">{{ fmt_num(invoice.paid_amount) }} {{ currency }}</span></div>
+      <div class="fill"><b class="ink">Montant dû</b><b class="ink">{{ fmt_num(invoice.amount_total - invoice.paid_amount) }} {{ currency }}</b></div>
+      {% endif %}
+    </div>
+  </div>
+  {% if invoice.notes %}<div class="m3-text ink">{{ invoice.notes | nl2br }}</div>{% endif %}
+  {% if cgv and not cgv_en_pied %}<div class="m3-text ink"><b>Termes et conditions générales de vente</b><div>{{ cgv | nl2br }}</div></div>{% endif %}
+</div>
+{% include "_cadre_fin.html" %}
+<!--FILIGRANE-->
+</body></html>

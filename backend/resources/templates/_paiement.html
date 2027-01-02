@@ -1,0 +1,10 @@
+{#- Banque, mobile money et QR de l'entreprise ; rien si tout est vide.
+    ``sans_qr`` : facture soldée, qu'il ne faut pas inviter à payer de nouveau. -#}
+{% set pay = payment_details or payment_info(company | default(none)) %}
+{% set pay_qr = pay.qr if not sans_qr else "" %}
+{% if pay.lines or pay_qr %}
+<div style="display:flex;gap:5mm;margin-top:3mm;break-inside:avoid">
+  {% if pay.lines %}<div style="flex:1;min-width:0">{% for label, value in pay.lines %}<div><span class="k">{{ label }} :</span> {{ value }}</div>{% endfor %}</div>{% endif %}
+  {% if pay_qr %}<div style="flex:0 0 28mm;text-align:center;font-size:10px;line-height:1.4"><img src="{{ pay_qr }}" alt="" style="width:28mm;height:auto"><div>Scannez pour payer</div></div>{% endif %}
+</div>
+{% endif %}

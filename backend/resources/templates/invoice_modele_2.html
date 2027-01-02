@@ -7,13 +7,15 @@
    deux colonnes, tableau à filets, totaux bordés, pied de page légal.
    Rendu par Chromium (flex/grille OK) ; Open Sans injectée par le moteur.
    ================================================================== */
-@page { size: A4; margin: 12mm; }
+{% include "_cadre_style.html" %}
+/* Marges de 12 mm de ce modèle ; le cadre ouvre chaque page. */
+.cadre-haut { height: 12mm; }
+.cadre-page { padding: 0 12mm; }
 * { box-sizing: border-box; }
 body {
   font-family: "Open Sans", "Segoe UI", Arial, sans-serif;
   font-size: 9pt; color: #1f2430; margin: 0; line-height: 1.45;
 }
-.m2-root { display: flex; flex-direction: column; min-height: 271mm; }
 
 /* --- Titre du document + badge ------------------------------------ */
 .m2-topline { display: flex; align-items: center; gap: 5mm; margin-bottom: 3mm; }
@@ -170,15 +172,19 @@ body {
 
 /* --- Pied de page --------------------------------------------------- */
 .m2-foot {
-  margin-top: auto; padding-top: 2.2mm; border-top: 0.25mm solid #d9d9e3;
-  display: flex; justify-content: space-between; gap: 4mm;
+  position: fixed; left: 12mm; right: 12mm; bottom: 12mm; padding-top: 2.2mm; border-top: 0.25mm solid #d9d9e3;
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 4mm;
   font-size: 7.2pt; color: #9aa0ad;
 }
+.cadre-bas .m2-foot { margin: 0 12mm; }
+.m2-foot .branch { flex: 0 0 100%; color: #4b5563; }
 .m2-foot .legal { text-align: right; }
 .m2-party .k { color: #6b7280; }
 
 </style></head>
 <body>
+{% set doc_pied = "_pied_m2.html" %}
+{% include "_cadre_debut.html" %}
 <div class="m2-root">
 
   <!-- Titre + badge d'état -->
@@ -195,7 +201,7 @@ body {
     <span class="m2-logo-mark">{{ company_monogram(company) }}</span>
     {% endif %}
     <div>
-      <div class="m2-issuer-name">{{ company.name if company else '—' }}</div>
+      {% if not (company and company.logo) %}<div class="m2-issuer-name">{{ company.name if company else '—' }}</div>{% endif %}
       <div class="m2-issuer-lines">
         {% if company %}{{ fmt_addr(company) }}{% endif %}<br>
         {% if company %}
@@ -230,7 +236,7 @@ body {
       </div>
       <div class="m2-meta-row">
         <span class="m2-meta-lbl">Établissement :</span>
-        <span class="m2-meta-val">{{ (company.establishment if company and company.establishment else '—') }}</span>
+        <span class="m2-meta-val">{{ branch.name if branch else (company.establishment if company and company.establishment else '—') }}</span>
       </div>
     </div>
   </div>
@@ -318,6 +324,8 @@ body {
     <div class="m2-count">
       <div class="m2-count-lbl">Total lignes / Qté</div>
       <div class="m2-count-val">{{ lines | length }} / {{ '%g' | format(ns.qty) }}</div>
+      {% set sans_qr = (invoice.paid_amount or 0) >= (invoice.amount_total or 0) %}
+      <div style="font-size:8.2pt;line-height:1.7">{% include "_paiement.html" %}</div>
     </div>
 
     <!-- Totaux -->
@@ -406,20 +414,9 @@ body {
   {% endif %}
 
   <!-- Pied de page -->
-  <div class="m2-foot">
-    <div>Document généré par ordinateur — {{ invoice.reference }}</div>
-    <div class="legal">
-      {% if company %}
-        {% set fparts = [] %}
-        {% if company.rccm %}{% set fparts = fparts + ['RCCM : ' ~ company.rccm] %}{% endif %}
-        {% if company.ncc %}{% set fparts = fparts + ['NCC : ' ~ company.ncc] %}{% endif %}
-        {% if company.share_capital %}{% set fparts = fparts + ['Capital : ' ~ company.share_capital] %}{% endif %}
-        {{ fparts | join('  ·  ') }}
-      {% endif %}
-    </div>
-  </div>
 
 </div>
+{% include "_cadre_fin.html" %}
 </body>
 </html>
 

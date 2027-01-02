@@ -15,31 +15,28 @@ Endpoints de gestion des paramètres.
 - DELETE /settings/watermark  — suppression du filigrane
 - PUT  /settings/watermark/opacity — opacité du filigrane (1–100 %)
 - PUT  /settings/watermark/saturation — saturation du filigrane (0–100 %, 0 = N&B)
-- GET  /settings/invoice-templates/{clé}/preview — aperçu d'un modèle de document
+- /settings/invoice-templates — modèles de document (``document_templates.py``)
 """
 
 from __future__ import annotations
 
-import asyncio
 import base64
-import logging
 import os
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.api.deps import SessionDep
+from app.core.api import document_templates
 from app.core.dependencies.auth import get_current_active_user
 from app.core.dependencies.permissions import require_permission
 from app.core.models.setting import Setting
 from app.core.models.user import User
 from app.core.services.setting_service import MASK, SECRET_KEYS
 from app.shared.pagination import Limit, Skip
-
-logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -408,56 +405,8 @@ async def set_watermark_saturation(
     return {"status": "ok", "saturation": body.value}
 
 
-@router.get("/invoice-templates")
-async def list_invoice_templates(
-    _: User = Depends(get_current_active_user),
-):
-    """Modèles de facture disponibles (clé stable + libellé affiché).
-
-    Déclaré **avant** ``/{key}`` : sinon « invoice-templates » serait capturé
-    comme une clé de paramètre.
-    """
-    from app.core.documents.templates import (
-        DEFAULT_INVOICE_TEMPLATE,
-        invoice_template_options,
-    )
-
-    return {
-        "default": DEFAULT_INVOICE_TEMPLATE,
-        "templates": invoice_template_options(),
-    }
-
-
-@router.get("/invoice-templates/{template_key}/preview")
-async def preview_invoice_template(
-    session: SessionDep,
-    template_key: str,
-    user: User = Depends(get_current_active_user),
-):
-    """Image d'un devis d'exemple imprimé avec ce modèle, sans rien enregistrer."""
-    from app.core.documents.context import ContextBuilder
-    from app.core.documents.preview import (
-        PreviewUnavailable,
-        render_template_preview,
-        sample_quote_context,
-    )
-    from app.core.documents.templates import INVOICE_TEMPLATES
-    from app.core.models.company import Company
-    from app.core.tenant import get_current_company
-
-    if template_key not in INVOICE_TEMPLATES:
-        raise HTTPException(status_code=404, detail="Modèle de document introuvable")
-    company_id = get_current_company() or user.company_id
-    company = await session.get(Company, company_id) if company_id else None
-    context = sample_quote_context(company, await ContextBuilder._load_cgv(session))
-    try:
-        image = await asyncio.to_thread(render_template_preview, template_key, context)
-    except PreviewUnavailable as exc:
-        logger.warning("Aperçu du modèle %s impossible", template_key, exc_info=True)
-        raise HTTPException(
-            status_code=503, detail="L'aperçu n'a pas pu être préparé. Réessayez."
-        ) from exc
-    return Response(image, media_type="image/png", headers={"Cache-Control": "no-store"})
+# Avant ``/{key}``, qui prendrait « invoice-templates » pour un paramètre.
+router.include_router(document_templates.router, prefix="/invoice-templates")
 
 
 @router.get("/{key}")

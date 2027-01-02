@@ -365,6 +365,18 @@ export function EstablishmentsTab({
               )}
             </div>
             <div>
+              <label htmlFor="settings-establishments-tab-street" className="mb-1 block text-small font-medium text-ink">
+                Adresse
+              </label>
+              <Input id="settings-establishments-tab-street"
+                value={draft.street}
+                placeholder="Rue, quartier, repère"
+                onChange={(event) =>
+                  setDraft({ ...draft, street: event.target.value })
+                }
+              />
+            </div>
+            <div>
               <label htmlFor="settings-establishments-tab-4" className="mb-1 block text-small font-medium text-ink">
                 Ville
               </label>

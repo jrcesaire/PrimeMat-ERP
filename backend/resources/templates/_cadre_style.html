@@ -1,0 +1,12 @@
+/* ---- Cadre de page (``_cadre_debut.html``) ----
+   Marges @page nulles et identiques partout : Chromium place un élément
+   ``fixed`` d'après la première page et le décalerait si les autres avaient une
+   autre hauteur. Les 12 mm du bas (``_PAGE_FOOTER_BAND_MM``) restent libres pour
+   la pagination. En première page, l'en-tête remonte sur la marge haute. */
+@page { size: A4 portrait; margin: 0; }
+.cadre { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.cadre > * > tr > td { padding: 0; vertical-align: top; }
+.cadre-haut { height: 16mm; }
+.cadre-bas { visibility: hidden; padding: 1mm 0 12mm; }
+.cadre-bas > div { position: static; }
+.cadre-page { display: flex; flex-direction: column; min-height: 246mm; }

@@ -7,11 +7,12 @@
  */
 import type { Agency } from "@/lib/types";
 
-/** Champs éditables d'un établissement. `city` est stockée dans `address`. */
+/** Champs éditables d'un établissement. `street` et `city` sont stockées dans `address`. */
 export interface AgencyDraft {
   name: string;
   code: string;
   short_code: string;
+  street: string;
   city: string;
   phone: string;
   email: string;
@@ -22,6 +23,7 @@ export const EMPTY_AGENCY_DRAFT: AgencyDraft = {
   name: "",
   code: "",
   short_code: "",
+  street: "",
   city: "",
   phone: "",
   email: "",
@@ -40,6 +42,12 @@ function cityOf(address: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
+/** Adresse JSON → rue ou quartier. */
+function streetOf(address: unknown): string {
+  const value = (address as { street?: unknown } | null | undefined)?.street;
+  return typeof value === "string" ? value : "";
+}
+
 /** Fiche API → brouillon de formulaire. */
 export function agencyToDraft(agency: Agency | null | undefined): AgencyDraft {
   if (!agency) return { ...EMPTY_AGENCY_DRAFT };
@@ -47,6 +55,7 @@ export function agencyToDraft(agency: Agency | null | undefined): AgencyDraft {
     name: agency.name ?? "",
     code: agency.code ?? "",
     short_code: agency.short_code ?? "",
+    street: streetOf(agency.address),
     city: cityOf(agency.address),
     phone: agency.phone ?? "",
     email: agency.email ?? "",
@@ -93,7 +102,7 @@ export function agencyPayload(draft: AgencyDraft): Record<string, unknown> {
     phone: draft.phone.trim() || null,
     email: draft.email.trim() || null,
     is_active: draft.is_active,
-    address: { city: draft.city.trim() },
+    address: { street: draft.street.trim() || undefined, city: draft.city.trim() },
   };
   return payload;
 }

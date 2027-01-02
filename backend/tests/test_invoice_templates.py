@@ -34,7 +34,7 @@ def test_known_keys_map_to_their_socle() -> None:
     assert invoice_template_socle("modele_2") == "_model_base_modele_2.html"
 
 
-@pytest.mark.parametrize("value", ["", "   ", "modele_3", "invoice.html", None, 42, []])
+@pytest.mark.parametrize("value", ["", "   ", "modele_9", "invoice.html", None, 42, []])
 def test_unknown_or_broken_value_falls_back(value: object) -> None:
     # Une valeur illisible ne doit jamais empêcher l'impression.
     assert invoice_template_key(value) == DEFAULT_INVOICE_TEMPLATE

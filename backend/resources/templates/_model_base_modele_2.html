@@ -11,21 +11,19 @@
    accent indigo #4b2a86 (titres, filets forts, total),
    encre #1f2430, gris #6b7280, filets #d9d9e3, fonds doux #f5f4f9.
 
-   Géométrie A4 identique au modèle 1 : marges @page, bande basse de 12 mm
+   Géométrie A4 identique au modèle 1 : cadre de page, bande basse de 12 mm
    réservée à la pagination estampillée par le moteur, pied de page ancré.
    ========================================================================== */
-@page { size: A4 portrait; margin: 16mm 0 12mm 0; }
-@page :first { margin-top: 0; }
+{% include "_cadre_style.html" %}
 * { box-sizing: border-box; }
 body {
-  margin: 0; padding: 0 0 14mm;
+  margin: 0; padding: 0;
   font-family: 'Open Sans', Helvetica, Arial, sans-serif; color: #1f2430;
   font-size: 13px; background: #fff;
-  display: flex; flex-direction: column; min-height: 285mm;
 }
 
 /* ---- En-tête : filet indigo, émetteur à gauche, document à droite ---- */
-.model-head { padding: 0 8mm 6mm; border-top: 3.2px solid #4b2a86; }
+.model-head { margin-top: -16mm; padding: 0 8mm 6mm; border-top: 3.2px solid #4b2a86; }
 .model-head-top {
   display: flex; justify-content: space-between; align-items: center;
   padding: 4mm 0 3mm; margin-bottom: 4mm;
@@ -163,10 +161,11 @@ table.model-items tbody tr.section-total td { text-align: right; }
 
 /* ---- Pied de page : ancré en bas de page (répété sur chaque page) ---- */
 .model-footer {
-  position: fixed; bottom: 0; left: 0; right: 0; margin: 0 7mm;
+  position: fixed; bottom: 12mm; left: 0; right: 0; margin: 0 7mm;
   padding-top: 2.5mm; border-top: 1px solid #d9d9e3;
   font-size: 10.5px; color: #6b7280; background: #fff;
-  display: flex; justify-content: space-between; gap: 4mm;
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 4mm;
 }
+.model-footer .branch { flex: 0 0 100%; }
 .model-footer .contact { white-space: nowrap; }
-.model-footer .legal { text-align: right; color: #9aa0ad; font-size: 10px; line-height: 1.55; }
+.model-footer .legal { flex: 1 1 0; text-align: right; color: #9aa0ad; font-size: 10px; line-height: 1.55; }

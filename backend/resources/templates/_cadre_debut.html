@@ -1,0 +1,8 @@
+{#- Cadre des modèles fournis, à fermer par ``_cadre_fin.html``.
+    Ses première et dernière lignes se répètent sur chaque page : elles réservent
+    la marge haute et la hauteur exacte du pied de page, que le contenu ne peut
+    donc plus recouvrir. Entre les repères « cadre », tout est retiré du rendu de
+    secours xhtml2pdf, incapable de couper une cellule aussi haute. -#}
+<!--cadre--><table class="cadre"><thead><tr><td><div class="cadre-haut"></div></td></tr></thead>
+<tfoot><tr><td><div class="cadre-bas">{% include doc_pied|default("_pied.html") %}</div></td></tr></tfoot>
+<tbody><tr><td><div class="cadre-page"><!--/cadre-->

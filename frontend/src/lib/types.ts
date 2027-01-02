@@ -51,6 +51,19 @@ export interface UserWithRoles extends User {
   must_change_password?: boolean;
 }
 
+/** Moyens de paiement proposés aux clients (`PaymentInfo` côté serveur). */
+export interface PaymentInfo {
+  bank_name?: string | null;
+  account_holder?: string | null;
+  rib?: string | null;
+  iban?: string | null;
+  swift?: string | null;
+  mobile_operator?: string | null;
+  mobile_number?: string | null;
+  /** Image PNG ou JPEG en data URL */
+  qr?: string | null;
+}
+
 export interface Company {
   id: number;
   name: string;
@@ -72,6 +85,8 @@ export interface Company {
   rccm?: string | null;
   /** Capital social */
   share_capital?: string | null;
+  /** RIB, mobile money et QR imprimés sur les devis et les factures */
+  payment_info?: PaymentInfo | null;
   /** Tribunal de commerce dont dépend l'entreprise */
   greffe?: string | null;
   /** Numéro de code importateur */

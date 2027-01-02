@@ -51,7 +51,21 @@ INVOICE_TEMPLATES: dict[str, dict[str, str]] = {
             "de livraison et reçus."
         ),
     },
+    "modele_3": {
+        "label": "Modèle 3",
+        "file": "invoice_modele_3.html",
+        "socle": "_model_base_modele_3.html",
+        "description": (
+            "Reprise de vos factures actuelles : bandeau crème à découpe courbe, "
+            "titre orange, libellés bleus et conditions de vente en pied de page. "
+            "Appliqué aussi aux devis, bons de livraison et reçus."
+        ),
+    },
 }
+
+#: Modèles dont les devis s'impriment avec leur mise en page de départ de
+#: l'éditeur (``design_presets.py``) et non avec ``quote.html``.
+QUOTE_PRESETS = {INVOICE_TEMPLATES["modele_3"]["socle"]: "modele_3"}
 
 
 def invoice_template_key(raw: object) -> str:

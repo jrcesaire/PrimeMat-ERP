@@ -606,7 +606,7 @@ async def preview_quote_html(
     except ValueError:
         raise HTTPException(status_code=404, detail="Devis introuvable")
     engine = DocumentEngine()
-    return HTMLResponse(engine.render_to_html("quote.html", context))
+    return HTMLResponse(engine.render_to_html(*engine.quote_source(context)))
 
 
 # ------------------------------------------------------------------ #

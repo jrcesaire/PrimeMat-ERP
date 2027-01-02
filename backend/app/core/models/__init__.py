@@ -16,6 +16,7 @@ from app.core.models.setting import Setting
 from app.core.models.sequence import Sequence
 from app.core.models.audit_log import AuditLog
 from app.core.models.document_delivery import DocumentDelivery
+from app.core.models.document_template import DocumentTemplate
 from app.core.models.dunning_event import DunningEvent
 from app.core.models.module_info import ModuleInfo
 
@@ -36,6 +37,7 @@ __all__ = [
     "Sequence",
     "AuditLog",
     "DocumentDelivery",
+    "DocumentTemplate",
     "DunningEvent",
     "ModuleInfo",
 ]

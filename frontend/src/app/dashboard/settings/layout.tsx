@@ -10,13 +10,20 @@
  */
 "use client";
 
+import { usePathname } from "next/navigation";
+
 import { SettingsSidebar } from "@/components/settings/settings-sidebar";
+
+/** L'éditeur de modèle a ses propres panneaux : il prend toute la largeur. */
+const EDITOR_PREFIX = "/dashboard/settings/documents/modeles/";
 
 export default function SettingsLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const pathname = usePathname();
+  if (pathname?.startsWith(EDITOR_PREFIX)) return children;
   return (
     <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
       <SettingsSidebar />

@@ -1,0 +1,105 @@
+{#- Devis imprimé selon un modèle dessiné dans l'éditeur (documents/design.py).
+    Les mesures sont les mêmes que dans l'éditeur : document-editor/block-view.tsx. -#}
+{%- macro style(b) -%}
+font-size:{{ b.size }}px;{% if b.color %}color:{{ b.color }};{% endif %}{% if b.bold %}font-weight:700;{% endif %}{% if b.caps %}text-transform:uppercase;{% endif %}
+{%- endmacro -%}
+{%- macro block(b) -%}
+{%- if b.type == "logo" -%}
+  {% if v.logo %}<img class="logo" src="{{ v.logo }}" alt="" style="width:{{ b.width }}px">{% else %}<span class="mark">{{ v.monogram }}</span>{% endif %}
+{%- elif b.type == "image" -%}
+  {% if b.src %}<img src="{{ b.src }}" alt="" style="width:{{ b.width }}px">{% endif %}
+{%- elif b.type == "text" -%}
+  <div class="text" style="{{ style(b) }}">{{ fill_text(b.text, v.fields) }}</div>
+{%- elif b.type == "info" -%}
+  <div style="{{ style(b) }}">{% for line in info_lines(b, v.fields) %}<div class="text">{{ line }}</div>{% endfor %}</div>
+{%- elif b.type == "pair" -%}
+  {% set value = info_lines(b, v.fields) %}
+  {% if value %}<div style="font-size:{{ b.size }}px"><div style="font-weight:600;{% if b.label_color %}color:{{ b.label_color }}{% endif %}">{{ b.label }}</div>{% for line in value %}<div class="text" style="{{ style(b) }}">{{ line }}</div>{% endfor %}</div>{% endif %}
+{%- elif b.type == "terms" -%}
+  {% if v.terms %}<div style="{{ style(b) }}">{% if b.label %}<div style="font-weight:600;{% if b.label_color %}color:{{ b.label_color }}{% endif %}">{{ b.label }}</div>{% endif %}<div class="text">{{ v.terms }}</div></div>{% endif %}
+{%- elif b.type == "signature" -%}
+  <div class="keep" style="{{ style(b) }}"><div class="text">{{ fill_text(b.text, v.fields) }}</div><div style="height:{{ b.height }}px"></div><div class="text" style="font-weight:600">{{ fill_text(b.label, v.fields) }}</div></div>
+{%- elif b.type == "qr" -%}
+  {% if v.qr %}<div class="keep" style="{{ style(b) }}"><img src="{{ v.qr }}" alt="" style="width:{{ b.width }}px">{% if b.label %}<div class="text">{{ b.label }}</div>{% endif %}</div>{% endif %}
+{%- elif b.type == "line" -%}
+  <div style="border-top:{{ b.thickness }}px {{ 'dashed' if b.dash else 'solid' }} {{ b.color or design.page.color }}"></div>
+{%- elif b.type == "space" -%}
+  <div style="height:{{ b.height }}px"></div>
+{%- elif b.type == "totals" -%}
+  <div class="keep" style="font-size:{{ b.size }}px">
+  {% for label, value in v.totals %}<div class="total"><span>{{ label }}</span><b>{{ value }}</b></div>{% endfor %}
+  <div class="grand" style="font-size:{{ b.size * 1.25 }}px;{% if b.fill %}background:{{ b.fill }};padding:8px 10px;border-radius:4px;{% else %}border-top:1.5px solid {{ b.color or design.page.color }};padding:8px 0;{% endif %}{% if b.color %}color:{{ b.color }}{% endif %}"><span class="ink">{{ b.label or 'Total' }}</span><span class="ink">{{ v.fields.montant }}</span></div></div>
+{%- elif b.type == "items" -%}
+  {% set cols = b.columns | selectattr("shown") | list %}
+  {% set all = cols | sum(attribute="width") or 1 %}
+  <table class="items" style="font-size:{{ b.size }}px"><thead><tr>
+  {% for c in cols %}<th class="{{ c.key }}" style="width:{{ (c.width / all * 100) | round(2) }}%;border-bottom:1.5px solid {{ b.line_color or 'transparent' }};{% if b.head_fill %}background:{{ b.head_fill }};{% endif %}{% if b.head_color %}color:{{ b.head_color }}{% endif %}"><div class="ink">{{ c.label }}</div></th>{% endfor %}
+  </tr></thead><tbody>
+  {% set ns = namespace(line=0) %}
+  {% for item in v["items"] %}
+    {% set rule = "border-bottom:1px solid " ~ (b.line_color or "transparent") ~ ";" %}
+    {% if item.kind == "section" %}<tr class="section"><td colspan="{{ cols | length }}" style="{{ rule }}font-weight:700"><div class="ink">{{ item.name }}</div></td></tr>
+    {% elif item.kind == "subtotal" %}<tr><td colspan="{{ cols | length }}" style="{{ rule }}text-align:right"><div class="ink">Sous-total {{ item.name }} : <b>{{ item.amount }}</b></div></td></tr>
+    {% else %}{% set ns.line = ns.line + 1 %}<tr>{% for c in cols %}<td class="{{ c.key }}" style="{{ rule }}{% if b.fill and ns.line % 2 == 0 %}background:{{ b.fill }}{% endif %}"><div class="ink">
+      {%- if c.key == "name" %}{{ item.name }}{% if item.variant %} ({{ item.variant }}){% endif %}{% for d in item.details %}<div class="soft">{{ d }}</div>{% endfor %}
+      {%- elif c.key == "quantity" %}{{ item.quantity }}{% if item.unit %}<div class="soft">{{ item.unit }}</div>{% endif %}
+      {%- else %}{{ item[c.key] }}{% endif -%}
+    </div></td>{% endfor %}</tr>{% endif %}
+  {% endfor %}
+  </tbody></table>
+{%- endif -%}
+{%- endmacro -%}
+{%- macro row(r) -%}
+{%- set px = design.page.margin_x -%}
+<div style="padding-top:{{ r.before }}px"><div style="{% if r.bleed %}padding:{{ r.padding }}px {{ px }}px{% else %}margin:0 {{ px }}px;padding:{{ r.padding }}px{% endif %};{% if r.fill %}background:{{ r.fill }}{% endif %}">
+  <div {% if r.cells | length > 1 %}class="cells" style="gap:{{ r.gap }}px"{% endif %}>
+  {% for c in r.cells %}<div class="cell" style="flex:{{ c.width }} 1 0;text-align:{{ c.align }};align-self:{{ {'top': 'flex-start', 'middle': 'center', 'bottom': 'flex-end'}[c.valign] }}">{% for b in c.blocks %}<div class="block {{ b.type }}">{{ block(b) }}</div>{% endfor %}</div>{% endfor %}
+  </div></div></div>
+{%- endmacro -%}
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>{{ doc_title }}</title><style>
+/*__OPEN_SANS_FACES__*/
+@page { size: A4 portrait; margin: 0; }
+* { box-sizing: border-box; }
+body { margin: 0; position: relative; font-family: 'Open Sans', Helvetica, Arial, sans-serif; font-size: 12px; line-height: 1.5; color: {{ design.page.color or '#1d2433' }}; }
+svg { left: 0; top: 0; width: 210mm; height: 296.9mm; z-index: -1; overflow: hidden; }
+svg.first { position: absolute; }
+svg.all { position: fixed; }
+svg.front { z-index: 5; }
+{% include "_filigrane_style.html" %}
+.ink, .total, .block:not(.items):not(.totals) { position: relative; z-index: 1; }
+/* Cadre : ses première et dernière lignes se répètent sur chaque page et y
+   réservent la marge haute et la hauteur exacte du pied de page. */
+.frame { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.frame > * > tr > td { padding: 0; }
+.keep, tr.keep { break-inside: avoid; }
+.foot { position: fixed; left: 0; right: 0; bottom: 0; }
+.cells { display: flex; }
+.cell { min-width: 0; overflow-wrap: break-word; }
+.block + .block { margin-top: 4px; }
+.text { white-space: pre-wrap; }
+img { display: inline-block; max-width: 100%; height: auto; vertical-align: top; }
+.mark { display: inline-block; padding: 14px 18px; border: 1.5px solid currentColor; font-size: 20px; font-weight: 700; }
+.soft { font-size: 0.9em; opacity: 0.72; }
+.total, .grand { display: flex; justify-content: space-between; gap: 16px; text-align: left; padding: 2px 0; }
+.grand { margin-top: 6px; font-weight: 700; }
+.grand span:last-child { white-space: nowrap; }
+.items { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: left; }
+.items th { padding: 7px 8px; font-weight: 600; }
+.items td { padding: 7px 8px; vertical-align: top; }
+.items tr { break-inside: avoid; }
+.items tr.section { break-after: avoid; }
+.items .number { text-align: center; }
+.items .quantity, .items .price, .items .amount { text-align: right; }
+</style></head><body>
+{% for front in (false, true) %}{% for pages in ("first", "all") %}{{ shapes_svg(design, front=front, pages=pages) }}{% endfor %}{% endfor %}
+<table class="frame">
+<thead><tr><td><div style="height:{{ design.page.margin_top }}px"></div>{% if design.page.repeat_header %}{% for r in design.header %}{{ row(r) }}{% endfor %}{% endif %}</td></tr></thead>
+<tfoot><tr><td><div style="visibility:hidden;padding-bottom:{{ design.page.margin_bottom }}px">{% for r in design.footer %}{{ row(r) }}{% endfor %}</div></td></tr></tfoot>
+<tbody>
+{% if not design.page.repeat_header %}{% for r in design.header %}<tr class="keep"><td>{{ row(r) }}</td></tr>{% endfor %}{% endif %}
+{% for r in design.body %}<tr{% if r.id not in long_rows %} class="keep"{% endif %}><td>{{ row(r) }}</td></tr>{% endfor %}
+</tbody></table>
+<!--FILIGRANE-->
+<div class="foot" style="padding-bottom:{{ design.page.margin_bottom }}px">{% for r in design.footer %}{{ row(r) }}{% endfor %}</div>
+</body></html>

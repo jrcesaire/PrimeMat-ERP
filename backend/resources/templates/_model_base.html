@@ -10,27 +10,18 @@
    orange #f39c12 (titre document, total),
    fond carte #edf2fb, filets #d7def0, texte #1a1a1a / #444.
    ========================================================================== */
-/* Bande de pied de page réservée à la pagination « Page X / Y ».
-   Chromium implémente @page et @page :first.
-   On définit une marge haute sur les pages 2+ (16mm) et 0 sur la 1ère page,
-   avec une marge basse de 12 mm alignée sur ``_PAGE_FOOTER_BAND_MM``. */
-@page { size: A4 portrait; margin: 16mm 0 12mm 0; }
-@page :first { margin-top: 0; }
+{% include "_cadre_style.html" %}
 * { box-sizing: border-box; }
-/* Corps en flex column, hauteur minimale = zone utile A4 (297 − 12 mm de
-   bande basse) : la carte s'étire et ``.model-footer`` est ancré en bas
-   de page (margin-top: auto) au lieu de suivre le contenu. */
 body {
-  margin: 0; padding: 0 0 14mm;
+  margin: 0; padding: 0;
   font-family: 'Open Sans', Helvetica, Arial, sans-serif; color: #1a1a1a;
   font-size: 13.5px; background: #fff;
-  display: flex; flex-direction: column; min-height: 285mm;
 }
 
 /* ---- En-tête bleu ----
    Ligne du haut (logo + nom société) : fond blanc, nom en bleu charte.
    Le reste de l'en-tête (titre document, références, client) reste bleu. */
-.model-head { background: #1f7fc1; color: #fff; padding: 0 8mm 20mm; }
+.model-head { margin-top: -16mm; background: #1f7fc1; color: #fff; padding: 0 8mm 20mm; }
 .model-head-top { display: flex; justify-content: space-between; align-items: center; margin: 0 -8mm 5mm; padding: 4mm 8mm; background: #ffffff; }
 .model-brand { display: flex; align-items: center; gap: 3mm; font-size: 15px; font-weight: bold; color: #1f7fc1; }
 .model-brand img { height: 20mm; }
@@ -128,7 +119,8 @@ table.model-items td.ctr, table.model-items thead td.ctr { text-align: center; }
 
 /* ---- Pied de page : position fixe = bas absolu sur chaque page ----
    (mono-page comme multipages ; Chromium répète les éléments fixed).
-   Le padding bas du body (14mm) empêche tout recouvrement du contenu. */
-.model-footer { position: fixed; bottom: 0; left: 0; right: 0; margin: 0 7mm; padding-top: 3mm; border-top: 1px solid #d7def0; font-size: 12px; color: #444; background: #fff; display: flex; justify-content: space-between; gap: 4mm; }
+   Le cadre de page réserve sa hauteur. */
+.model-footer { position: fixed; bottom: 12mm; left: 0; right: 0; margin: 0 7mm; padding-top: 3mm; border-top: 1px solid #d7def0; font-size: 12px; color: #444; background: #fff; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 4mm; }
+.model-footer .branch { flex: 0 0 100%; }
 .model-footer .contact { white-space: nowrap; }
-.model-footer .legal { text-align: right; color: #8a8fa3; font-size: 11px; line-height: 1.6; }
+.model-footer .legal { flex: 1 1 0; text-align: right; color: #8a8fa3; font-size: 11px; line-height: 1.6; }

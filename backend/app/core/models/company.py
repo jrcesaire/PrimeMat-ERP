@@ -72,6 +72,10 @@ class Company(Base):
     rccm: Mapped[str | None] = MappedColumn(String(100), nullable=True, default=None)
     share_capital: Mapped[str | None] = MappedColumn(String(100), nullable=True, default=None)
 
+    # RIB, mobile money et QR de paiement (schéma ``PaymentInfo``), imprimés sur
+    # les devis et les factures.
+    payment_info: Mapped[dict[str, Any] | None] = MappedColumn(JSON, nullable=True, default=None)
+
     # Renseignements d'entité — saisis à l'assistant de configuration fiscale
     # et repris sur les documents officiels (devis, factures, états).
     greffe: Mapped[str | None] = MappedColumn(String(120), nullable=True, default=None)

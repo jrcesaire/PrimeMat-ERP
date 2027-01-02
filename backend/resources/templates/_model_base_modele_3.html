@@ -1,0 +1,151 @@
+/*__OPEN_SANS_FACES__*/
+/* ==========================================================================
+   Socle « modèle 3 » : reprise des documents émis avant l'ERP.
+
+   Mêmes classes que les deux autres socles. Bandeau crème à découpe courbe,
+   logo à gauche, titre orange à droite, libellés bleus, tableau à filets gris.
+   ========================================================================== */
+{% include "_cadre_style.html" %}
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 0;
+  font-family: 'Open Sans', Helvetica, Arial, sans-serif; color: #1d2433;
+  font-size: 13px; background: #fff;
+}
+
+/* ---- En-tête : le bandeau descend plus bas à gauche ; le titre tient à droite ---- */
+.model-head {
+  margin-top: -16mm; padding: 8mm 9.5mm 4mm;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 794 188' preserveAspectRatio='none'%3E%3Cpath d='M0 0H794V148H452C432 148 424 158 412 169C400 180 392 188 374 188H0Z' fill='%23faf2ec'/%3E%3C/svg%3E") no-repeat 0 0 / 210mm 49.7mm;
+}
+.model-head-top { display: flex; align-items: center; height: 25mm; }
+.model-brand { display: flex; align-items: center; gap: 3mm; font-size: 15px; font-weight: 700; color: #a8581a; }
+.model-brand img { height: 23mm; }
+.model-brand .mark {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20mm; height: 20mm; border: 1.5px solid #a8581a; color: #a8581a; font-size: 20px; font-weight: 700;
+}
+.model-dots { display: none; }
+.model-head-main { display: flex; flex-direction: row-reverse; justify-content: space-between; gap: 8mm; margin-top: 7mm; }
+.model-head-main > div:first-child { text-align: right; max-width: 98mm; }
+.model-title { margin: 0; font-size: 27px; line-height: 1.2; font-weight: 400; color: #a8581a; }
+.model-title br { display: none; }
+.model-ref { margin-top: 1mm; font-size: 14px; color: #a8581a; }
+.model-ref b { font-weight: 400; }
+.model-meta { padding-top: 12mm; font-size: 13px; line-height: 1.5; }
+.model-meta .lbl { margin: 1.5mm 0 0; color: #1a6fa3; font-weight: 600; }
+.model-meta .val { margin: 0; }
+
+/* Contact commercial — encadré discret sous la référence du document. */
+.model-salesperson {
+  margin-top: 3mm; padding: 2.5mm 3.5mm; background: #f4f5f7;
+  border-left: 2.4px solid #a8581a; font-size: 12px; line-height: 1.5;
+  color: #1d2433; max-width: 84mm;
+}
+.model-salesperson .sp-label { font-size: 9.5px; color: #566072; text-transform: uppercase; letter-spacing: 0.9px; }
+.model-salesperson .sp-name { font-size: 13px; font-weight: 700; color: #1d2433; }
+.model-salesperson .sp-contact { font-size: 11.5px; color: #566072; }
+
+/* Dates du document : colonnes fixes, titres au-dessus des valeurs. */
+.model-dates { display: flex; gap: 5mm; }
+.model-dates .model-date { flex: 0 0 auto; }
+.model-dates .model-date:first-child { width: 31mm; }
+.model-dates .model-date:last-child { width: 24mm; }
+.model-dates .lbl { white-space: nowrap; }
+
+/* ---- Carte de contenu : bordée, sans chevauchement ---- */
+.model-card {
+  padding: 2mm 9.5mm 4mm;
+  flex: 1 0 auto; display: flex; flex-direction: column;
+}
+.model-section-title {
+  margin: 0 0 2mm; font-size: 13px; font-weight: 600; color: #a8581a;
+}
+
+/* ---- Tableau : en-tête gris clair bordé, lignes à filets ---- */
+table.model-items { width: 100%; border-collapse: collapse; }
+table.model-items thead { display: table-header-group; }
+table.model-items thead td {
+  padding: 7px 8px; color: #1d2433;
+  border-bottom: 1.5px solid #5d6675; font-size: 13px;
+}
+table.model-items tbody td {
+  padding: 6px 8px; font-size: 12.5px; vertical-align: top;
+  border-bottom: 1px solid #dcdfe4;
+}
+table.model-items tbody tr.alt td { background: #f4f5f7; }
+table.model-items tbody tr { page-break-inside: avoid; }
+table.model-items td.num, table.model-items thead td.num { text-align: right; }
+table.model-items td.ctr, table.model-items thead td.ctr { text-align: center; }
+table.model-items tbody tr.section td { font-weight: 700; padding-top: 4mm; }
+table.model-items tbody tr.section { page-break-after: avoid; }
+table.model-items tbody tr.section-total td { text-align: right; }
+.qty-val { font-weight: 400; white-space: nowrap; }
+.qty-unit { font-size: 10.5px; color: #566072; font-weight: 600; white-space: nowrap; }
+.product-name { font-weight: 400; margin: 0; font-size: 12.5px; }
+.product-desc { margin: 0; color: #566072; font-size: 11px; line-height: 1.3; }
+
+/* Variante du produit (ex. « Rouleau 25 m »). */
+.variant-tag {
+  display: inline-block; margin-left: 6px; padding: 1px 6px;
+  background: #f4f5f7; border: 1px solid #dcdfe4; border-radius: 2px;
+  color: #a8581a; font-size: 10px; font-weight: 600;
+}
+
+/* ---- Double bloc : infos de règlement + totaux ---- */
+.model-pay-total { display: flex; justify-content: space-between; gap: 8mm; margin-top: 6mm; }
+.model-pay { flex: 1; font-size: 12px; color: #566072; line-height: 1.75; }
+.model-pay .k { color: #a8581a; font-weight: 700; }
+.model-totals { width: 70mm; font-size: 12px; }
+.model-totals .row {
+  display: flex; justify-content: space-between;
+  padding: 2.4px 0; color: #566072; border-bottom: 1px solid #dcdfe4;
+}
+.model-totals .row b { color: #1d2433; }
+.model-totals .grand {
+  display: flex; justify-content: space-between; align-items: center;
+  background: #f4f5f7; border-bottom: 1.5px solid #a8581a; padding: 2.4mm 3mm;
+  margin-top: 2.5mm; font-size: 14.5px; font-weight: 700; color: #a8581a;
+}
+.amount-words {
+  margin-top: 4mm; padding-top: 2.5mm; border-top: 1px solid #dcdfe4;
+  color: #566072; font-size: 11px; line-height: 1.5; text-align: left;
+}
+.amount-words b { color: #1d2433; }
+
+/* ---- Notes ---- */
+.model-note { margin-top: 5mm; padding: 3mm 4mm; background: #f4f5f7; border-left: 2.4px solid #a8581a; }
+.model-note-title { margin-bottom: 1.5mm; font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: #a8581a; }
+.model-note-content { color: #1d2433; font-size: 11.5px; line-height: 1.6; }
+
+/* ---- CGV + signature ---- */
+.model-terms {
+  display: flex; align-items: stretch; gap: 6mm;
+  border-top: 1px solid #dcdfe4; margin: 6mm 0 0; padding-top: 4mm;
+  page-break-inside: avoid;
+}
+.model-terms-cgv { flex: 1.2; font-size: 11px; color: #566072; line-height: 1.6; }
+.model-terms-cgv .model-section-title { color: #a8581a; }
+.model-terms-cgv ol { margin: 1.5mm 0 0; padding-left: 5mm; }
+.model-terms-sign {
+  flex: 1; border-left: 1px solid #dcdfe4; padding-left: 6mm;
+  display: flex; flex-direction: column; justify-content: space-between;
+  text-align: center; font-size: 11.5px; color: #1d2433; min-height: 40mm;
+}
+.model-terms-sign img { max-height: 14mm; }
+
+/* ---- Signatures seules ---- */
+.model-sign-only { margin-top: 8mm; font-size: 11px; color: #566072; page-break-inside: avoid; }
+.model-sign-only .sig-title { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: #a8581a; margin-bottom: 12mm; }
+.model-sign-only .sig-line { border-top: 1px solid #dcdfe4; padding-top: 2px; }
+
+/* ---- Pied de page : ancré en bas de page (répété sur chaque page) ---- */
+.model-footer {
+  position: fixed; bottom: 12mm; left: 0; right: 0; margin: 0 9.5mm;
+  padding-top: 2.5mm; border-top: 1px solid #1d2433;
+  font-size: 10.5px; color: #566072; background: #fff;
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 4mm;
+}
+.model-footer .branch { flex: 0 0 100%; }
+.model-footer .contact { white-space: nowrap; }
+.model-footer .legal { flex: 1 1 0; text-align: right; color: #9aa0ad; font-size: 10px; line-height: 1.55; }

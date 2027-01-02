@@ -26,7 +26,8 @@ from typing import Any
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from app.core.documents.context import ContextBuilder
-from app.core.documents.templates import SOCLE_ALIAS
+from app.core.documents.payment import payment_info
+from app.core.documents.templates import QUOTE_PRESETS, SOCLE_ALIAS
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +39,9 @@ TEMPLATE_DIR = os.path.join(
 )
 os.makedirs(TEMPLATE_DIR, exist_ok=True)
 
+
+#: Emplacement du filigrane dans un gabarit qui le place lui-même.
+WATERMARK_SLOT = "<!--FILIGRANE-->"
 
 # Verrou global : un seul rendu Chromium a la fois (pic memoire maitrise).
 _CHROMIUM_LOCK = threading.Lock()
@@ -307,6 +311,20 @@ def _fmt_addr(company: Any) -> str:
     return ", ".join(str(p) for p in parts if p)
 
 
+def branch_line(branch: Any) -> str:
+    """Coordonnées d'une succursale sur une ligne ; vide pour le siège."""
+    if not branch:
+        return ""
+    phone = getattr(branch, "phone", None)
+    parts = [
+        f"Succursale : {branch.name}",
+        _fmt_addr(branch),
+        f"Tél : {phone}" if phone else "",
+        getattr(branch, "email", None),
+    ]
+    return " | ".join(part for part in parts if part)
+
+
 def _company_monogram(company: Any) -> str:
     """Initiales de l'entreprise — miniature affichée à défaut de logo.
 
@@ -543,6 +561,8 @@ class DocumentEngine:
         )
         # Helpers disponibles dans tous les templates de documents
         self.jinja_env.globals["fmt_addr"] = _fmt_addr
+        self.jinja_env.globals["branch_line"] = branch_line
+        self.jinja_env.globals["payment_info"] = payment_info
         self.jinja_env.globals["company_monogram"] = _company_monogram
         self.jinja_env.globals["fmt_contacts"] = _fmt_contacts
         self.jinja_env.globals["amount_in_words"] = amount_in_words
@@ -617,6 +637,11 @@ class DocumentEngine:
         ``doc_title`` du contexte (voir :mod:`app.core.documents.naming`).
         """
         html_content = self.render_template(template_name, context)
+        # Un gabarit peut réserver la place du filigrane entre ses fonds et ses
+        # textes ; sinon il est apposé sur les pages, une fois imprimées.
+        inline_watermark = WATERMARK_SLOT in html_content
+        if inline_watermark:
+            html_content = html_content.replace(WATERMARK_SLOT, self._watermark_html())
 
         if output_path is None:
             filename = f"{uuid.uuid4().hex}.pdf"
@@ -633,7 +658,7 @@ class DocumentEngine:
         logger.info("PDF généré : %s (template=%s)", output_path, template_name)
 
         wm_pages: int | None = None
-        if page_width is None and self._watermark_file():
+        if page_width is None and not inline_watermark and self._watermark_file():
             # Filigrane limité aux documents A4 (jamais le ticket POS 80 mm) et
             # appliqué AVANT la concaténation : la ou les pages CGV ajoutées
             # ensuite par ``append_pdf`` restent donc sans filigrane.
@@ -710,6 +735,11 @@ class DocumentEngine:
             html,
             flags=re.IGNORECASE,
         )
+        # Cadre de page des modèles fournis : voir ``_cadre_debut.html``.
+        html = re.sub(r"<!--cadre-->.*?<!--/cadre-->", "", html, flags=re.DOTALL)
+        # Filigrane placé par le gabarit : sans superposition, il s'imprimerait
+        # en pleine page au milieu du texte.
+        html = re.sub(r'<img class="watermark"[^>]*>', "", html)
         # @font-face : le chargement xhtml2pdf des TTF échoue sous
         # Windows (fichier temporaire verrouillé par reportlab). Les
         # familles sont enregistrées en amont via
@@ -860,6 +890,44 @@ class DocumentEngine:
             logger.warning("Saturation du filigrane illisible — repli à 100 pourcent")
         return min(max(pct, 0), 100) / 100.0
 
+    def _watermark_image(self, path: str) -> tuple[bytes, tuple[int, int]]:
+        """Image du filigrane (PNG) à la saturation réglée, et ses dimensions."""
+        import io
+
+        from PIL import Image, ImageEnhance
+
+        saturation = self._watermark_saturation()
+        image = Image.open(path)
+        if image.mode not in ("RGB", "RGBA"):
+            image = image.convert("RGBA")
+        if saturation < 1.0:
+            # Image niveaux de gris puis mélange avec l'original selon la saturation
+            gray = ImageEnhance.Color(image).enhance(0.0)
+            image = Image.blend(gray, image, saturation)
+        output = io.BytesIO()
+        image.save(output, format="PNG")
+        return output.getvalue(), image.size
+
+    def _watermark_html(self) -> str:
+        """Balise du filigrane pour ``WATERMARK_SLOT`` (vide si aucun).
+
+        Comme ``_apply_watermark``, ne bloque jamais l'impression.
+        """
+        path = self._watermark_file()
+        if path is None:
+            return ""
+        try:
+            import base64
+
+            data = base64.b64encode(self._watermark_image(path)[0]).decode("ascii")
+            return (
+                f'<img class="watermark" alt="" style="opacity:{self._watermark_opacity()}" '
+                f'src="data:image/png;base64,{data}">'
+            )
+        except Exception:  # noqa: BLE001
+            logger.exception("Échec filigrane — document conservé sans filigrane")
+            return ""
+
     def _apply_watermark(self, pdf_path: str) -> int:
         """Appose le filigrane par-dessus chaque page du PDF (translucide).
 
@@ -881,7 +949,6 @@ class DocumentEngine:
         if wm_path is None:
             return 0
         opacity = self._watermark_opacity()
-        saturation = self._watermark_saturation()
         try:
             import io
 
@@ -896,21 +963,7 @@ class DocumentEngine:
             pw = float(first.mediabox.width)
             ph = float(first.mediabox.height)
 
-            # Ajustement de la saturation en mémoire via PIL avant dessin
-            from PIL import Image, ImageEnhance
-
-            img_src = Image.open(wm_path)
-            if img_src.mode not in ("RGB", "RGBA"):
-                img_src = img_src.convert("RGBA")
-            if saturation < 1.0:
-                # Image niveaux de gris puis mélange avec l'original selon la saturation
-                gray = ImageEnhance.Color(img_src).enhance(0.0)
-                img_src = Image.blend(gray, img_src, saturation)
-            buf_img = io.BytesIO()
-            img_src.save(buf_img, format="PNG")
-            buf_img.seek(0)
-
-            iw, ih = img_src.size
+            png, (iw, ih) = self._watermark_image(wm_path)
             scale = (pw * 0.55) / iw
             target_w = iw * scale
             target_h = ih * scale
@@ -929,7 +982,7 @@ class DocumentEngine:
             except Exception:
                 pass
             c.drawImage(
-                ImageReader(buf_img),
+                ImageReader(io.BytesIO(png)),
                 (pw - target_w) / 2,
                 (ph - target_h) / 2,
                 width=target_w,
@@ -948,7 +1001,7 @@ class DocumentEngine:
             # masquerait totalement un filigrane placé en dessous — c'était
             # l'origine du bug « filigrane absent ».
             for page in reader.pages:
-                page.merge_page(wm_page)
+                page.merge_page(wm_page, over=True)
                 writer.add_page(page)
             tmp = pdf_path + ".wm"
             with open(tmp, "wb") as fh:
@@ -1121,10 +1174,13 @@ class DocumentEngine:
 
         try:
             from app.core.database import AsyncSessionLocal
+            from app.core.documents.custom_templates import builtin_key
             from app.core.services.setting_service import SettingService
 
             async with AsyncSessionLocal() as session:
-                key = await SettingService(session).get(INVOICE_TEMPLATE_SETTING, None)
+                key = await builtin_key(
+                    session, await SettingService(session).get(INVOICE_TEMPLATE_SETTING, None)
+                )
         except Exception:  # noqa: BLE001 — un réglage illisible ne bloque pas l'impression
             logger.warning("Modèle de document illisible — repli sur le modèle 1")
             return invoice_template_socle(None)
@@ -1170,9 +1226,7 @@ class DocumentEngine:
 
         context = await self.context_builder.build_quote_context(quote_id)
         append = await self._acgv_pdf_path()
-        return await asyncio.to_thread(
-            self.render_to_pdf, "quote.html", context, None, append
-        )
+        return await asyncio.to_thread(self.render_quote_pdf, context, None, append)
 
     @with_document_model
     async def arender_delivery(self, delivery_id: int) -> str:
@@ -1264,9 +1318,45 @@ class DocumentEngine:
         """Génère le PDF d'un devis (+ CGV PDF si chargée)."""
         import asyncio
         context = asyncio.run(self.context_builder.build_quote_context(quote_id))
-        return self.render_to_pdf(
-            "quote.html", context, append_pdf=self._cgv_pdf_path()
-        )
+        return self.render_quote_pdf(context, append_pdf=self._cgv_pdf_path())
+
+    def render_quote_pdf(
+        self,
+        context: dict[str, Any],
+        output_path: str | None = None,
+        append_pdf: str | None = None,
+    ) -> str:
+        """PDF d'un devis : mise en page de l'éditeur si ``design``, sinon modèle fourni."""
+        return self.render_to_pdf(*self.quote_source(context), output_path, append_pdf)
+
+    @staticmethod
+    def quote_source(context: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        """Gabarit et contexte d'un devis selon le modèle choisi."""
+        design = context.get("design")
+        if design is None:
+            key = QUOTE_PRESETS.get(context.get("doc_socle") or _DOC_SOCLE.get())
+            if key is None:
+                return "quote.html", context
+            from app.core.documents.design_presets import preset
+
+            design = preset(key, long_terms=len(context.get("cgv") or "") > 600)
+        from app.core.documents import design as layout
+
+        design = layout.with_branch(design)
+
+        return "quote_design.html", {
+            "design": design,
+            "v": layout.design_values(context),
+            "long_rows": {
+                row.id
+                for row in design.body
+                if any(b.type in ("items", "terms") for c in row.cells for b in c.blocks)
+            },
+            "fill_text": layout.fill_text,
+            "info_lines": layout.info_lines,
+            "shapes_svg": layout.shapes_svg,
+            "doc_title": context.get("doc_title"),
+        }
 
     def _cgv_pdf_path(self) -> str | None:
         """Chemin du PDF CGV chargé par l'utilisateur (None si absent).

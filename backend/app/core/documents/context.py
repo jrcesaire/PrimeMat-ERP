@@ -45,6 +45,28 @@ class ContextBuilder:
         except Exception:  # noqa: BLE001
             return ""
 
+    @staticmethod
+    async def _load_branch(session: Any, document: Any) -> Any:
+        """Succursale émettrice du document ; ``None`` s'il vient du siège."""
+        from app.core.models.company import Agency
+
+        agency_id = getattr(document, "agency_id", None)
+        agency = await session.get(Agency, agency_id) if agency_id else None
+        return None if agency is None or agency.is_headquarters else agency
+
+    @staticmethod
+    async def _order_reference(session: Any, invoice: Any) -> str | None:
+        """Numéro de la commande facturée, s'il y en a une."""
+        if invoice is None or not invoice.order_id:
+            return None
+        from sqlalchemy import select
+
+        from app.modules.sales.models.order import SalesOrder
+
+        return await session.scalar(
+            select(SalesOrder.reference).where(SalesOrder.id == invoice.order_id)
+        )
+
     async def build_invoice_context(self, invoice_id: int) -> dict[str, Any]:
         """Contexte pour une facture."""
         from app.core.database import AsyncSessionLocal
@@ -64,25 +86,29 @@ class ContextBuilder:
                 .where(Invoice.id == invoice_id)
             )
             invoice = result.scalar_one_or_none()
+            branch = await self._load_branch(session, invoice)
+            order_ref = await self._order_reference(session, invoice)
 
         if invoice is None:
             raise ValueError(f"Facture {invoice_id} introuvable")
 
         cgv = await ContextBuilder._load_cgv(session)
         # Modèle d'impression choisi dans les paramètres (repli sur le modèle 1).
+        from app.core.documents.templates import invoice_template_file
+
         try:
-            from app.core.documents.templates import (
-                INVOICE_TEMPLATE_SETTING,
-                invoice_template_file,
-            )
+            from app.core.documents.custom_templates import builtin_key
+            from app.core.documents.templates import INVOICE_TEMPLATE_SETTING
             from app.core.services.setting_service import SettingService
 
-            chosen = await SettingService(session).get(INVOICE_TEMPLATE_SETTING, None)
+            chosen = await builtin_key(
+                session, await SettingService(session).get(INVOICE_TEMPLATE_SETTING, None)
+            )
         except Exception:  # noqa: BLE001 — un réglage absent ne bloque pas l'impression
             chosen = None
         return {
             "invoice": invoice,
-            "company": invoice.company,
+            "company": invoice.company, "branch": branch, "order_ref": order_ref,
             "partner": invoice.partner,
             "salesperson": invoice.salesperson,
             "lines": invoice.lines,
@@ -96,6 +122,7 @@ class ContextBuilder:
     async def build_quote_context(self, quote_id: int) -> dict[str, Any]:
         """Contexte pour un devis."""
         from app.core.database import AsyncSessionLocal
+        from app.core.documents.custom_templates import quote_design
         from app.modules.sales.models.quote import Quote, QuoteLine
         from sqlalchemy import select
         from sqlalchemy.orm import selectinload
@@ -112,6 +139,7 @@ class ContextBuilder:
                 .where(Quote.id == quote_id)
             )
             quote = result.scalar_one_or_none()
+            branch = await self._load_branch(session, quote)
             # Fallback : devis orphelin → commercial = créateur du document.
             salesperson = quote.salesperson if quote else None
             if quote is not None and salesperson is None and quote.created_by:
@@ -125,13 +153,14 @@ class ContextBuilder:
         cgv = await ContextBuilder._load_cgv(session)
         return {
             "quote": quote,
-            "company": quote.company,
+            "company": quote.company, "branch": branch,
             "partner": quote.partner,
             "salesperson": salesperson,
             "lines": quote.lines,
             "currency": getattr(quote.company, "currency_code", "FCFA"),
             "document_type": "quote",
             "cgv": cgv,
+            "design": await quote_design(quote.company_id),
             **_naming("quote", quote.reference),
         }
 
@@ -256,6 +285,8 @@ class ContextBuilder:
                 .where(Invoice.id == invoice_id)
             )
             invoice = result.scalar_one_or_none()
+            branch = await self._load_branch(session, invoice)
+            order_ref = await self._order_reference(session, invoice)
             partner = invoice.partner if invoice else None
             company = invoice.company if invoice else None
             cgv = await ContextBuilder._load_cgv(session)
@@ -263,7 +294,8 @@ class ContextBuilder:
         if invoice is None:
             raise ValueError(f"Facture {invoice_id} introuvable")
         return {
-            "doc": invoice, "invoice": invoice, "company": company,
+            "doc": invoice, "invoice": invoice, "company": company, "branch": branch,
+            "order_ref": order_ref,
             "partner": partner, "salesperson": invoice.salesperson, "lines": invoice.lines,
             "currency": getattr(company, "currency_code", "FCFA") if company else "FCFA",
             "document_type": "invoice",
@@ -306,6 +338,7 @@ class ContextBuilder:
     async def load_quote(self, quote_id: int) -> dict[str, Any]:
         """Charge le contexte d'un devis (async)."""
         from app.core.database import AsyncSessionLocal
+        from app.core.documents.custom_templates import quote_design
         from app.modules.sales.models.quote import Quote, QuoteLine
         from sqlalchemy import select
         from sqlalchemy.orm import selectinload
@@ -322,6 +355,7 @@ class ContextBuilder:
                 .where(Quote.id == quote_id)
             )
             quote = result.scalar_one_or_none()
+            branch = await self._load_branch(session, quote)
             partner = quote.partner if quote else None
             company = quote.company if quote else None
             cgv = await ContextBuilder._load_cgv(session)
@@ -329,11 +363,12 @@ class ContextBuilder:
         if quote is None:
             raise ValueError(f"Devis {quote_id} introuvable")
         return {
-            "doc": quote, "quote": quote, "company": company,
+            "doc": quote, "quote": quote, "company": company, "branch": branch,
             "partner": partner, "salesperson": quote.salesperson, "lines": quote.lines,
             "currency": getattr(company, "currency_code", "FCFA") if company else "FCFA",
             "document_type": "quote",
             "cgv": cgv,
+            "design": await quote_design(quote.company_id),
             **_naming("quote", quote.reference),
         }
 

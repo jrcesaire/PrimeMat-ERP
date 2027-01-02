@@ -36,10 +36,11 @@ import { Input } from "@/components/ui/input";
 import { apiClient, handleApiError } from "@/lib/api/client";
 import { COMPANY_KEY, useCurrentCompany, useCurrentUser } from "@/hooks/useAuth";
 import { useModules, useModuleActions } from "@/hooks/useModules";
-import type { Company, ModuleInfo } from "@/lib/types";
+import type { Company, ModuleInfo, PaymentInfo } from "@/lib/types";
 import { DocumentsTab } from "@/components/settings/documents-tab";
 import { SequencesTab } from "@/components/settings/sequences-tab";
 import { CatalogueSettings } from "@/components/settings/catalogue-settings";
+import { PaymentInfoFields } from "@/components/settings/payment-info-fields";
 import { EstablishmentsTab } from "@/components/settings/establishments-tab";
 import {
   useConfirm,
@@ -165,6 +166,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
     rccm: "",
     share_capital: "",
     logo: null as string | null,
+    payment_info: {} as PaymentInfo,
   });
   const [companyError, setCompanyError] = useState("");
 
@@ -189,6 +191,7 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
       rccm: company.rccm ?? "",
       share_capital: company.share_capital ?? "",
       logo: company.logo ?? null,
+      payment_info: company.payment_info ?? {},
     });
   }, [company]);
 
@@ -238,6 +241,12 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
         rccm: companyForm.rccm || null,
         share_capital: companyForm.share_capital || null,
         logo: companyForm.logo,
+        payment_info: Object.fromEntries(
+          Object.entries(companyForm.payment_info).map(([key, value]) => [
+            key,
+            value?.trim() || null,
+          ]),
+        ),
       });
       return res.data as Company;
     },
@@ -729,6 +738,17 @@ export function SettingsScreen({ section }: { section: SettingsSection }) {
                     </div>
                   </div>
                 </div>
+
+                <PaymentInfoFields
+                  value={companyForm.payment_info}
+                  disabled={!canEditCompany}
+                  onChange={(patch) =>
+                    setCompanyForm((form) => ({
+                      ...form,
+                      payment_info: { ...form.payment_info, ...patch },
+                    }))
+                  }
+                />
 
                 {!canEditCompany && (
                   <p className="flex items-center gap-1 text-small text-faint">

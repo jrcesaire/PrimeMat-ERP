@@ -100,6 +100,7 @@ describe("agencyPayload", () => {
       name: "  Cocody  ",
       code: "",
       short_code: "coc",
+      street: " ",
       city: " Abidjan ",
       phone: "",
       email: "a@b.ci",
@@ -109,6 +110,8 @@ describe("agencyPayload", () => {
     expect(payload.code).toBeNull();
     expect(payload.short_code).toBe("COC");
     expect(payload.address).toEqual({ city: "Abidjan" });
+    const draft = agencyToDraft({ ...agency, address: { street: "Rue 12", city: "Abidjan" } });
+    expect(agencyPayload(draft).address).toEqual({ street: "Rue 12", city: "Abidjan" });
     expect(payload.is_active).toBe(false);
   });
 });

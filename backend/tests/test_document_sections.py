@@ -34,7 +34,9 @@ def test_sections_reprises_jusqu_a_la_facture() -> None:
     _run(scenario())
 
 
-@pytest.mark.parametrize("template", ["quote.html", "invoice.html", "invoice_modele_2.html"])
+@pytest.mark.parametrize(
+    "template", ["quote.html", "invoice.html", "invoice_modele_2.html", "invoice_modele_3.html"]
+)
 def test_titres_et_sous_totaux_imprimes(template: str) -> None:
     class Line:
         product = variant_name = unit = None
@@ -59,11 +61,14 @@ def test_titres_et_sous_totaux_imprimes(template: str) -> None:
         "quote": doc, "invoice": doc, "doc": doc, "lines": lines, "currency": "FCFA"}).split())
     order = ["L100", ">Gros œuvre<", "L200", "L300", "Sous-total Gros œuvre", "<b>500</b>",
              ">Toiture<", "L400", "Sous-total Toiture", "<b>400</b>"]
+    if template == "invoice_modele_3.html":
+        # Comme sur les factures d'origine, le sous-total suit le titre de la section.
+        order = ["L100", ">Gros œuvre<", ">500<", "L200", "L300", ">Toiture<", ">400<", "L400"]
     at = 0
     for text in order:
         at = html.find(text, at)
         assert at >= 0, text
-    assert html.count("Sous-total Gros") == 1
+    assert html.count("Gros œuvre") == (1 if template == "invoice_modele_3.html" else 2)
 
 
 def test_notes_internes_absentes_du_devis_imprime() -> None:

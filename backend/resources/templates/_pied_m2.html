@@ -1,0 +1,14 @@
+{#- Pied de page de la facture du modèle 2. -#}
+<div class="m2-foot">
+  <div>Document généré par ordinateur — {{ invoice.reference }}</div>
+  <div class="legal">
+    {% if company %}
+      {% set fparts = [] %}
+      {% if company.rccm %}{% set fparts = fparts + ['RCCM : ' ~ company.rccm] %}{% endif %}
+      {% if company.ncc %}{% set fparts = fparts + ['NCC : ' ~ company.ncc] %}{% endif %}
+      {% if company.share_capital %}{% set fparts = fparts + ['Capital : ' ~ company.share_capital] %}{% endif %}
+      {{ fparts | join('  ·  ') }}
+    {% endif %}
+  </div>
+  {% if branch %}<div class="branch">{{ branch_line(branch) }}</div>{% endif %}
+</div>

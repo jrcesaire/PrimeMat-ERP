@@ -4,17 +4,19 @@
 {% include doc_socle|default("_model_base.html") %}
 </style></head>
 <body>
+{% set doc_ref = order.number %}
+{% include "_cadre_debut.html" %}
 <div class="model-head">
   <div class="model-head-top">
     <div class="model-brand">
       {% if company and company.logo %}<img src="{{ company.logo }}" alt=""/>{% elif company %}<span class="mark">{{ company_monogram(company) }}</span>{% endif %}
-      <span>{{ company.name if company }}</span>
+      {% if company and not company.logo %}<span>{{ company.name }}</span>{% endif %}
     </div>
     <div class="model-dots"><span></span><span></span><span></span></div>
   </div>
   <div class="model-head-main">
     <div>
-      <p class="model-title">Bon de<br>Commande</p>
+      <p class="model-title">Bon de <br>Commande</p>
       <div class="model-ref"><b>N° BC</b> &nbsp; : &nbsp; {{ order.number }}</div>
     </div>
     <div class="model-meta">
@@ -75,20 +77,6 @@
       <div style="margin-top:16mm"><b>{{ company.name if company }}</b><br>Nom, fonction et signature</div>
     </div>
   </div>
-
-  <div class="model-footer">
-    <div class="contact">
-      {% if company %}{{ fmt_addr(company) }}{% if company.phone %} &nbsp; Tél : {{ company.phone }}{% endif %}{% if company.email %} &nbsp; {{ company.email }}{% endif %}{% endif %}
-    </div>
-    <div class="legal">
-      {% if company %}
-      {% set fparts = [] %}
-      {% if company.rccm %}{% set fparts = fparts + ['RCCM : ' ~ company.rccm] %}{% endif %}
-      {% if company.ncc %}{% set fparts = fparts + ['NCC : ' ~ company.ncc] %}{% endif %}
-      {% if company.share_capital %}{% set fparts = fparts + ['Capital : ' ~ company.share_capital] %}{% endif %}
-      {{ fparts | join(' | ') }} &nbsp; {{ order.number }}
-      {% endif %}
-    </div>
-  </div>
 </div>
+{% include "_cadre_fin.html" %}
 </body></html>

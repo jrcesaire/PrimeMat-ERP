@@ -12,6 +12,24 @@ from app.shared.enums import ChartOfAccounts
 # ------------------------------------------------------------------ #
 # Company
 # ------------------------------------------------------------------ #
+class PaymentInfo(BaseModel):
+    """Moyens de paiement proposés aux clients sur les devis et les factures."""
+
+    bank_name: str | None = Field(default=None, max_length=120)
+    account_holder: str | None = Field(default=None, max_length=200)
+    rib: str | None = Field(default=None, max_length=60)
+    iban: str | None = Field(default=None, max_length=60)
+    swift: str | None = Field(default=None, max_length=20)
+    mobile_operator: str | None = Field(default=None, max_length=60)
+    mobile_number: str | None = Field(default=None, max_length=40)
+    #: QR de paiement fourni par l'opérateur : image en data URL.
+    qr: str | None = Field(
+        default=None,
+        max_length=2_000_000,
+        pattern=r"^data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+$",
+    )
+
+
 class CompanyBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=200)
     code: str = Field(..., min_length=2, max_length=20)
@@ -30,6 +48,7 @@ class CompanyBase(BaseModel):
     ncc: str | None = Field(default=None, max_length=100)
     rccm: str | None = Field(default=None, max_length=100)
     share_capital: str | None = Field(default=None, max_length=100)
+    payment_info: PaymentInfo | None = None
     # Renseignements d'entité (assistant de configuration fiscale)
     greffe: str | None = Field(default=None, max_length=120)
     importer_code: str | None = Field(default=None, max_length=60)
@@ -66,6 +85,7 @@ class CompanyUpdate(BaseModel):
     ncc: str | None = Field(default=None, max_length=100)
     rccm: str | None = Field(default=None, max_length=100)
     share_capital: str | None = Field(default=None, max_length=100)
+    payment_info: PaymentInfo | None = None
     # Renseignements d'entité (assistant de configuration fiscale)
     greffe: str | None = Field(default=None, max_length=120)
     importer_code: str | None = Field(default=None, max_length=60)

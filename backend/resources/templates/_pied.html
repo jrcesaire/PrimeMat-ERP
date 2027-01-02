@@ -1,0 +1,16 @@
+{#- Pied de page commun aux modèles fournis : siège, puis succursale émettrice. -#}
+<div class="model-footer">
+  <div class="contact">
+    {% if company %}{{ fmt_addr(company) }}{% if company.phone %} &nbsp; Tél : {{ company.phone }}{% endif %}{% if company.email %} &nbsp; {{ company.email }}{% endif %}{% endif %}
+  </div>
+  <div class="legal">
+    {% if company %}
+    {% set fparts = [] %}
+    {% if company.rccm %}{% set fparts = fparts + ['RCCM : ' ~ company.rccm] %}{% endif %}
+    {% if company.ncc %}{% set fparts = fparts + ['NCC : ' ~ company.ncc] %}{% endif %}
+    {% if company.share_capital %}{% set fparts = fparts + ['Capital : ' ~ company.share_capital] %}{% endif %}
+    {{ fparts | join(' | ') }} &nbsp; {{ doc_ref }}
+    {% endif %}
+  </div>
+  {% if branch %}<div class="branch">{{ branch_line(branch) }}</div>{% endif %}
+</div>

@@ -7,16 +7,22 @@
  *
  * Le modèle choisi ne se limite pas aux factures : il porte aussi le **socle**
  * (l'identité graphique) des devis, commandes, bons de livraison et reçus.
+ * Un modèle dessiné dans l'éditeur ne sert qu'aux devis ; les autres documents
+ * suivent alors le modèle fourni qui lui est associé.
  */
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { Copy, Pencil, Plus, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { confirmDeleteOptions, useConfirm } from "@/components/ui/confirm";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useDeleteTemplate } from "@/hooks/useDocumentDesign";
 import {
   useInvoiceTemplates,
   useSavedInvoiceTemplate,
@@ -24,7 +30,10 @@ import {
   useTemplatePreview,
   type InvoiceTemplate,
 } from "@/hooks/useInvoiceTemplates";
+import { serverMessage } from "@/lib/expenses";
 import { cn } from "@/lib/utils";
+
+const EDITOR = "/dashboard/settings/documents/modeles";
 
 export function InvoiceTemplateCard() {
   const list = useInvoiceTemplates();
@@ -47,8 +56,14 @@ export function InvoiceTemplateCard() {
           <p className="mt-1 text-small text-muted">
             Choisissez un modèle pour voir son aperçu. Une fois enregistré, il sert à
             imprimer <strong>tous les documents</strong> : factures, devis, commandes,
-            bons de livraison et reçus.
+            bons de livraison et reçus. Un modèle que vous créez sert aux devis.
           </p>
+          <Link
+            href={`${EDITOR}/vierge`}
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-3")}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" /> Nouveau modèle
+          </Link>
 
           {list.isError || current.isError ? (
             <div className="mt-4 space-y-3">
@@ -127,6 +142,14 @@ export function InvoiceTemplateCard() {
                   )}
                 </span>
               </div>
+              {selected && (
+                <TemplateActions
+                  key={selected.value}
+                  template={selected}
+                  inUse={selected.value === used?.value}
+                  onDeleted={() => setChoice(null)}
+                />
+              )}
             </>
           )}
         </div>
@@ -137,11 +160,67 @@ export function InvoiceTemplateCard() {
   );
 }
 
+/** Modifier, copier ou supprimer le modèle choisi. Les modèles fournis se copient. */
+function TemplateActions({
+  template,
+  inUse,
+  onDeleted,
+}: {
+  template: InvoiceTemplate;
+  inUse: boolean;
+  onDeleted: () => void;
+}) {
+  const confirm = useConfirm();
+  const remove = useDeleteTemplate();
+  const link = buttonVariants({ variant: "outline", size: "sm" });
+
+  if (!template.custom) {
+    return (
+      <div className="mt-4 border-t border-line pt-4">
+        <Link href={`${EDITOR}/${template.value}`} className={link}>
+          <Copy className="h-4 w-4" aria-hidden="true" /> Modifier une copie
+        </Link>
+      </div>
+    );
+  }
+  return (
+    <div className="mt-4 space-y-2 border-t border-line pt-4">
+      <div className="flex flex-wrap gap-2">
+        <Link href={`${EDITOR}/${template.value}`} className={link}>
+          <Pencil className="h-4 w-4" aria-hidden="true" /> Modifier
+        </Link>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={inUse}
+          loading={remove.isPending}
+          onClick={async () => {
+            const { confirmed } = await confirm(confirmDeleteOptions(template.label));
+            if (confirmed) remove.mutate(template.value, { onSuccess: onDeleted });
+          }}
+        >
+          <Trash2 className="h-4 w-4" aria-hidden="true" /> Supprimer
+        </Button>
+      </div>
+      {inUse && (
+        <p className="text-small text-muted">
+          Ce modèle est utilisé : choisissez-en un autre avant de le supprimer.
+        </p>
+      )}
+      {remove.isError && (
+        <p role="alert" className="text-small text-danger">
+          {serverMessage(remove.error, "Le modèle n'a pas été supprimé. Réessayez.")}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** Première page d'un devis d'exemple, agrandie au clic. */
 function TemplatePreview({ template }: { template: InvoiceTemplate }) {
   const preview = useTemplatePreview(template.value);
   const [enlarged, setEnlarged] = useState(false);
-  const alt = `Devis d'exemple imprimé avec le ${template.label}`;
+  const alt = `Devis d'exemple imprimé avec ${template.label}`;
 
   return (
     <div className="w-full max-w-[440px] shrink-0 xl:w-[380px] 2xl:w-[440px]">

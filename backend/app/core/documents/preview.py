@@ -1,8 +1,8 @@
 """Aperçu d'un modèle de document : un devis d'exemple imprimé puis mis en image.
 
 L'aperçu passe par le même gabarit et le même moteur que les vrais devis : logo,
-coordonnées et filigrane de l'entreprise y figurent tels qu'à l'impression. Le
-client, le commercial et les lignes sont fictifs.
+coordonnées et filigrane de l'entreprise y figurent tels qu'à l'impression. La
+succursale, le client, le commercial et les lignes sont fictifs.
 """
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from typing import Any
 
 from app.core.documents.engine import DocumentEngine
 from app.core.documents.naming import document_title
+from app.core.documents.payment import sample_payment_info
 from app.core.documents.templates import invoice_template_socle
 
 SAMPLE_REFERENCE = "DEV-000000"
@@ -51,8 +52,13 @@ class _PreviewEngine(DocumentEngine):
             raise PreviewUnavailable("Moteur d'impression indisponible") from exc
 
 
-def sample_quote_context(company: Any, cgv: str = "") -> dict[str, Any]:
-    """Contexte d'un devis fictif, de même forme que ``build_quote_context``."""
+def sample_quote_context(
+    company: Any, cgv: str = "", *, long: bool = False
+) -> dict[str, Any]:
+    """Contexte d'un devis fictif, de même forme que ``build_quote_context``.
+
+    ``long`` : assez de lignes pour voir la deuxième page.
+    """
     lines = [
         SimpleNamespace(
             product=None,
@@ -65,7 +71,7 @@ def sample_quote_context(company: Any, cgv: str = "") -> dict[str, Any]:
             subtotal=quantity * price,
             cuts=[SimpleNamespace(quantity=n, length=length) for n, length in cuts],
         )
-        for name, quantity, unit, price, cuts in _SAMPLE_LINES
+        for name, quantity, unit, price, cuts in _SAMPLE_LINES * (8 if long else 1)
     ]
     total = sum(line.subtotal for line in lines)
     today = date.today()
@@ -85,6 +91,13 @@ def sample_quote_context(company: Any, cgv: str = "") -> dict[str, Any]:
             amount_total=total,
         ),
         "company": company,
+        "payment_details": sample_payment_info(company),
+        "branch": SimpleNamespace(
+            name="Nom de la succursale",
+            address={"street": "Adresse de la succursale"},
+            phone="00 00 00 00 00",
+            email=None,
+        ),
         "partner": SimpleNamespace(
             name="Client d'exemple", address=None, phone="00 00 00 00 00", email=None
         ),
@@ -103,15 +116,29 @@ def sample_quote_context(company: Any, cgv: str = "") -> dict[str, Any]:
     }
 
 
-def _first_page_png(pdf_path: str) -> bytes:
+def _pages_png(pdf_path: str, count: int) -> bytes:
+    """Les premières pages, l'une sous l'autre."""
     import pypdfium2
+    from PIL import Image
 
     document = pypdfium2.PdfDocument(pdf_path)
     try:
-        page = document[0]
-        image = page.render(scale=PREVIEW_WIDTH / page.get_width()).to_pil()
+        pages = [
+            document[index]
+            .render(scale=PREVIEW_WIDTH / document[index].get_width())
+            .to_pil()
+            .convert("RGB")
+            for index in range(min(count, len(document)))
+        ]
+        gap = 24
+        height = sum(page.height for page in pages) + gap * (len(pages) - 1)
+        image = Image.new("RGB", (pages[0].width, height), "#8a94a6")
+        top = 0
+        for page in pages:
+            image.paste(page, (0, top))
+            top += page.height + gap
         output = io.BytesIO()
-        image.convert("RGB").save(output, format="PNG", optimize=True)
+        image.save(output, format="PNG", optimize=True)
         return output.getvalue()
     finally:
         document.close()
@@ -132,21 +159,24 @@ def _signature(engine: DocumentEngine, html: str) -> str:
     return hashlib.sha256("\0".join(parts).encode("utf-8")).hexdigest()
 
 
-def render_template_preview(template_key: str, context: dict[str, Any]) -> bytes:
-    """Première page du devis d'exemple avec ce modèle, en PNG.
+def render_template_preview(
+    template_key: str, context: dict[str, Any], pages: int = 1
+) -> bytes:
+    """Première(s) page(s) du devis d'exemple avec ce modèle, en PNG.
 
+    ``design`` dans le contexte prime sur ``template_key``, comme à l'impression.
     Rendu bloquant : à appeler dans un thread (``asyncio.to_thread``).
     """
     engine = _PreviewEngine()
     context = {**context, "doc_socle": invoice_template_socle(template_key)}
-    key = _signature(engine, engine.render_template("quote.html", context))
+    key = f"{pages}:" + _signature(engine, engine.render_template(*engine.quote_source(context)))
     if key in _cache:
         _cache.move_to_end(key)
         return _cache[key]
 
     with tempfile.TemporaryDirectory() as folder:
-        path = engine.render_to_pdf("quote.html", context, os.path.join(folder, "apercu.pdf"))
-        image = _first_page_png(path)
+        path = engine.render_quote_pdf(context, os.path.join(folder, "apercu.pdf"))
+        image = _pages_png(path, pages)
     _cache[key] = image
     while len(_cache) > _CACHE_SIZE:
         _cache.popitem(last=False)

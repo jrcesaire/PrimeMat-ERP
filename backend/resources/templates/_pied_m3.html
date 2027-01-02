@@ -1,0 +1,5 @@
+{#- Pied de page de la facture du modèle 3 : conditions, puis succursale émettrice. -#}
+<div class="m3-foot">
+  {% if cgv and cgv_en_pied %}<b>Termes et conditions générales de vente</b><div>{{ cgv | nl2br }}</div>{% endif %}
+  {% if branch %}<div>{{ branch_line(branch) }}</div>{% endif %}
+</div>

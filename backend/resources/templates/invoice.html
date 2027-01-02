@@ -4,17 +4,19 @@
 {% include doc_socle|default("_model_base.html") %}
 </style></head>
 <body>
+{% set doc_ref = invoice.reference %}
+{% include "_cadre_debut.html" %}
 <div class="model-head">
   <div class="model-head-top">
     <div class="model-brand">
       {% if company and company.logo %}<img src="{{ company.logo }}" alt=""/>{% elif company %}<span class="mark">{{ company_monogram(company) }}</span>{% endif %}
-      <span>{{ company.name if company }}</span>
+      {% if company and not company.logo %}<span>{{ company.name }}</span>{% endif %}
     </div>
     <div class="model-dots"><span></span><span></span><span></span></div>
   </div>
   <div class="model-head-main">
     <div>
-      <p class="model-title">Facture<br>Matériaux de<br>Construction</p>
+      <p class="model-title">Facture <br>Matériaux de <br>Construction</p>
       <div class="model-ref"><b>N° Facture</b> &nbsp; : &nbsp; {{ invoice.reference }}</div>
       {% if salesperson %}
       <div class="model-salesperson">
@@ -86,12 +88,15 @@
     <div class="model-pay">
       <p class="model-section-title">Informations de paiement</p>
       {% if invoice.payment_communication %}{{ invoice.payment_communication }}<br>{% endif %}
-      {% if company %}
+      {#- Déjà en pied de page : laissés ici faute de coordonnées bancaires. -#}
+      {% if company and not (payment_details or payment_info(company)).lines %}
       {% if company.phone %}<span class="k">Tél :</span> {{ company.phone }}<br>{% endif %}
       {% if company.email %}<span class="k">Email :</span> {{ company.email }}<br>{% endif %}
       {% if company.ncc %}<span class="k">NCC :</span> {{ company.ncc }}{% endif %}
       {% endif %}
       {% if invoice.notes %}<br><br><span class="k">Note :</span> {{ invoice.notes }}{% endif %}
+      {% set sans_qr = (invoice.paid_amount or 0) >= (invoice.amount_total or 0) %}
+      {% include "_paiement.html" %}
     </div>
     <div class="model-totals">
       <div class="row"><span>Sous-total HT</span><b>{{ fmt_num(invoice.amount_untaxed if invoice.amount_untaxed is not none else invoice.amount_total) }}</b></div>
@@ -115,20 +120,6 @@
       <div style="margin-top:16mm"><b>{{ company.name if company }}</b><br>Signature &amp; cachet</div>
     </div>
   </div>
-
-  <div class="model-footer">
-    <div class="contact">
-      {% if company %}{{ fmt_addr(company) }}{% if company.phone %} &nbsp; Tél : {{ company.phone }}{% endif %}{% if company.email %} &nbsp; {{ company.email }}{% endif %}{% endif %}
-    </div>
-    <div class="legal">
-      {% if company %}
-      {% set fparts = [] %}
-      {% if company.rccm %}{% set fparts = fparts + ['RCCM : ' ~ company.rccm] %}{% endif %}
-      {% if company.ncc %}{% set fparts = fparts + ['NCC : ' ~ company.ncc] %}{% endif %}
-      {% if company.share_capital %}{% set fparts = fparts + ['Capital : ' ~ company.share_capital] %}{% endif %}
-      {{ fparts | join(' | ') }} &nbsp; {{ invoice.reference }}
-      {% endif %}
-    </div>
-  </div>
 </div>
+{% include "_cadre_fin.html" %}
 </body></html>

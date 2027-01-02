@@ -12,9 +12,11 @@ export interface InvoiceTemplate {
   value: string;
   label: string;
   description?: string;
+  /** Dessiné dans l'éditeur : il ne sert qu'aux devis. */
+  custom?: boolean;
 }
 
-const TEMPLATES_KEY = ["invoice-templates"];
+export const TEMPLATES_KEY = ["invoice-templates"];
 const SAVED_KEY = ["invoice-template-saved"];
 
 /** À invalider quand le filigrane ou les conditions de vente changent. */
