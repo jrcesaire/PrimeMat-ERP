@@ -55,7 +55,7 @@ async def list_types() -> list[dict[str, Any]]:
     return [
         {"key": kind, "label": spec.label, "group": spec.group,
          "can_edit": bool(spec.fields), "accounting": bool(spec.sources or spec.stock)
-         or kind in ("journal_entry", "fixed_asset", "payroll_period")}
+         or kind in ("product", "journal_entry", "fixed_asset", "payroll_period")}
         for kind, spec in SPECS.items()
     ]
 

@@ -77,6 +77,7 @@ const EXTRA_STATUS: Record<string, string> = {
   inactive: "Inactif",
   terminated: "Sorti",
   archived: "Archivé",
+  published: "Publié",
   deleted: "Supprimé",
   verify: "À vérifier",
   generated: "Générée",

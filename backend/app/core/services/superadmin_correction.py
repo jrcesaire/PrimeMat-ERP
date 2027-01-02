@@ -73,6 +73,8 @@ SALES, BUYING, MONEY = "Ventes", "Achats", "Comptabilité et trésorerie"
 STOCK, PAYROLL, OTHER = "Stock", "Paie et personnel", "Autres fiches"
 
 SPECS: dict[str, Spec] = {
+    # Catalogue
+    "product": Spec("products", "Produit", "Catalogue", amount="selling_price"),
     # Ventes
     "quote": Spec("quotes", "Devis", SALES, amount="amount_total", day="quote_date",
                   reopen={"status": "draft"}, href="/dashboard/sales/quotes/new?id={id}"),
@@ -364,6 +366,11 @@ class SuperadminCorrection:
             },
         )
         await self.session.commit()
+        if kind == "product":
+            # Suppression faite hors ORM : le site n'en serait pas prévenu.
+            from app.core.site_link import notify_catalogue_changed
+
+            notify_catalogue_changed()
         from app.core.storage import storage
 
         for key in self.files:
@@ -430,6 +437,9 @@ class SuperadminCorrection:
             return
         if kind == "journal_entry":
             await self._remove_entry(row)
+            return
+        if kind == "product":
+            await self._remove_product(row)
             return
         await self._undo(kind, row, removing=True)
         self.copies.append({"type": kind, **_snapshot(row)})
@@ -508,6 +518,83 @@ class SuperadminCorrection:
         self.report.note(
             "Les contrats et bulletins du salarié sont gardés pour les contrôles sociaux."
         )
+
+    async def _remove_product(self, row: Any) -> None:
+        """Fiche du groupe et ses versions locales.
+
+        Un produit qui a servi ne part qu'avec ``erase`` : ses mouvements
+        disparaissent, ses documents gardent la désignation et les montants.
+        """
+        from app.core.services.record_lifecycle import EVERYWHERE, RecordLifecycle
+        from app.modules.catalogue.models.product import Product
+
+        root = row["override_of_id"] or row["id"]
+        rows = (await self.session.execute(
+            select(Product).where(or_(Product.id == root, Product.override_of_id == root))
+            .execution_options(**EVERYWHERE)
+        )).scalars().all()
+        names = {item.id: item.name for item in rows}
+        ids = list(names)
+        usages = await RecordLifecycle.usages_of(self.session, rows)
+        if usages and not self.erase:
+            raise CorrectionRefused(
+                f"Ce produit a déjà servi ({', '.join(usages)}) : archivez-le depuis le "
+                "catalogue, ou choisissez « Tout effacer »."
+            )
+        levels, movements = _table("stock_levels"), _table("stock_movements")
+        stock = (await self.session.execute(
+            select(levels, _table("warehouses").c.name.label("_warehouse"))
+            .join(_table("warehouses"), _table("warehouses").c.id == levels.c.warehouse_id)
+            .where(levels.c.product_id.in_(ids))
+        )).mappings().all()
+        if any(float(level["quantity_reserved"] or 0) > EPSILON for level in stock):
+            raise CorrectionRefused(
+                "Ce produit est réservé par une commande en cours : corrigez d'abord la commande."
+            )
+        for level in stock:
+            self.copies.append({"type": "stock_level", **_snapshot(level)})
+            if abs(float(level["quantity_on_hand"] or 0)) > EPSILON:
+                self.report.stock.append({
+                    "product": names[level["product_id"]], "warehouse": level["_warehouse"],
+                    "quantity": -float(level["quantity_on_hand"]), "on_hand": 0.0,
+                })
+        moved = (await self.session.execute(
+            select(movements).where(movements.c.product_id.in_(ids)).order_by(movements.c.id)
+        )).mappings().all()
+        if moved:
+            self.copies += [{"type": "stock_movement", **_snapshot(item)} for item in moved]
+            await self.session.execute(delete(movements).where(movements.c.product_id.in_(ids)))
+            self.report.note(f"Mouvements de stock effacés : {len(moved)}.")
+        # Une ligne sans désignation affichait le nom du produit : elle le garde.
+        for table in Base.metadata.tables.values():
+            if "product_id" in table.c and "description" in table.c:
+                for product_id, name in names.items():
+                    await self.session.execute(
+                        update(table).where(
+                            table.c.product_id == product_id,
+                            func.coalesce(table.c.description, "") == "",
+                        ).values(description=name)
+                    )
+        if usages:
+            self.report.note(
+                "Les documents existants gardent la désignation, les quantités et les montants. "
+                "Aucune écriture comptable n'est modifiée."
+            )
+        products = _table("products")
+        for key in {item.image_key for item in rows if item.image_key}:
+            if not await self.session.scalar(select(func.count()).select_from(products).where(
+                products.c.image_key == key, products.c.id.not_in(ids),
+            )):
+                self.files.append(key)
+        copies = (await self.session.execute(
+            select(products).where(products.c.id.in_(ids))
+        )).mappings().all()
+        self.copies += [{"type": "product", **_snapshot(item)} for item in copies]
+        self.seen |= {("product", item) for item in ids}
+        self.report.removed.append(self._line("product", row))
+        if len(ids) > 1:
+            self.report.note("La fiche est retirée de tous les établissements.")
+        await self._drop("products", ids)
 
     async def _remove_entry(self, row: Any) -> None:
         source = next(
@@ -948,7 +1035,7 @@ async def search(session: AsyncSession, company_id: int, kind: str, text: str = 
         "items": [{
             "id": row["id"],
             "reference": SuperadminCorrection._title(kind, row),
-            "partner": row.get("_partner"),
+            "partner": row["name"] if kind == "product" else row.get("_partner"),
             "status": row[spec.status] if spec.status else None,
             "amount": _plain(row[spec.amount]) if spec.amount else None,
             "date": str(row[spec.day])[:10] if spec.day and row[spec.day] else None,

@@ -253,7 +253,7 @@ function Log() {
           </span>
           {row.erased && (
             <Badge variant="destructive" className="ml-2">
-              Écritures effacées
+              Tout effacé
             </Badge>
           )}
           {row.removed.length > 1 && (

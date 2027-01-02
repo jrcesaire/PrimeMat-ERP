@@ -303,6 +303,46 @@ def test_ecriture_d_une_piece_renvoie_a_la_piece():
     _run(scenario())
 
 
+def test_produit_utilise_archive_ou_tout_effacer():
+    async def scenario():
+        from app.modules.catalogue.models.product import Product
+        from app.modules.invoicing.models.invoice import InvoiceLine
+
+        async with _admin() as c:
+            _, invoice, _ = await _invoice(c)
+            invoice_id, product_id = invoice.id, c.product_id
+            local = Product(company_id=c.company_id, reference="CIM", name="Ciment local",
+                            override_of_id=product_id, agency_id=c.there.id)
+            unused = Product(company_id=c.company_id, reference="NEUF", name="Neuf")
+            c.s.add_all([local, unused])
+            await c.s.commit()
+            unused_id = unused.id
+            assert (await c.fix("product", unused_id)).status_code == 200
+
+            line = (await c.s.execute(select(InvoiceLine))).scalars().first()
+            line.description = None
+            await c.s.commit()
+            before = await _balances(c)
+            refused = await c.fix("product", product_id)
+            assert refused.status_code == 409 and "archivez-le" in refused.json()["detail"]
+            erase = {"accounting": "erase", "reason": "Doublon", "confirmation": "CIM"}
+            reserved = await c.fix("product", product_id, **erase)
+            assert reserved.status_code == 409 and "réservé" in reserved.json()["detail"]
+
+            level = await _level(c)
+            level.quantity_reserved = 0
+            await c.s.commit()
+            done = await c.fix("product", product_id, **erase)
+            assert done.status_code == 200, done.text
+            assert done.json()["stock"][0]["quantity"] == -100
+            assert await _count(c, Product) == await _count(c, StockMovement) == 0
+            line = (await c.s.execute(
+                select(InvoiceLine).where(InvoiceLine.invoice_id == invoice_id))).scalars().first()
+            assert (line.product_id, line.description) == (None, "Ciment")
+            assert await _balances(c) == before
+    _run(scenario())
+
+
 def test_modifier_une_fiche_sans_ecran():
     async def scenario():
         async with _admin() as c:
@@ -364,7 +404,7 @@ def test_chaque_type_se_cherche_se_prevoit_et_se_supprime():
                     assert seen.status_code in (200, 409), (kind, action, seen.text)
                     if action == "delete" and kind not in (
                         # Refusés à raison : stock, écritures, contrat qui s'en sert.
-                        "warehouse", "fiscal_year", "payroll_structure",
+                        "product", "warehouse", "fiscal_year", "payroll_structure",
                     ):
                         assert seen.status_code == 200, (kind, seen.text)
     _run(scenario())

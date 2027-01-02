@@ -37,6 +37,20 @@ const MODES: { key: AccountingMode; label: string; help: string }[] = [
   },
 ];
 
+/** Un produit n'a pas d'écriture à lui : le choix porte sur ses usages. */
+const PRODUCT_MODES: typeof MODES = [
+  {
+    key: "reverse",
+    label: "Supprimer s'il n'a jamais servi",
+    help: "Refusé si un document ou un mouvement de stock l'utilise. Recommandé.",
+  },
+  {
+    key: "erase",
+    label: "Tout effacer",
+    help: "Son stock et ses mouvements disparaissent. Les documents gardent sa désignation.",
+  },
+];
+
 interface DialogProps {
   type: CorrectionType;
   record: CorrectionRecord;
@@ -57,6 +71,7 @@ export function CorrectionDialog({
   const preview = useCorrectionPreview(type.key, record.id, action, mode, linked);
   const apply = useApplyCorrection(type.key, record.id);
   const deleting = action === "delete";
+  const modes = type.key === "product" ? PRODUCT_MODES : MODES;
   const lines = preview.data ? describeReport(preview.data) : [];
   // Une fois cochée, l'option reste visible même si plus rien n'est « gardé ».
   const hasLinked = linked || (preview.data?.kept.length ?? 0) > 0;
@@ -89,8 +104,10 @@ export function CorrectionDialog({
     >
       {deleting && type.accounting && (
         <fieldset className="space-y-2">
-          <legend className="mb-1.5 text-body font-medium text-ink">Écritures et stock</legend>
-          {MODES.map((option) => (
+          <legend className="mb-1.5 text-body font-medium text-ink">
+            {type.key === "product" ? "Utilisation du produit" : "Écritures et stock"}
+          </legend>
+          {modes.map((option) => (
             <label
               key={option.key}
               className={cn(

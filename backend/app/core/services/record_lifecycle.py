@@ -142,13 +142,17 @@ class RecordLifecycle:
         return sorted(rows, key=lambda row: row.id == root_id)
 
     async def usages(self, rows: Sequence[Any]) -> list[str]:
+        return await self.usages_of(self.session, rows)
+
+    @staticmethod
+    async def usages_of(session: AsyncSession, rows: Sequence[Any]) -> list[str]:
         """Ce qui dépend de ces fiches, en toutes lettres et sans doublon."""
         target = type(rows[0]).__tablename__
         ids = [row.id for row in rows]
         found: set[str] = set()
 
         async def check(table, condition) -> None:  # noqa: ANN001
-            count = await self.session.scalar(
+            count = await session.scalar(
                 select(func.count()).select_from(table).where(condition)
                 .execution_options(**EVERYWHERE)
             )
